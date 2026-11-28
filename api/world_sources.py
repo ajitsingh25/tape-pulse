@@ -4,6 +4,25 @@ from datetime import datetime, timezone
 from typing import Any
 import httpx
 
+# Top 15 GDP countries tracked in debt dashboard (ISO3 → display)
+DEBT_TRACKER_COUNTRIES: list[tuple[str, str, str]] = [
+    ("USA", "United States", "🇺🇸"),
+    ("CHN", "China",         "🇨🇳"),
+    ("DEU", "Germany",       "🇩🇪"),
+    ("JPN", "Japan",         "🇯🇵"),
+    ("IND", "India",         "🇮🇳"),
+    ("GBR", "United Kingdom","🇬🇧"),
+    ("FRA", "France",        "🇫🇷"),
+    ("ITA", "Italy",         "🇮🇹"),
+    ("CAN", "Canada",        "🇨🇦"),
+    ("KOR", "South Korea",   "🇰🇷"),
+    ("AUS", "Australia",     "🇦🇺"),
+    ("BRA", "Brazil",        "🇧🇷"),
+    ("ESP", "Spain",         "🇪🇸"),
+    ("MEX", "Mexico",        "🇲🇽"),
+    ("SAU", "Saudi Arabia",  "🇸🇦"),
+]
+
 WORLDMONITOR_RSS_FEEDS: list[tuple[str, str, str, str]] = [
     ("SEC", "sec.gov", "Finance", "https://www.sec.gov/news/pressreleases.rss"),
     ("FT", "ft.com", "Finance", "https://www.ft.com/rss/home"),
@@ -30,6 +49,12 @@ WORLDMONITOR_RSS_FEEDS: list[tuple[str, str, str, str]] = [
     ("DEFENSE NEWS", "defensenews.com", "Politics", "https://www.defensenews.com/arc/outboundfeeds/rss/?outputType=xml"),
     ("GCAPTAIN", "gcaptain.com", "Finance", "https://gcaptain.com/feed/"),
     ("OIL & GAS", "news.google.com", "Finance", "https://news.google.com/rss/search?q=(oil+price+OR+OPEC+OR+%22natural+gas%22+OR+LNG)+when:2d&hl=en-US&gl=US&ceid=US:en"),
+    # --- Newly verified zero-key sources ---
+    ("BANGKOK POST", "bangkokpost.com", "Politics", "https://www.bangkokpost.com/rss/data/topstories.xml"),
+    ("DAWN PAKISTAN", "dawn.com", "Politics", "https://www.dawn.com/feeds/home"),
+    ("ALLAFRICA", "allafrica.com", "Politics", "https://allafrica.com/tools/headlines/rdf/africa/headlines.rdf"),
+    ("THE HINDU", "thehindu.com", "Politics", "https://www.thehindu.com/feeder/default.rss"),
+    ("DAILY NATION", "nation.africa", "Politics", "https://www.nation.africa/kenya/rss.xml"),
 ]
 
 YAHOO_MACROS = [
@@ -198,3 +223,113 @@ async def fetch_world_signals_payload() -> dict[str, Any]:
         "macro_tickers": yahoo_tickers,
         "updated_at": datetime.now(timezone.utc).isoformat()
     }
+
+
+# ---------------------------------------------------------------------------
+# Debt Tracker — World Bank free API (zero key required)
+# Indicators: GC.DOD.TOTL.GD.ZS (Debt % GDP), NY.GDP.MKTP.CD (GDP USD)
+# ---------------------------------------------------------------------------
+
+_WB_BASE = "https://api.worldbank.org/v2"
+_DEBT_ISO2 = "US;JP;DE;GB;FR;IN;CN;CA;AU;KR;BR;IT;MX;ES;SA"
+
+_ISO3_TO_DISPLAY: dict[str, tuple[str, str]] = {c[0]: (c[1], c[2]) for c in DEBT_TRACKER_COUNTRIES}
+
+# ISO2 → ISO3 mapping for WorldBank response (uses ISO3 in countryiso3code)
+_ISO3_SET = {c[0] for c in DEBT_TRACKER_COUNTRIES}
+
+
+async def fetch_debt_tracker() -> list[dict[str, Any]]:
+    """Fetch government debt-to-GDP and GDP (USD) for top 15 GDP countries from World Bank API."""
+    client_headers = {"User-Agent": "TapePulse/2.0"}
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=client_headers) as client:
+        debt_url = (
+            f"{_WB_BASE}/country/{_DEBT_ISO2}/indicator/GC.DOD.TOTL.GD.ZS"
+            "?format=json&mrv=2&per_page=100"
+        )
+        gdp_url = (
+            f"{_WB_BASE}/country/{_DEBT_ISO2}/indicator/NY.GDP.MKTP.CD"
+            "?format=json&mrv=1&per_page=100"
+        )
+        try:
+            debt_resp, gdp_resp = await asyncio.gather(
+                client.get(debt_url),
+                client.get(gdp_url),
+                return_exceptions=True,
+            )
+        except Exception:
+            return []
+
+    # Parse debt % GDP — take the most recent non-null value per country
+    debt_map: dict[str, dict[str, Any]] = {}  # iso3 → {value, date, prev}
+    if not isinstance(debt_resp, Exception) and debt_resp.status_code == 200:
+        try:
+            raw = debt_resp.json()
+            entries = raw[1] if len(raw) > 1 and raw[1] else []
+            for entry in entries:
+                iso3 = entry.get("countryiso3code", "")
+                val = entry.get("value")
+                date = entry.get("date", "")
+                if iso3 not in _ISO3_SET or val is None:
+                    continue
+                if iso3 not in debt_map:
+                    debt_map[iso3] = {"current": round(float(val), 2), "date": date, "prev": None}
+                elif debt_map[iso3]["prev"] is None:
+                    debt_map[iso3]["prev"] = round(float(val), 2)
+        except Exception:
+            pass
+
+    # Parse GDP (USD)
+    gdp_map: dict[str, float] = {}
+    if not isinstance(gdp_resp, Exception) and gdp_resp.status_code == 200:
+        try:
+            raw = gdp_resp.json()
+            entries = raw[1] if len(raw) > 1 and raw[1] else []
+            for entry in entries:
+                iso3 = entry.get("countryiso3code", "")
+                val = entry.get("value")
+                if iso3 in _ISO3_SET and val is not None:
+                    gdp_map[iso3] = float(val)
+        except Exception:
+            pass
+
+    # Build ordered result (GDP rank order from DEBT_TRACKER_COUNTRIES list)
+    result: list[dict[str, Any]] = []
+    for iso3, name, flag in DEBT_TRACKER_COUNTRIES:
+        d = debt_map.get(iso3, {})
+        gdp_usd = gdp_map.get(iso3)
+        debt_pct = d.get("current")
+        prev_pct = d.get("prev")
+        yoy_change = None
+        if debt_pct is not None and prev_pct is not None:
+            yoy_change = round(debt_pct - prev_pct, 2)
+        # Estimated absolute debt = debt_pct/100 * GDP
+        debt_abs_t: float | None = None
+        if debt_pct is not None and gdp_usd is not None:
+            debt_abs_t = round((debt_pct / 100.0) * gdp_usd / 1e12, 2)
+        gdp_t = round(gdp_usd / 1e12, 2) if gdp_usd else None
+        result.append({
+            "iso3": iso3,
+            "name": name,
+            "flag": flag,
+            "debt_pct_gdp": debt_pct,
+            "debt_abs_t": debt_abs_t,
+            "gdp_t": gdp_t,
+            "yoy_change": yoy_change,
+            "data_year": d.get("date"),
+            "risk": _debt_risk(debt_pct),
+        })
+    return result
+
+
+def _debt_risk(debt_pct: float | None) -> str:
+    """Simple risk tier based on debt-to-GDP ratio."""
+    if debt_pct is None:
+        return "unknown"
+    if debt_pct >= 150:
+        return "critical"
+    if debt_pct >= 100:
+        return "high"
+    if debt_pct >= 60:
+        return "elevated"
+    return "moderate"

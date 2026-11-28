@@ -8,6 +8,7 @@ import {
   Activity,
   Cpu,
   Landmark,
+  DollarSign,
   Sun,
   Moon,
   Settings,
@@ -87,6 +88,7 @@ export function Shell({
     { key: 'liquidations', label: 'Crypto Liquidations', icon: Activity },
     { key: 'bitcoin-halving', label: 'Bitcoin Halving', icon: Cpu },
     { key: 'us-debt', label: 'US Debt', icon: Landmark },
+    { key: 'debt-tracker', label: 'Debt Tracker', icon: DollarSign },
   ]
 
   const fg = marketPulse?.fear_greed

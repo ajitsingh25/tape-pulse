@@ -5,6 +5,7 @@ export type RouteKey =
   | 'liquidations'
   | 'bitcoin-halving'
   | 'us-debt'
+  | 'debt-tracker'
 
 export interface AlertItem {
   id: string
@@ -130,6 +131,18 @@ export interface HalvingResponse {
     reward_btc: number
     predicted_days: number
   }[]
+}
+
+export interface DebtTrackerCountry {
+  iso3: string
+  name: string
+  flag: string
+  debt_pct_gdp: number | null
+  debt_abs_t: number | null
+  gdp_t: number | null
+  yoy_change: number | null
+  data_year: string | null
+  risk: string
 }
 
 export interface DebtResponse {

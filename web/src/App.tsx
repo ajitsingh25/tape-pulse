@@ -12,6 +12,7 @@ import {
   QuerySyntaxModal,
   SettingsModal,
 } from './components/Modals'
+import { DebtTrackerPage } from './components/DebtTrackerPage'
 import { NewsTerminalPage } from './components/NewsTerminalPage'
 import { Shell } from './components/Shell'
 import { UsDebtPage } from './components/UsDebtPage'
@@ -40,6 +41,7 @@ function parseLocation(): { route: RouteKey; alertId: string | null } {
   if (path === '/liquidations') return { route: 'liquidations', alertId: null }
   if (path === '/bitcoin-halving') return { route: 'bitcoin-halving', alertId: null }
   if (path === '/us-debt') return { route: 'us-debt', alertId: null }
+  if (path === '/debt-tracker') return { route: 'debt-tracker', alertId: null }
   return { route: 'terminal', alertId: null }
 }
 
@@ -50,6 +52,7 @@ const ROUTE_PATHS: Record<RouteKey, string> = {
   liquidations: '/liquidations',
   'bitcoin-halving': '/bitcoin-halving',
   'us-debt': '/us-debt',
+  'debt-tracker': '/debt-tracker',
 }
 
 export function App() {
@@ -234,6 +237,7 @@ export function App() {
         )}
         {route === 'bitcoin-halving' && <BitcoinHalvingPage />}
         {route === 'us-debt' && <UsDebtPage />}
+        {route === 'debt-tracker' && <DebtTrackerPage />}
       </Shell>
 
       <AlertModal

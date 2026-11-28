@@ -29,6 +29,7 @@ from api.ingestor import (
 )
 from api.query_parser import matches_query
 from api.seed_data import EXCHANGES, seed_all
+from api.world_sources import fetch_debt_tracker
 
 SESSION_COOKIE = "wg_session"
 
@@ -830,6 +831,12 @@ def get_bitcoin_halving() -> dict[str, Any]:
         "blocks": blocks,
         "chart_series": chart_series,
     }
+
+
+@app.get("/api/debt-tracker")
+async def get_debt_tracker() -> list[dict[str, Any]]:
+    """Return government debt-to-GDP and GDP for top 15 countries via World Bank API."""
+    return await fetch_debt_tracker()
 
 
 @app.get("/api/us-debt")

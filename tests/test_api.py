@@ -140,6 +140,16 @@ def test_calendar_releases_liquidations_halving_debt(client: TestClient) -> None
     assert len(mp.json()["market_tickers"]) >= 4
     assert "value" in mp.json()["fear_greed"]
 
+    dt = client.get("/api/debt-tracker")
+    assert dt.status_code == 200
+    dt_data = dt.json()
+    assert isinstance(dt_data, list)
+    assert len(dt_data) <= 15
+    for c in dt_data:
+        assert "iso3" in c and "name" in c and "flag" in c
+        assert "debt_pct_gdp" in c and "risk" in c
+        assert c["risk"] in ("critical", "high", "elevated", "moderate", "unknown")
+
     wsig = client.get("/api/world-signals")
     assert wsig.status_code == 200
     wdata = wsig.json()

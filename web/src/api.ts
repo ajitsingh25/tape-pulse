@@ -4,6 +4,7 @@ import type {
   CalendarEvent,
   CustomFeed,
   DebtResponse,
+  DebtTrackerCountry,
   HalvingResponse,
   LiquidationsResponse,
   LiveRelease,
@@ -79,6 +80,7 @@ export const api = {
   },
   getHalving: () => req<HalvingResponse>('/api/bitcoin-halving'),
   getUsDebt: () => req<DebtResponse>('/api/us-debt'),
+  getDebtTracker: () => req<DebtTrackerCountry[]>('/api/debt-tracker'),
   getMarketPulse: () => req<MarketPulseResponse>('/api/market-pulse'),
   getWorldSignals: () => req<WorldSignalsResponse>('/api/world-signals'),
 }
