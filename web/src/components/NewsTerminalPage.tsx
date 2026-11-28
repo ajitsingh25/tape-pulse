@@ -3,6 +3,7 @@ import {
   Bell,
   Calendar,
   Flame,
+  Globe,
   HelpCircle,
   Maximize2,
   Minimize2,
@@ -59,6 +60,21 @@ const DESK_PRESETS: { label: string; query: string }[] = [
   { label: 'Energy & Shipping', query: 'oil OR OPEC OR LNG OR gas OR tanker OR maritime' },
 ]
 
+const COUNTRY_OPTIONS = [
+  'All',
+  'United States',
+  'Europe',
+  'United Kingdom',
+  'Middle East',
+  'China',
+  'Japan',
+  'India',
+  'Australia',
+  'Canada',
+  'Asia-Pacific',
+  'Global',
+]
+
 function formatCalendarDayLabel(dateIso: string, todayIso: string): string {
   if (!todayIso) return dateIso
   if (dateIso === todayIso) return 'Today'
@@ -89,6 +105,7 @@ export function NewsTerminalPage({
 }: NewsTerminalPageProps) {
   const [activeTab, setActiveTab] = useState<string>('All')
   const [activeFeedId, setActiveFeedId] = useState<string | undefined>(undefined)
+  const [country, setCountry] = useState<string>('All')
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<'all' | 'feed'>('all')
   const [minImportance, setMinImportance] = useState(50)
@@ -128,6 +145,7 @@ export function NewsTerminalPage({
       api
         .getAlerts({
           category: activeFeedId ? 'All' : activeTab,
+          country: country !== 'All' ? country : undefined,
           feed_id: activeFeedId,
           q: query.trim() || undefined,
           scope,
@@ -156,7 +174,7 @@ export function NewsTerminalPage({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [activeTab, activeFeedId, query, scope, minImportance, sort, timeWindow, limit, isPro, user])
+  }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user])
 
   useEffect(() => {
     if (!showCalDock) return
@@ -164,6 +182,7 @@ export function NewsTerminalPage({
     api
       .getCalendar({
         min_importance: calImportance,
+        country: country !== 'All' ? country : undefined,
         q: calQuery.trim() || undefined,
       })
       .then((res) => {
@@ -175,7 +194,7 @@ export function NewsTerminalPage({
     return () => {
       cancelled = true
     }
-  }, [showCalDock, calImportance, calQuery])
+  }, [showCalDock, calImportance, calQuery, country])
 
   useEffect(() => {
     let mounted = true
@@ -206,6 +225,7 @@ export function NewsTerminalPage({
     const matchingIncoming = liveIncoming.filter((item) => {
       if (seen.has(item.id)) return false
       if (!activeFeedId && activeTab !== 'All' && item.category !== activeTab) return false
+      if (country !== 'All' && item.country.toLowerCase() !== country.toLowerCase()) return false
       if (item.importance_overall < minImportance) return false
       if (query.trim()) {
         const qLow = query.trim().toLowerCase()
@@ -216,7 +236,7 @@ export function NewsTerminalPage({
       return true
     })
     return [...matchingIncoming, ...alerts]
-  }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, minImportance, query])
+  }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query])
 
   const groupedCal = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>()
@@ -271,6 +291,7 @@ export function NewsTerminalPage({
                     onClick={() => {
                       setActiveFeedId(undefined)
                       setActiveTab('All')
+                      if (!preset.query) setCountry('All')
                       setQuery(preset.query)
                       setLimit(20)
                     }}
@@ -591,6 +612,25 @@ export function NewsTerminalPage({
               </div>
             )}
 
+            <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs">
+              <Globe className="h-3.5 w-3.5 text-[var(--accent-bright)] shrink-0" />
+              <select
+                aria-label="Filter wire by country or region"
+                value={country}
+                onChange={(e) => {
+                  setCountry(e.target.value)
+                  setLimit(20)
+                }}
+                className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none cursor-pointer"
+              >
+                {COUNTRY_OPTIONS.map((c) => (
+                  <option key={c} value={c} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
+                    {c === 'All' ? 'All Countries' : c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
               <button
                 type="button"
@@ -672,6 +712,7 @@ export function NewsTerminalPage({
                 type="button"
                 onClick={() => {
                   setQuery('')
+                  setCountry('All')
                   setMinImportance(50)
                   setActiveTab('All')
                   setActiveFeedId(undefined)
@@ -704,6 +745,20 @@ export function NewsTerminalPage({
                         <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
                           {item.category}
                         </span>
+                        {item.country && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setCountry(item.country === 'European Union' ? 'Europe' : item.country)
+                              setLimit(20)
+                            }}
+                            title={`Filter by ${item.country}`}
+                            className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
+                          >
+                            {item.country}
+                          </button>
+                        )}
                         {settings.grouped_alerts && item.extra_sources_count > 0 && (
                           <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
                             +{item.extra_sources_count}

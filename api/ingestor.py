@@ -86,6 +86,67 @@ def _classify_alert(title: str, default_cat: str) -> tuple[str, list[str], str, 
     return cat, tickers, asset, direction, min(97, score)
 
 
+_COUNTRY_KEYWORDS: list[tuple[str, list[str]]] = [
+    ("China", ["china", "chinese", "beijing", "xi jinping", "pboc", "taiwan", "hong kong", "shanghai"]),
+    ("Japan", ["japan", "japanese", "tokyo", "bank of japan", "boj ", "nikkei"]),
+    ("India", ["india", "indian", "new delhi", "mumbai", "rbi ", "modi"]),
+    ("United Kingdom", ["united kingdom", "britain", "british", "bank of england", "boe ", "london", "england", "starmer", " uk "]),
+    ("Europe", ["europe", "european", "eurozone", "euro area", "ecb ", "lagarde", "brussels", "germany", "german", "france", "french", "ukraine", "russia", "zelensky", "macron", "berlin", "paris", "italy", "spain"]),
+    ("Middle East", ["israel", "gaza", "iran", "tehran", "saudi", "opec", "qatar", "uae", "dubai", "syria", "middle east", "yemen", "red sea"]),
+    ("Canada", ["canada", "canadian", "ottawa", "toronto", "bank of canada"]),
+    ("Australia", ["australia", "australian", "sydney", "melbourne", "rba "]),
+    ("United States", ["u.s.", "united states", "federal reserve", "fomc", "powell", "wall street", "white house", "trump", "biden", "treasury", "congress", "senate", "pentagon", "nasdaq", "sec ", "cftc", "california", "new york", "washington"]),
+]
+
+_SOURCE_DEFAULT_COUNTRY: dict[str, str] = {
+    "FED": "United States",
+    "SEC": "United States",
+    "CNBC": "United States",
+    "CNBC TECH": "United States",
+    "CNBC TOP": "United States",
+    "MARKETWATCH": "United States",
+    "SEEKING ALPHA": "United States",
+    "NPR": "United States",
+    "AXIOS": "United States",
+    "DEFENSE NEWS": "United States",
+    "TECHCRUNCH": "United States",
+    "DW": "Europe",
+    "FRANCE24": "Europe",
+    "BBC BIZ": "United Kingdom",
+    "FT": "United Kingdom",
+    "BBC ASIA": "Asia-Pacific",
+    "BBC ME": "Middle East",
+    "ALJAZEERA": "Middle East",
+}
+
+
+def detect_alert_country(title: str, source_name: str, summary: str = "") -> str:
+    """Infer primary country or region from headline/summary keywords, then feed origin."""
+    cleaned = re.sub(r"[^a-z0-9.]+", " ", f"{title.lower()} {summary.lower()}")
+    padded = f" {cleaned} "
+    for region, kws in _COUNTRY_KEYWORDS:
+        if any(k in padded for k in kws):
+            return region
+    return _SOURCE_DEFAULT_COUNTRY.get(source_name, "Global")
+
+
+def backfill_alert_countries() -> int:
+    """Update existing live-ingested alerts in SQLite with detected country/region labels."""
+    conn = get_conn()
+    updated = 0
+    try:
+        rows = conn.execute("SELECT id, title, source_name, summary, country FROM alerts WHERE id LIKE 'L%'").fetchall()
+        for r in rows:
+            new_c = detect_alert_country(r["title"], r["source_name"], r["summary"] or "")
+            if new_c != r["country"]:
+                conn.execute("UPDATE alerts SET country = ? WHERE id = ?", (new_c, r["id"]))
+                updated += 1
+        conn.commit()
+    finally:
+        conn.close()
+    return updated
+
+
 def _first_el(parent: ET.Element, *tags: str) -> ET.Element | None:
     """Return first matching XML child element using explicit None checks."""
     for tag in tags:
@@ -160,6 +221,7 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                             summary = clean_desc[:240]
 
                     cat, tickers, asset, direction, imp = _classify_alert(raw_title, default_cat)
+                    country = detect_alert_country(raw_title, src_name, summary)
                     row_dict = {
                         "id": aid,
                         "title": raw_title,
@@ -179,7 +241,7 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                         "moves_crypto": 22 if cat == "Crypto" else (9 if "DXY" in tickers else 1),
                         "tickers": tickers,
                         "topics": list(dict.fromkeys([cat, *(["Macro"] if "DXY" in tickers else [])])),
-                        "country": "Global" if src_name in ("BBC BIZ", "COINTELEGRAPH") else "United States",
+                        "country": country,
                         "published_at": pub_dt.isoformat(),
                         "is_breaking": 1 if imp >= 84 else 0,
                     }

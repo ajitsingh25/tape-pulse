@@ -469,9 +469,36 @@ def delete_feed(feed_id: str, wg_session: str | None = Cookie(default=None)) -> 
     return {"ok": True}
 
 
+_COUNTRY_ALIASES: dict[str, set[str]] = {
+    "united states": {"united states", "us", "usd"},
+    "europe": {"europe", "european union", "eu", "eur"},
+    "united kingdom": {"united kingdom", "uk", "gb", "gbp"},
+    "middle east": {"middle east", "saudi arabia", "israel", "sa", "il"},
+    "china": {"china", "cn", "cny"},
+    "japan": {"japan", "jp", "jpy"},
+    "india": {"india", "in", "inr"},
+    "canada": {"canada", "ca", "cad"},
+    "australia": {"australia", "au", "aud"},
+    "switzerland": {"switzerland", "ch", "chf"},
+    "new zealand": {"new zealand", "nz", "nzd"},
+    "asia-pacific": {"asia-pacific", "japan", "china", "india", "australia", "new zealand", "jp", "cn", "au", "nz"},
+    "global": {"global"},
+}
+
+
+def _matches_country(record_country: str, selected: str) -> bool:
+    if not selected or selected.lower() == "all":
+        return True
+    sel_low = selected.strip().lower()
+    rec_low = record_country.strip().lower()
+    aliases = _COUNTRY_ALIASES.get(sel_low)
+    return rec_low in aliases if aliases else rec_low == sel_low
+
+
 @app.get("/api/alerts")
 def list_alerts(
     category: str = "All",
+    country: str = "All",
     q: str = "",
     scope: str = Query(default="all", pattern="^(all|feed)$"),
     min_importance: int = Query(default=0, ge=0, le=100),
@@ -527,6 +554,8 @@ def list_alerts(
         elif category != "All" and (scope == "feed" or not effective_query):
             if item["category"].lower() != category.lower():
                 continue
+        if not _matches_country(item["country"], country):
+            continue
         if item["importance_feed"] < min_importance and item["importance_overall"] < min_importance:
             continue
         if effective_query and not matches_query(effective_query, item):
@@ -600,6 +629,7 @@ def get_alert_detail(alert_id: str) -> dict[str, Any]:
 @app.get("/api/calendar")
 def get_calendar(
     q: str = "",
+    country: str = "All",
     min_importance: int = Query(default=0, ge=0, le=100),
     categories: str = "",
     live_only: bool = False,
@@ -622,6 +652,8 @@ def get_calendar(
         if live_only and not d["is_live_release"]:
             continue
         if cat_filter and d["category"].lower() not in cat_filter:
+            continue
+        if not _matches_country(d["country"], country):
             continue
         if q_low and q_low not in d["title"].lower() and q_low not in d["country"].lower() and q_low not in d["category"].lower():
             continue

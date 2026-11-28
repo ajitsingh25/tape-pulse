@@ -15,6 +15,20 @@ import { api } from '../api'
 import type { CalendarEvent } from '../types'
 
 const CATEGORIES = ['Crypto', 'Stocks', 'Economy', 'Central banks', 'Tech', 'Politics']
+const CALENDAR_COUNTRIES = [
+  'All',
+  'United States',
+  'Europe',
+  'United Kingdom',
+  'Japan',
+  'China',
+  'Australia',
+  'Canada',
+  'Switzerland',
+  'New Zealand',
+  'Middle East',
+  'Global',
+]
 
 export function EconomicCalendarPage() {
   const [events, setEvents] = useState<CalendarEvent[]>([])
@@ -24,6 +38,7 @@ export function EconomicCalendarPage() {
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedCountry, setSelectedCountry] = useState('All')
   const [minImportance, setMinImportance] = useState(60)
   const [selectedCategories, setSelectedCategories] = useState<string[]>(CATEGORIES)
   const [liveOnly, setLiveOnly] = useState(false)
@@ -35,13 +50,14 @@ export function EconomicCalendarPage() {
 
   useEffect(() => {
     fetchEvents()
-  }, [liveOnly, minImportance])
+  }, [liveOnly, minImportance, selectedCountry])
 
   const fetchEvents = async () => {
     try {
       setLoading(true)
       const res = await api.getCalendar({
         min_importance: minImportance,
+        country: selectedCountry !== 'All' ? selectedCountry : undefined,
         live_only: liveOnly ? true : undefined,
       })
       setEvents(res.items || [])
@@ -220,7 +236,23 @@ export function EconomicCalendarPage() {
               />
             </div>
 
-            <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+            <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-xs">
+                <Globe className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                <select
+                  aria-label="Filter calendar by country"
+                  value={selectedCountry}
+                  onChange={(e) => setSelectedCountry(e.target.value)}
+                  className="bg-transparent outline-none cursor-pointer"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {CALENDAR_COUNTRIES.map((c) => (
+                    <option key={c} value={c} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
+                      {c === 'All' ? 'All Countries' : c}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                 <Sliders className="w-3.5 h-3.5" />
                 <span>Importance ≥ {minImportance}%</span>

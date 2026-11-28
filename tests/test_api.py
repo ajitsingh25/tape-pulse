@@ -78,6 +78,10 @@ def test_alert_detail_and_query_search(client: TestClient) -> None:
     assert q_res.status_code == 200
     assert any(a["id"] == "NB1Ohes" for a in q_res.json()["items"])
 
+    c_res = client.get("/api/alerts", params={"country": "Europe"})
+    assert c_res.status_code == 200
+    assert all(a["country"] in ("Europe", "European Union") for a in c_res.json()["items"])
+
 
 def test_auth_custom_feeds_and_settings(client: TestClient) -> None:
     # Unauthenticated feed creation fails
@@ -105,6 +109,10 @@ def test_calendar_releases_liquidations_halving_debt(client: TestClient) -> None
     cal = client.get("/api/calendar", params={"min_importance": 70, "live_only": "true"})
     assert cal.status_code == 200
     assert len(cal.json()["items"]) >= 3
+
+    cal_eu = client.get("/api/calendar", params={"country": "Europe"})
+    assert cal_eu.status_code == 200
+    assert all(ev["country"].upper() in ("EUR", "EU", "EUROPE", "EUROPEAN UNION") for ev in cal_eu.json()["items"])
 
     rel = client.get("/api/releases")
     assert rel.status_code == 200
