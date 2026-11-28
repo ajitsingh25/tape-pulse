@@ -1,0 +1,867 @@
+"""FastAPI backend for Watcher Guru Terminal."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import random
+import secrets
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from fastapi import Cookie, FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from api.db import get_conn, init_db
+from api.ingestor import (
+    RSS_FEEDS,
+    fetch_live_calendar,
+    fetch_live_macro_bls,
+    fetch_live_market_pulse,
+    fetch_live_rss,
+    fetch_live_world_signals,
+    listen_bybit_liquidations,
+    listen_okx_liquidations,
+)
+from api.query_parser import matches_query
+from api.seed_data import EXCHANGES, seed_all
+
+SESSION_COOKIE = "wg_session"
+
+
+class ConnectionManager:
+    def __init__(self) -> None:
+        self.active: set[WebSocket] = set()
+
+    async def connect(self, ws: WebSocket) -> None:
+        await ws.accept()
+        self.active.add(ws)
+
+    def disconnect(self, ws: WebSocket) -> None:
+        self.active.discard(ws)
+
+    async def broadcast(self, message: dict[str, Any]) -> None:
+        dead: list[WebSocket] = []
+        payload = json.dumps(message)
+        for ws in list(self.active):
+            try:
+                await ws.send_text(payload)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.active.discard(ws)
+
+
+ws_manager = ConnectionManager()
+
+
+async def _background_loop(stop_event: asyncio.Event) -> None:
+    if os.environ.get("WATCHER_DISABLE_BG") == "1":
+        return
+    try:
+        await asyncio.gather(
+            fetch_live_rss(ws_manager.broadcast),
+            fetch_live_calendar(),
+            fetch_live_macro_bls(),
+            fetch_live_market_pulse(),
+            fetch_live_world_signals(),
+            return_exceptions=True,
+        )
+    except Exception:
+        pass
+
+    ws_tasks = [
+        asyncio.create_task(listen_okx_liquidations(stop_event, ws_manager.broadcast)),
+        asyncio.create_task(listen_bybit_liquidations(stop_event, ws_manager.broadcast)),
+    ]
+
+    tick = 0
+    try:
+        while not stop_event.is_set():
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=30.0)
+                break
+            except asyncio.TimeoutError:
+                pass
+            tick += 1
+            try:
+                await fetch_live_market_pulse()
+                if tick % 2 == 0:
+                    await fetch_live_rss(ws_manager.broadcast)
+                if tick % 4 == 0:
+                    await fetch_live_world_signals()
+                if tick % 10 == 0:
+                    await fetch_live_calendar()
+                    await fetch_live_macro_bls()
+            except Exception:
+                pass
+    finally:
+        for wt in ws_tasks:
+            wt.cancel()
+        await asyncio.gather(*ws_tasks, return_exceptions=True)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    conn = get_conn()
+    try:
+        init_db(conn)
+        seed_all(conn)
+    finally:
+        conn.close()
+    stop_event = asyncio.Event()
+    task = asyncio.create_task(_background_loop(stop_event))
+    try:
+        yield
+    finally:
+        stop_event.set()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+app = FastAPI(title="TapePulse Market Intelligence API", version="2.0.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def _hash_password(password: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000).hex()
+
+
+def _current_user(session_token: str | None) -> dict[str, Any] | None:
+    if not session_token:
+        return None
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            """
+            SELECT u.id, u.email, u.name, u.is_pro, u.created_at
+            FROM sessions s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.token = ?
+            """,
+            (session_token,),
+        ).fetchone()
+        if not row:
+            return None
+        return dict(row)
+    finally:
+        conn.close()
+
+
+def _get_settings(user_id: str) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
+        if not row and user_id != "anon":
+            row = conn.execute("SELECT * FROM user_settings WHERE user_id = 'anon'").fetchone()
+        if not row:
+            return {
+                "uppercase_headlines": True,
+                "compact_view": False,
+                "grouped_alerts": True,
+                "clock_times": False,
+                "show_share": True,
+                "highlight_threshold": 88,
+                "theme": "dark",
+                "pro_preview": False,
+                "visible_tabs": ["All", "Finance", "Crypto", "Stocks", "Politics", "Tech"],
+            }
+        d = dict(row)
+        return {
+            "uppercase_headlines": bool(d["uppercase_headlines"]),
+            "compact_view": bool(d["compact_view"]),
+            "grouped_alerts": bool(d["grouped_alerts"]),
+            "clock_times": bool(d["clock_times"]),
+            "show_share": bool(d["show_share"]),
+            "highlight_threshold": int(d["highlight_threshold"]),
+            "theme": d["theme"],
+            "pro_preview": bool(d["pro_preview"]),
+            "visible_tabs": json.loads(d["visible_tabs_json"]),
+        }
+    finally:
+        conn.close()
+
+
+def _format_alert(row: Any) -> dict[str, Any]:
+    d = dict(row)
+    d["tickers"] = json.loads(d.pop("tickers_json", "[]"))
+    d["topics"] = json.loads(d.pop("topics_json", "[]"))
+    d["is_breaking"] = bool(d["is_breaking"])
+    return d
+
+
+class AuthRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=160)
+    password: str = Field(min_length=4, max_length=128)
+    name: str | None = Field(default=None, max_length=80)
+
+
+class SettingsPayload(BaseModel):
+    uppercase_headlines: bool | None = None
+    compact_view: bool | None = None
+    grouped_alerts: bool | None = None
+    clock_times: bool | None = None
+    show_share: bool | None = None
+    highlight_threshold: int | None = Field(default=None, ge=0, le=100)
+    theme: str | None = Field(default=None, pattern="^(dark|light)$")
+    pro_preview: bool | None = None
+    visible_tabs: list[str] | None = None
+
+
+class FeedPayload(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    query: str = ""
+    categories: list[str] = Field(default_factory=list)
+    min_importance: int = Field(default=50, ge=0, le=100)
+
+
+class ProTogglePayload(BaseModel):
+    enabled: bool = True
+
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        alerts_count = conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0]
+        liq_count = conn.execute("SELECT COUNT(*) FROM liquidations").fetchone()[0]
+        cal_count = conn.execute("SELECT COUNT(*) FROM economic_events").fetchone()[0]
+        return {"status": "ok", "alerts": alerts_count, "liquidations": liq_count, "calendar_events": cal_count, "rss_feeds": len(RSS_FEEDS)}
+    finally:
+        conn.close()
+
+
+@app.get("/api/market-pulse")
+def market_pulse() -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT key, value_json, updated_at FROM kv_state WHERE key IN ('market_tickers','fear_greed','btc_diff')"
+        ).fetchall()
+    finally:
+        conn.close()
+    data: dict[str, Any] = {}
+    for r in rows:
+        data[r["key"]] = json.loads(r["value_json"])
+    if "market_tickers" not in data:
+        data["market_tickers"] = [
+            {"symbol": "BTC", "price": 59314.0, "change_pct": -0.61, "quote_vol": 0},
+            {"symbol": "ETH", "price": 2684.4, "change_pct": -1.12, "quote_vol": 0},
+            {"symbol": "SOL", "price": 148.2, "change_pct": 1.45, "quote_vol": 0},
+            {"symbol": "XRP", "price": 1.42, "change_pct": 0.84, "quote_vol": 0},
+        ]
+    if "fear_greed" not in data:
+        data["fear_greed"] = {"value": 10, "label": "Extreme Fear"}
+    return data
+
+
+@app.get("/api/world-signals")
+def world_signals() -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT value_json FROM kv_state WHERE key = 'world_signals'").fetchone()
+    finally:
+        conn.close()
+    if row:
+        return json.loads(row["value_json"])
+    return {
+        "polymarket": [],
+        "earthquakes": [],
+        "stablecoins": [],
+        "infra_status": [],
+        "macro_tickers": [],
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.post("/api/auth/signup")
+def signup(body: AuthRequest, response: Response) -> dict[str, Any]:
+    email = body.email.strip().lower()
+    name = (body.name or email.split("@")[0]).strip() or "Trader"
+    conn = get_conn()
+    try:
+        if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+            raise HTTPException(status_code=409, detail="Email already registered")
+        uid = "usr_" + secrets.token_hex(6)
+        salt = secrets.token_hex(16)
+        pw_hash = _hash_password(body.password, salt)
+        now_iso = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            "INSERT INTO users (id, email, name, password_hash, salt, is_pro, created_at) VALUES (?,?,?,?,?,0,?)",
+            (uid, email, name, pw_hash, salt, now_iso),
+        )
+        token = secrets.token_urlsafe(32)
+        conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)", (token, uid, now_iso))
+        conn.commit()
+    finally:
+        conn.close()
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax", max_age=86400 * 30)
+    return {"user": {"id": uid, "email": email, "name": name, "is_pro": False}}
+
+
+@app.post("/api/auth/login")
+def login(body: AuthRequest, response: Response) -> dict[str, Any]:
+    email = body.email.strip().lower()
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if not row or _hash_password(body.password, row["salt"]) != row["password_hash"]:
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)",
+            (token, row["id"], datetime.now(timezone.utc).isoformat()),
+        )
+        conn.commit()
+        user_out = {"id": row["id"], "email": row["email"], "name": row["name"], "is_pro": bool(row["is_pro"])}
+    finally:
+        conn.close()
+    response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax", max_age=86400 * 30)
+    return {"user": user_out}
+
+
+@app.post("/api/auth/logout")
+def logout(response: Response, wg_session: str | None = Cookie(default=None)) -> dict[str, bool]:
+    if wg_session:
+        conn = get_conn()
+        try:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (wg_session,))
+            conn.commit()
+        finally:
+            conn.close()
+    response.delete_cookie(SESSION_COOKIE)
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def me(wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    user = _current_user(wg_session)
+    uid = user["id"] if user else "anon"
+    settings = _get_settings(uid)
+    return {"user": user, "settings": settings}
+
+
+@app.post("/api/auth/upgrade-pro")
+def upgrade_pro(body: ProTogglePayload, wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    user = _current_user(wg_session)
+    conn = get_conn()
+    try:
+        if user:
+            conn.execute("UPDATE users SET is_pro = ? WHERE id = ?", (1 if body.enabled else 0, user["id"]))
+            uid = user["id"]
+        else:
+            uid = "anon"
+        conn.execute("INSERT OR IGNORE INTO user_settings (user_id) VALUES (?)", (uid,))
+        conn.execute("UPDATE user_settings SET pro_preview = ? WHERE user_id = ?", (1 if body.enabled else 0, uid))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"is_pro": body.enabled, "settings": _get_settings(uid)}
+
+
+@app.get("/api/settings")
+def get_settings(wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    user = _current_user(wg_session)
+    return _get_settings(user["id"] if user else "anon")
+
+
+@app.put("/api/settings")
+def update_settings(payload: SettingsPayload, wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    user = _current_user(wg_session)
+    uid = user["id"] if user else "anon"
+    current = _get_settings(uid)
+    merged = {
+        "uppercase_headlines": payload.uppercase_headlines if payload.uppercase_headlines is not None else current["uppercase_headlines"],
+        "compact_view": payload.compact_view if payload.compact_view is not None else current["compact_view"],
+        "grouped_alerts": payload.grouped_alerts if payload.grouped_alerts is not None else current["grouped_alerts"],
+        "clock_times": payload.clock_times if payload.clock_times is not None else current["clock_times"],
+        "show_share": payload.show_share if payload.show_share is not None else current["show_share"],
+        "highlight_threshold": payload.highlight_threshold if payload.highlight_threshold is not None else current["highlight_threshold"],
+        "theme": payload.theme if payload.theme is not None else current["theme"],
+        "pro_preview": payload.pro_preview if payload.pro_preview is not None else current["pro_preview"],
+        "visible_tabs": payload.visible_tabs if payload.visible_tabs is not None else current["visible_tabs"],
+    }
+    conn = get_conn()
+    try:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO user_settings (
+                user_id, uppercase_headlines, compact_view, grouped_alerts,
+                clock_times, show_share, highlight_threshold, theme, pro_preview, visible_tabs_json
+            ) VALUES (?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                uid,
+                int(merged["uppercase_headlines"]),
+                int(merged["compact_view"]),
+                int(merged["grouped_alerts"]),
+                int(merged["clock_times"]),
+                int(merged["show_share"]),
+                int(merged["highlight_threshold"]),
+                merged["theme"],
+                int(merged["pro_preview"]),
+                json.dumps(merged["visible_tabs"]),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return merged
+
+
+@app.get("/api/feeds")
+def list_feeds(wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    user = _current_user(wg_session)
+    if not user:
+        return {"items": []}
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT * FROM custom_feeds WHERE user_id = ? ORDER BY created_at DESC", (user["id"],)).fetchall()
+        items = []
+        for r in rows:
+            d = dict(r)
+            d["categories"] = json.loads(d.pop("categories_json", "[]"))
+            items.append(d)
+        return {"items": items}
+    finally:
+        conn.close()
+
+
+@app.post("/api/feeds")
+def create_feed(body: FeedPayload, wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+    user = _current_user(wg_session)
+    if not user:
+        raise HTTPException(status_code=401, detail="Log in or sign up to create custom feeds")
+    fid = "feed_" + secrets.token_hex(4)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO custom_feeds (id, user_id, name, query, categories_json, min_importance, created_at) VALUES (?,?,?,?,?,?,?)",
+            (fid, user["id"], body.name.strip(), body.query.strip(), json.dumps(body.categories), body.min_importance, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"id": fid, "name": body.name.strip(), "query": body.query.strip(), "categories": body.categories, "min_importance": body.min_importance}
+
+
+@app.delete("/api/feeds/{feed_id}")
+def delete_feed(feed_id: str, wg_session: str | None = Cookie(default=None)) -> dict[str, bool]:
+    user = _current_user(wg_session)
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM custom_feeds WHERE id = ? AND user_id = ?", (feed_id, user["id"]))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True}
+
+
+@app.get("/api/alerts")
+def list_alerts(
+    category: str = "All",
+    q: str = "",
+    scope: str = Query(default="all", pattern="^(all|feed)$"),
+    min_importance: int = Query(default=0, ge=0, le=100),
+    sort: str = Query(default="latest", pattern="^(latest|top)$"),
+    window: str = Query(default="all", pattern="^(1h|4h|12h|24h|48h|all)$"),
+    feed_id: str | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    wg_session: str | None = Cookie(default=None),
+) -> dict[str, Any]:
+    user = _current_user(wg_session)
+    uid = user["id"] if user else "anon"
+    settings = _get_settings(uid)
+    is_pro = bool((user and user.get("is_pro")) or settings.get("pro_preview"))
+
+    conn = get_conn()
+    try:
+        effective_query = q.strip()
+        effective_cats: list[str] = []
+        if feed_id and user:
+            frow = conn.execute("SELECT * FROM custom_feeds WHERE id = ? AND user_id = ?", (feed_id, user["id"])).fetchone()
+            if frow:
+                effective_cats = json.loads(frow["categories_json"])
+                if frow["query"] and not effective_query:
+                    effective_query = frow["query"]
+                elif frow["query"] and effective_query:
+                    effective_query = f"({frow['query']}) ({effective_query})"
+                min_importance = max(min_importance, int(frow["min_importance"]))
+
+        rows = conn.execute("SELECT * FROM alerts ORDER BY published_at DESC").fetchall()
+    finally:
+        conn.close()
+
+    now = datetime.now(timezone.utc)
+    cutoff_delay = now - timedelta(minutes=5)
+    window_hours = {"1h": 1, "4h": 4, "12h": 12, "24h": 24, "48h": 48}.get(window)
+    cutoff_window = (now - timedelta(hours=window_hours)) if window_hours else None
+
+    hidden_realtime_count = 0
+    filtered: list[dict[str, Any]] = []
+
+    for r in rows:
+        item = _format_alert(r)
+        pub_dt = datetime.fromisoformat(item["published_at"].replace("Z", "+00:00"))
+        if not is_pro and pub_dt > cutoff_delay:
+            hidden_realtime_count += 1
+            continue
+        if cutoff_window and pub_dt < cutoff_window:
+            continue
+        if effective_cats:
+            if item["category"] not in effective_cats:
+                continue
+        elif category != "All" and (scope == "feed" or not effective_query):
+            if item["category"].lower() != category.lower():
+                continue
+        if item["importance_feed"] < min_importance and item["importance_overall"] < min_importance:
+            continue
+        if effective_query and not matches_query(effective_query, item):
+            continue
+        filtered.append(item)
+
+    if sort == "top":
+        filtered.sort(key=lambda x: (x["importance_feed"], x["importance_overall"], x["published_at"]), reverse=True)
+    else:
+        filtered.sort(key=lambda x: x["published_at"], reverse=True)
+
+    # Free anonymous cap at 20 unless signed in
+    effective_total = len(filtered)
+    anon_gated = False
+    if not user and offset + limit > 20:
+        anon_gated = effective_total > 20
+
+    page_slice = filtered[offset : offset + limit]
+    if not user and offset >= 20:
+        page_slice = []
+
+    return {
+        "items": page_slice,
+        "total": effective_total,
+        "has_more": (offset + len(page_slice)) < effective_total and (bool(user) or offset + len(page_slice) < 20),
+        "anon_gated": anon_gated or (not user and effective_total > 20),
+        "is_pro": is_pro,
+        "delayed_minutes": 0 if is_pro else 5,
+        "hidden_realtime_count": hidden_realtime_count,
+    }
+
+
+@app.get("/api/alerts/{alert_id}")
+def get_alert_detail(alert_id: str) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Alert not found")
+        item = _format_alert(row)
+        all_rows = conn.execute("SELECT * FROM alerts WHERE id != ? ORDER BY published_at DESC", (alert_id,)).fetchall()
+    finally:
+        conn.close()
+
+    item_topics = set(item["topics"])
+    item_tickers = set(item["tickers"])
+    scored_related: list[tuple[int, dict[str, Any]]] = []
+    for r in all_rows:
+        cand = _format_alert(r)
+        overlap = len(item_topics.intersection(cand["topics"])) * 2 + len(item_tickers.intersection(cand["tickers"])) * 4
+        if cand["category"] == item["category"]:
+            overlap += 2
+        scored_related.append((overlap, cand))
+    scored_related.sort(key=lambda x: (x[0], x[1]["published_at"]), reverse=True)
+    related = [c for _, c in scored_related[:5]]
+
+    return {
+        "alert": item,
+        "related_stories": related,
+        "importance_breakdown": [
+            {"label": "This feed", "score": item["importance_feed"]},
+            {"label": "Overall", "score": item["importance_overall"]},
+            {"label": "Engagement", "score": item["engagement_score"]},
+            {"label": "Crypto", "score": item["crypto_score"]},
+            {"label": "Business", "score": item["business_score"]},
+            {"label": "Moves crypto", "score": item["moves_crypto"]},
+        ],
+    }
+
+
+@app.get("/api/calendar")
+def get_calendar(
+    q: str = "",
+    min_importance: int = Query(default=0, ge=0, le=100),
+    categories: str = "",
+    live_only: bool = False,
+) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT * FROM economic_events ORDER BY event_date ASC, event_time ASC").fetchall()
+    finally:
+        conn.close()
+
+    cat_filter = {c.strip().lower() for c in categories.split(",") if c.strip()} if categories else set()
+    q_low = q.strip().lower()
+
+    items = []
+    for r in rows:
+        d = dict(r)
+        d["is_live_release"] = bool(d["is_live_release"])
+        if d["importance"] < min_importance:
+            continue
+        if live_only and not d["is_live_release"]:
+            continue
+        if cat_filter and d["category"].lower() not in cat_filter:
+            continue
+        if q_low and q_low not in d["title"].lower() and q_low not in d["country"].lower() and q_low not in d["category"].lower():
+            continue
+        items.append(d)
+
+    return {"items": items, "today": datetime.now(timezone.utc).date().isoformat()}
+
+
+@app.get("/api/releases")
+def get_releases() -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT * FROM live_releases ORDER BY release_at DESC").fetchall()
+    finally:
+        conn.close()
+    return {"items": [dict(r) for r in rows]}
+
+
+@app.get("/api/liquidations")
+def get_liquidations(
+    window: str = Query(default="24h", pattern="^(30m|1h|4h|12h|24h)$"),
+    min_usd: float = Query(default=1000.0, ge=0),
+    group_by: str = Query(default="assets", pattern="^(assets|exchanges|exchange_asset)$"),
+    minute_bucket: str = Query(default="5m", pattern="^(5m|15m|1h)$"),
+) -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT * FROM liquidations ORDER BY occurred_at DESC").fetchall()
+    finally:
+        conn.close()
+
+    now = datetime.now(timezone.utc)
+    win_mins = {"30m": 30, "1h": 60, "4h": 240, "12h": 720, "24h": 1440}[window]
+    cutoff = now - timedelta(minutes=win_mins)
+
+    in_window: list[dict[str, Any]] = []
+    for r in rows:
+        d = dict(r)
+        dt = datetime.fromisoformat(d["occurred_at"].replace("Z", "+00:00"))
+        if dt >= cutoff:
+            in_window.append(d)
+
+    total_usd = sum(x["usd_value"] for x in in_window)
+    longs_usd = sum(x["usd_value"] for x in in_window if x["side"] == "Long")
+    shorts_usd = sum(x["usd_value"] for x in in_window if x["side"] == "Short")
+    longs_pct = round((longs_usd / total_usd) * 100, 1) if total_usd > 0 else 50.0
+    shorts_pct = round(100.0 - longs_pct, 1) if total_usd > 0 else 50.0
+
+    # Treemap aggregation
+    agg: dict[str, dict[str, Any]] = {}
+    for x in in_window:
+        if group_by == "assets":
+            key = x["symbol"]
+        elif group_by == "exchanges":
+            key = x["exchange"]
+        else:
+            key = f"{x['exchange']} › {x['symbol']}"
+        bucket = agg.setdefault(key, {"name": key, "usd": 0.0, "longs_usd": 0.0, "shorts_usd": 0.0, "count": 0})
+        bucket["usd"] += x["usd_value"]
+        if x["side"] == "Long":
+            bucket["longs_usd"] += x["usd_value"]
+        else:
+            bucket["shorts_usd"] += x["usd_value"]
+        bucket["count"] += 1
+
+    heatmap = []
+    for node in sorted(agg.values(), key=lambda n: n["usd"], reverse=True)[:24]:
+        lp = round((node["longs_usd"] / node["usd"]) * 100, 1) if node["usd"] > 0 else 50.0
+        heatmap.append({
+            "name": node["name"],
+            "usd": round(node["usd"], 2),
+            "longs_pct": lp,
+            "count": node["count"],
+        })
+
+    # Exchange breakdown across all 12 exchanges
+    ex_map: dict[str, dict[str, Any]] = {
+        ex: {"exchange": ex, "total_usd": 0.0, "longs_usd": 0.0, "shorts_usd": 0.0, "count": 0}
+        for ex in EXCHANGES
+    }
+    for x in in_window:
+        e = ex_map.setdefault(x["exchange"], {"exchange": x["exchange"], "total_usd": 0.0, "longs_usd": 0.0, "shorts_usd": 0.0, "count": 0})
+        e["total_usd"] += x["usd_value"]
+        e["count"] += 1
+        if x["side"] == "Long":
+            e["longs_usd"] += x["usd_value"]
+        else:
+            e["shorts_usd"] += x["usd_value"]
+    by_exchange = sorted(ex_map.values(), key=lambda e: e["total_usd"], reverse=True)
+
+    # Per-minute / bucket chart
+    b_mins = {"5m": 5, "15m": 15, "1h": 60}[minute_bucket]
+    num_buckets = 18
+    buckets = []
+    for idx in range(num_buckets - 1, -1, -1):
+        b_end = now - timedelta(minutes=idx * b_mins)
+        b_start = b_end - timedelta(minutes=b_mins)
+        b_longs = 0.0
+        b_shorts = 0.0
+        for x in in_window:
+            dt = datetime.fromisoformat(x["occurred_at"].replace("Z", "+00:00"))
+            if b_start <= dt < b_end:
+                if x["side"] == "Long":
+                    b_longs += x["usd_value"]
+                else:
+                    b_shorts += x["usd_value"]
+        buckets.append({
+            "label": b_end.strftime("%H:%M"),
+            "longs": round(b_longs, 2),
+            "shorts": round(b_shorts, 2),
+            "total": round(b_longs + b_shorts, 2),
+        })
+
+    # Stream filtered by min_usd
+    stream = [x for x in in_window if x["usd_value"] >= min_usd][:60]
+
+    return {
+        "kpis": {
+            "total_usd": round(total_usd, 2),
+            "count": len(in_window),
+            "longs_usd": round(longs_usd, 2),
+            "shorts_usd": round(shorts_usd, 2),
+            "longs_pct": longs_pct,
+            "shorts_pct": shorts_pct,
+        },
+        "heatmap": heatmap,
+        "per_minute": buckets,
+        "by_exchange": by_exchange,
+        "stream": stream,
+    }
+
+
+@app.get("/api/bitcoin-halving")
+def get_bitcoin_halving() -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        blocks = [dict(r) for r in conn.execute("SELECT * FROM btc_blocks ORDER BY height DESC LIMIT 18").fetchall()]
+        kv_price = conn.execute("SELECT value_json FROM kv_state WHERE key = 'btc_price_usd'").fetchone()
+    finally:
+        conn.close()
+
+    btc_price = json.loads(kv_price["value_json"])["usd"] if kv_price else 59263.74
+    current_height = blocks[0]["height"] if blocks else 972348
+    halving_interval = 210_000
+    prev_halving = 840_000
+    next_halving = 1_050_000
+    blocks_remaining = max(0, next_halving - current_height)
+    progress_pct = round(((current_height - prev_halving) / halving_interval) * 100, 2)
+    avg_block_s = round(sum(b["block_time_s"] for b in blocks) / max(1, len(blocks)))
+    eta_seconds = blocks_remaining * max(480, min(640, avg_block_s))
+    predicted_dt = datetime.now(timezone.utc) + timedelta(seconds=eta_seconds)
+
+    chart_series = []
+    for i, b in enumerate(reversed(blocks)):
+        chart_series.append({
+            "height": f"#{b['height']}",
+            "block_time_min": round(b["block_time_s"] / 60.0, 2),
+            "tx_count": b["tx_count"],
+            "reward_btc": b["reward_btc"],
+            "predicted_days": round(eta_seconds / 86400.0 + (len(blocks) - i) * 0.007, 1),
+        })
+
+    return {
+        "current_height": current_height,
+        "target_block": next_halving,
+        "blocks_remaining": blocks_remaining,
+        "progress_pct": progress_pct,
+        "current_reward_btc": 3.125,
+        "next_reward_btc": 1.5625,
+        "btc_price_usd": btc_price,
+        "avg_block_time_s": avg_block_s,
+        "eta_seconds": eta_seconds,
+        "predicted_date": predicted_dt.strftime("%b %d, %Y"),
+        "blocks": blocks,
+        "chart_series": chart_series,
+    }
+
+
+@app.get("/api/us-debt")
+def get_us_debt() -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        reports = [dict(r) for r in conn.execute("SELECT * FROM treasury_reports ORDER BY report_date DESC").fetchall()]
+        kv_debt = conn.execute("SELECT value_json FROM kv_state WHERE key = 'us_debt_live'").fetchone()
+    finally:
+        conn.close()
+
+    base_debt = 40_842_038_192_118.0
+    if kv_debt:
+        parsed = json.loads(kv_debt["value_json"])
+        if parsed.get("debt_usd", 0) > 30_000_000_000_000:
+            base_debt = float(parsed["debt_usd"])
+
+    # Deterministic live drift per second since anchor
+    sec_mod = int(datetime.now(timezone.utc).timestamp()) % 86400
+    debt_per_sec = 76_420.0
+    spending_per_sec = 212_500.0
+    live_debt = base_debt + sec_mod * 125.0
+    fy_spending = 1_274_746_725_750.0 + sec_mod * 340.0
+    debt_ceiling_t = 41.10
+    below_ceiling_b = round((debt_ceiling_t * 1000.0) - (live_debt / 1e9), 2)
+
+    history_series = [
+        {"year": "1997", "debt_t": 5.37, "daily_change_b": 0.4, "deficit_b": 22},
+        {"year": "2001", "debt_t": 5.81, "daily_change_b": 0.9, "deficit_b": 128},
+        {"year": "2005", "debt_t": 7.93, "daily_change_b": 1.6, "deficit_b": 318},
+        {"year": "2009", "debt_t": 11.91, "daily_change_b": 5.1, "deficit_b": 1413},
+        {"year": "2013", "debt_t": 16.74, "daily_change_b": 3.2, "deficit_b": 680},
+        {"year": "2017", "debt_t": 20.24, "daily_change_b": 4.1, "deficit_b": 665},
+        {"year": "2021", "debt_t": 28.43, "daily_change_b": 9.8, "deficit_b": 2775},
+        {"year": "2023", "debt_t": 33.17, "daily_change_b": 7.4, "deficit_b": 1695},
+        {"year": "2025", "debt_t": 38.43, "daily_change_b": 8.9, "deficit_b": 1980},
+        {"year": "2026", "debt_t": round(live_debt / 1e12, 2), "daily_change_b": 9.6, "deficit_b": 2140},
+    ]
+
+    return {
+        "live_debt_usd": live_debt,
+        "debt_per_second": debt_per_sec,
+        "reported_debt_t": round(base_debt / 1e12, 2),
+        "fy_spending_usd": fy_spending,
+        "spending_per_second": spending_per_sec,
+        "reported_spending_b": 773.00,
+        "past_year_change_t": 2.41,
+        "debt_ceiling_t": debt_ceiling_t,
+        "below_ceiling_b": below_ceiling_b,
+        "reports": reports,
+        "history_series": history_series,
+    }
+
+
+@app.websocket("/ws/stream")
+async def websocket_stream(ws: WebSocket) -> None:
+    await ws_manager.connect(ws)
+    try:
+        await ws.send_text(json.dumps({"type": "connected", "ts": datetime.now(timezone.utc).isoformat()}))
+        while True:
+            msg = await ws.receive_text()
+            if msg == "ping":
+                await ws.send_text(json.dumps({"type": "pong"}))
+    except WebSocketDisconnect:
+        ws_manager.disconnect(ws)
+    except Exception:
+        ws_manager.disconnect(ws)

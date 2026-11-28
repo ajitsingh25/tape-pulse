@@ -1,0 +1,21 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+.pytest_cache/
+
+# Runtime DB, logs & node artifacts
+watcher.db
+watcher.db-*
+.run/
+logs/
+out/
+web/node_modules/
+web/dist/
+.DS_Store

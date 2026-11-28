@@ -1,0 +1,524 @@
+"""Live ingestion engine for TapePulse using verified zero-key public APIs, RSS feeds, and exchange WebSockets."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import html
+import json
+import re
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from typing import Any, Awaitable, Callable
+
+import httpx
+import websockets
+
+from api.db import get_conn
+from api.world_sources import (
+    WORLDMONITOR_RSS_FEEDS,
+    fetch_world_signals_payload,
+    fetch_yahoo_macro_tickers,
+)
+
+BASE_RSS_FEEDS: list[tuple[str, str, str, str]] = [
+    ("CNBC", "cnbc.com", "Finance", "https://www.cnbc.com/id/10000664/device/rss/rss.html"),
+    ("CNBC TECH", "cnbc.com", "Tech", "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839069"),
+    ("COINDESK", "coindesk.com", "Crypto", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
+    ("COINTELEGRAPH", "cointelegraph.com", "Crypto", "https://cointelegraph.com/rss"),
+    ("FED", "federalreserve.gov", "Finance", "https://www.federalreserve.gov/feeds/press_all.xml"),
+    ("BBC BIZ", "bbc.com", "Finance", "https://feeds.bbci.co.uk/news/business/rss.xml"),
+    ("TECHCRUNCH", "techcrunch.com", "Tech", "https://techcrunch.com/feed/"),
+    ("HN", "news.ycombinator.com", "Tech", "https://hnrss.org/frontpage"),
+    ("GNEWS", "news.google.com", "Stocks", "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en"),
+]
+
+RSS_FEEDS: list[tuple[str, str, str, str]] = BASE_RSS_FEEDS + WORLDMONITOR_RSS_FEEDS
+
+TICKER_KEYWORDS = [
+    ("BTC", ["bitcoin", "btc", "spot etf", "halving"]),
+    ("ETH", ["ethereum", "ether", "eth "]),
+    ("SOL", ["solana", "sol "]),
+    ("XRP", ["xrp", "ripple"]),
+    ("NVDA", ["nvidia", "nvda", "blackwell", "hbm4"]),
+    ("AAPL", ["apple", "aapl", "iphone", "macbook"]),
+    ("TSLA", ["tesla", "tsla", "cybercab"]),
+    ("MSFT", ["microsoft", "msft", "azure"]),
+    ("SPY", ["s&p 500", "wall street", "dow", "nasdaq", "stocks"]),
+    ("DXY", ["dollar", "fed", "fomc", "treasury", "powell", "yield"]),
+]
+
+
+def _classify_alert(title: str, default_cat: str) -> tuple[str, list[str], str, str, int]:
+    low = title.lower()
+    tickers: list[str] = []
+    for sym, kws in TICKER_KEYWORDS:
+        if any(k in low for k in kws):
+            tickers.append(sym)
+
+    cat = default_cat
+    if any(k in low for k in ["bitcoin", "crypto", "ethereum", "solana", "defi", "token", "stablecoin", "blockchain", "binance", "coinbase"]):
+        cat = "Crypto"
+    elif any(k in low for k in ["fed", "federal reserve", "treasury", "inflation", "yield", "cpi", "gdp", "opec", "rate", "central bank", "deficit"]):
+        cat = "Finance"
+    elif any(k in low for k in ["nvidia", "apple", "tesla", "microsoft", "shares", "earnings", "nasdaq", "stock", "s&p"]):
+        cat = "Stocks"
+    elif any(k in low for k in ["trump", "congress", "senate", "white house", "tariff", "election", "parliament", "sanction", "minister", "ukraine", "gaza", "nato", "iran", "taiwan", "un ", "treaty", "defense"]):
+        cat = "Politics"
+    elif any(k in low for k in ["ai ", "openai", "anthropic", "gemini", "chip", "semiconductor", "cyber", "software", "startup", "cisa", "vulnerability", "outage", "breach"]):
+        cat = "Tech"
+
+    direction = "neutral"
+    if any(w in low for w in ["surge", "soar", "rally", "record high", "inflow", "beat", "approv", "rise", "jump", "gain", "climb"]):
+        direction = "up"
+    elif any(w in low for w in ["drop", "fall", "plunge", "crash", "hack", "warn", "slump", "cut", "low", "loss", "selloff", "tumble"]):
+        direction = "down"
+
+    asset = tickers[0] if tickers else cat
+    score = 72
+    if tickers:
+        score += 8
+    if direction != "neutral":
+        score += 5
+    if any(w in low for w in ["fed", "sec", "bitcoin", "cpi", "nvidia", "tariff", "treasury", "etf", "rate"]):
+        score += 7
+    return cat, tickers, asset, direction, min(97, score)
+
+
+def _first_el(parent: ET.Element, *tags: str) -> ET.Element | None:
+    """Return first matching XML child element using explicit None checks."""
+    for tag in tags:
+        el = parent.find(tag)
+        if el is not None:
+            return el
+    return None
+
+
+async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]]) -> int:
+    inserted = 0
+    async with httpx.AsyncClient(
+        timeout=7.0,
+        follow_redirects=True,
+        headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 TapePulseWire/2.0"},
+    ) as client:
+        responses = await asyncio.gather(
+            *[client.get(url) for _, _, _, url in RSS_FEEDS],
+            return_exceptions=True,
+        )
+        conn = get_conn()
+        try:
+            for (src_name, domain, default_cat, _url), resp in zip(RSS_FEEDS, responses):
+                if isinstance(resp, Exception) or resp.status_code != 200:
+                    continue
+                try:
+                    root = ET.fromstring(resp.text.lstrip("\ufeff"))
+                except Exception:
+                    continue
+                rss_items = root.findall(".//item")
+                items = (rss_items if rss_items else root.findall(".//{http://www.w3.org/2005/Atom}entry"))[:5]
+                for item in items:
+                    title_el = _first_el(item, "title", "{http://www.w3.org/2005/Atom}title")
+                    link_el = _first_el(item, "link", "{http://www.w3.org/2005/Atom}link")
+                    pub_el = _first_el(
+                        item,
+                        "pubDate",
+                        "{http://www.w3.org/2005/Atom}published",
+                        "{http://www.w3.org/2005/Atom}updated",
+                    )
+                    desc_el = _first_el(
+                        item,
+                        "description",
+                        "{http://www.w3.org/2005/Atom}summary",
+                        "{http://www.w3.org/2005/Atom}content",
+                    )
+                    if title_el is None or not title_el.text:
+                        continue
+                    raw_title = " ".join(title_el.text.strip().split())
+                    if " - " in raw_title and src_name in ("GNEWS", "REUTERS BIZ", "MARKETWATCH", "OIL & GAS"):
+                        raw_title = raw_title.rsplit(" - ", 1)[0].strip()
+                    link = f"https://{domain}"
+                    if link_el is not None:
+                        link = (link_el.attrib.get("href") or link_el.text or link).strip()
+                    aid = "L" + hashlib.sha1(raw_title.encode()).hexdigest()[:7]
+                    if conn.execute("SELECT 1 FROM alerts WHERE id = ?", (aid,)).fetchone():
+                        continue
+                    try:
+                        pub_dt = (
+                            parsedate_to_datetime(pub_el.text).astimezone(timezone.utc)
+                            if pub_el is not None and pub_el.text
+                            else datetime.now(timezone.utc)
+                        )
+                    except Exception:
+                        pub_dt = datetime.now(timezone.utc)
+
+                    summary = raw_title
+                    if desc_el is not None and desc_el.text:
+                        no_tags = re.sub(r"<[^>]+>", " ", html.unescape(desc_el.text))
+                        clean_desc = " ".join(no_tags.split()).strip()
+                        if clean_desc and len(clean_desc) > 20:
+                            summary = clean_desc[:240]
+
+                    cat, tickers, asset, direction, imp = _classify_alert(raw_title, default_cat)
+                    row_dict = {
+                        "id": aid,
+                        "title": raw_title,
+                        "category": cat,
+                        "source_name": src_name,
+                        "source_domain": domain,
+                        "source_url": link,
+                        "extra_sources_count": 0,
+                        "summary": summary,
+                        "impact_asset": asset,
+                        "impact_direction": direction,
+                        "importance_overall": imp,
+                        "importance_feed": min(98, imp + 3),
+                        "engagement_score": 65 + (len(tickers) * 6),
+                        "crypto_score": 86 if cat == "Crypto" else 20,
+                        "business_score": 84 if cat in ("Finance", "Stocks") else 52,
+                        "moves_crypto": 22 if cat == "Crypto" else (9 if "DXY" in tickers else 1),
+                        "tickers": tickers,
+                        "topics": list(dict.fromkeys([cat, *(["Macro"] if "DXY" in tickers else [])])),
+                        "country": "Global" if src_name in ("BBC BIZ", "COINTELEGRAPH") else "United States",
+                        "published_at": pub_dt.isoformat(),
+                        "is_breaking": 1 if imp >= 84 else 0,
+                    }
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO alerts (
+                            id, title, category, source_name, source_domain, source_url,
+                            extra_sources_count, summary, impact_asset, impact_direction,
+                            importance_overall, importance_feed, engagement_score,
+                            crypto_score, business_score, moves_crypto, tickers_json,
+                            topics_json, country, published_at, is_breaking
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            aid, row_dict["title"], cat, src_name, domain, link,
+                            0, summary, asset, direction, imp, row_dict["importance_feed"],
+                            row_dict["engagement_score"], row_dict["crypto_score"],
+                            row_dict["business_score"], row_dict["moves_crypto"],
+                            json.dumps(tickers), json.dumps(row_dict["topics"]),
+                            row_dict["country"], row_dict["published_at"], row_dict["is_breaking"],
+                        ),
+                    )
+                    inserted += 1
+                    await broadcast({"type": "alert", "data": row_dict})
+            conn.commit()
+        finally:
+            conn.close()
+    return inserted
+
+
+async def fetch_live_calendar() -> int:
+    """Ingest live weekly economic calendar from ForexFactory public JSON feed."""
+    inserted = 0
+    async with httpx.AsyncClient(timeout=6.0, headers={"User-Agent": "TapePulseWire/1.0"}) as client:
+        try:
+            r = await client.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json")
+            if r.status_code != 200:
+                return 0
+            events = r.json()
+            if not isinstance(events, list):
+                return 0
+            conn = get_conn()
+            try:
+                for ev in events:
+                    title = str(ev.get("title", "")).strip()
+                    date_raw = str(ev.get("date", "")).strip()
+                    if not title or not date_raw:
+                        continue
+                    try:
+                        dt = datetime.fromisoformat(date_raw)
+                        ev_date = dt.date().isoformat()
+                        ev_time = dt.strftime("%H:%M")
+                    except Exception:
+                        continue
+                    country = str(ev.get("country", "GLOBAL")).upper()
+                    impact = str(ev.get("impact", "Low"))
+                    imp_score = {"High": 90, "Medium": 72, "Low": 52, "Holiday": 40}.get(impact, 55)
+                    cat = "Central banks" if any(k in title.lower() for k in ["rate", "fed", "fomc", "ecb", "boe", "boj", "rba", "boc", "snb", "central bank", "powell", "lagarde"]) else "Economy"
+                    fcst = str(ev.get("forecast", "") or "")
+                    prev = str(ev.get("previous", "") or "")
+                    eid = "ff_" + hashlib.sha1(f"{ev_date}:{ev_time}:{country}:{title}".encode()).hexdigest()[:8]
+                    conn.execute(
+                        """
+                        INSERT OR REPLACE INTO economic_events (
+                            id, title, category, country, event_date, event_time,
+                            importance, forecast, previous, actual, is_live_release, status
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (eid, title, cat, country, ev_date, ev_time, imp_score, fcst, prev, "", 1 if imp_score >= 75 else 0, "upcoming"),
+                    )
+                    inserted += 1
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception:
+            pass
+    return inserted
+
+
+async def fetch_live_macro_bls() -> int:
+    """Fetch official BLS v1 Unemployment, CPI, and Payroll series without an API key."""
+    series_meta = {
+        "LNS14000000": ("US Unemployment Rate (BLS)", "%", "Economy"),
+        "CUSR0000SA0": ("US CPI-U All Items Index (BLS)", "", "Economy"),
+        "CES0000000001": ("US Total Nonfarm Payrolls (K, BLS)", "K", "Economy"),
+    }
+    updated = 0
+    async with httpx.AsyncClient(timeout=6.0) as client:
+        try:
+            r = await client.post(
+                "https://api.bls.gov/publicAPI/v1/timeseries/data/",
+                json={"seriesid": list(series_meta.keys())},
+            )
+            if r.status_code != 200:
+                return 0
+            payload = r.json()
+            if payload.get("status") != "REQUEST_SUCCEEDED":
+                return 0
+            conn = get_conn()
+            try:
+                for s in payload.get("Results", {}).get("series", []):
+                    sid = s.get("seriesID")
+                    rows = s.get("data", [])
+                    if sid not in series_meta or len(rows) < 2:
+                        continue
+                    label, unit, cat = series_meta[sid]
+                    cur, prev = rows[0], rows[1]
+                    cur_v, prev_v = float(cur["value"]), float(prev["value"])
+                    diff = cur_v - prev_v
+                    delta = f"{diff:+.2f}{unit} vs prior" if abs(diff) > 1e-6 else "Unchanged"
+                    period_label = f"{cur.get('periodName', '')} {cur.get('year', '')}".strip()
+                    rel_iso = datetime.now(timezone.utc).isoformat()
+                    conn.execute(
+                        """
+                        INSERT OR REPLACE INTO live_releases (
+                            id, indicator, country, category, release_at, actual,
+                            forecast, previous, delta_text, impact, status
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            f"bls_{sid}",
+                            f"{label} ({period_label})",
+                            "US",
+                            cat,
+                            rel_iso,
+                            f"{cur['value']}{unit}",
+                            "—",
+                            f"{prev['value']}{unit}",
+                            delta,
+                            "neutral",
+                            "released",
+                        ),
+                    )
+                    updated += 1
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception:
+            pass
+    return updated
+
+
+async def fetch_live_market_pulse() -> None:
+    """Fetch live crypto, Yahoo equities/commodities/rates, Fear & Greed Index, Mempool blocks/difficulty, and US Treasury Debt."""
+    async with httpx.AsyncClient(
+        timeout=6.0,
+        headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 TapePulse/2.0"},
+    ) as client:
+        symbols_param = '["BTCUSDT","ETHUSDT","SOLUSDT","XRPUSDT","DOGEUSDT","SUIUSDT","AVAXUSDT","LINKUSDT"]'
+        results = await asyncio.gather(
+            client.get("https://api.binance.com/api/v3/ticker/24hr", params={"symbols": symbols_param}),
+            client.get("https://api.alternative.me/fng/?limit=2"),
+            client.get("https://mempool.space/api/v1/prices"),
+            client.get("https://mempool.space/api/v1/blocks"),
+            client.get("https://mempool.space/api/v1/difficulty-adjustment"),
+            client.get("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny", params={"sort": "-record_date", "page[size]": 14}),
+            client.get("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/mts/mts_table_1", params={"sort": "-record_date", "page[size]": 10}),
+            fetch_yahoo_macro_tickers(client),
+            return_exceptions=True,
+        )
+        bin_r, fng_r, mp_px_r, mp_blk_r, mp_diff_r, tr_debt_r, tr_mts_r, macro_tickers = results
+        now_iso = datetime.now(timezone.utc).isoformat()
+        conn = get_conn()
+        try:
+            t_list: list[dict[str, Any]] = []
+            if isinstance(bin_r, httpx.Response) and bin_r.status_code == 200:
+                t_list.extend(
+                    {
+                        "symbol": t["symbol"].replace("USDT", ""),
+                        "price": float(t["lastPrice"]),
+                        "change_pct": round(float(t["priceChangePercent"]), 2),
+                        "quote_vol": float(t["quoteVolume"]),
+                    }
+                    for t in bin_r.json()
+                )
+            if isinstance(macro_tickers, list) and macro_tickers:
+                t_list.extend(macro_tickers)
+            if t_list:
+                conn.execute(
+                    "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('market_tickers', ?, ?)",
+                    (json.dumps(t_list), now_iso),
+                )
+            if isinstance(fng_r, httpx.Response) and fng_r.status_code == 200:
+                f_data = fng_r.json().get("data", [])
+                if f_data:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('fear_greed', ?, ?)",
+                        (json.dumps({"value": int(f_data[0]["value"]), "label": f_data[0]["value_classification"]}), now_iso),
+                    )
+            if isinstance(mp_px_r, httpx.Response) and mp_px_r.status_code == 200:
+                pdata = mp_px_r.json()
+                if "USD" in pdata:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('btc_price_usd', ?, ?)",
+                        (json.dumps({"usd": float(pdata["USD"])}), now_iso),
+                    )
+            if isinstance(mp_blk_r, httpx.Response) and mp_blk_r.status_code == 200:
+                blocks = mp_blk_r.json()
+                if isinstance(blocks, list):
+                    prev_ts = None
+                    for blk in blocks[:12]:
+                        ts = int(blk.get("timestamp", 0))
+                        btime = max(60, abs(prev_ts - ts)) if prev_ts else 600
+                        prev_ts = ts
+                        conn.execute(
+                            "INSERT OR REPLACE INTO btc_blocks (height, hash, tx_count, size_bytes, reward_btc, block_time_s, mined_at) VALUES (?,?,?,?,?,?,?)",
+                            (
+                                int(blk["height"]),
+                                str(blk["id"]),
+                                int(blk.get("tx_count", 2500)),
+                                int(blk.get("size", 1500000)),
+                                3.125,
+                                btime,
+                                datetime.fromtimestamp(ts, tz=timezone.utc).isoformat() if ts else now_iso,
+                            ),
+                        )
+            if isinstance(mp_diff_r, httpx.Response) and mp_diff_r.status_code == 200:
+                conn.execute(
+                    "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('btc_diff', ?, ?)",
+                    (json.dumps(mp_diff_r.json()), now_iso),
+                )
+            if isinstance(tr_debt_r, httpx.Response) and tr_debt_r.status_code == 200:
+                records = tr_debt_r.json().get("data", [])
+                if records:
+                    latest = records[0]
+                    debt_val = float(latest["tot_pub_debt_out_amt"])
+                    conn.execute(
+                        "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('us_debt_live', ?, ?)",
+                        (json.dumps({"debt_usd": debt_val, "record_date": latest["record_date"]}), now_iso),
+                    )
+                    # Populate real recent daily Treasury debt reports
+                    for idx, rec in enumerate(records[:12]):
+                        cur_t = round(float(rec["tot_pub_debt_out_amt"]) / 1e12, 3)
+                        next_rec = records[idx + 1] if idx + 1 < len(records) else None
+                        chg_b = round((float(rec["tot_pub_debt_out_amt"]) - float(next_rec["tot_pub_debt_out_amt"])) / 1e9, 2) if next_rec else 0.0
+                        conn.execute(
+                            "INSERT OR REPLACE INTO treasury_reports (report_date, reported_debt_t, estimate_debt_t, daily_change_b, status) VALUES (?,?,?,?,?)",
+                            (rec["record_date"], cur_t, cur_t, chg_b, "Published"),
+                        )
+            if isinstance(tr_mts_r, httpx.Response) and tr_mts_r.status_code == 200:
+                mts_rows = tr_mts_r.json().get("data", [])
+                conn.execute(
+                    "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('us_mts_latest', ?, ?)",
+                    (json.dumps(mts_rows[:6]), now_iso),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+
+async def fetch_live_world_signals() -> dict[str, Any]:
+    """Ingest and cache Polymarket, USGS earthquakes, CoinGecko stablecoins, and infra status signals."""
+    payload = await fetch_world_signals_payload()
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('world_signals', ?, ?)",
+            (json.dumps(payload), now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return payload
+
+
+async def listen_okx_liquidations(
+    stop_event: asyncio.Event,
+    broadcast: Callable[[dict[str, Any]], Awaitable[None]],
+) -> None:
+    """Subscribe to OKX public anonymous SWAP liquidation-orders WebSocket."""
+    while not stop_event.is_set():
+        try:
+            async with websockets.connect("wss://ws.okx.com/ws/v5/public", open_timeout=8) as ws:
+                await ws.send(json.dumps({"op": "subscribe", "args": [{"channel": "liquidation-orders", "instType": "SWAP"}]}))
+                while not stop_event.is_set():
+                    raw = await asyncio.wait_for(ws.recv(), timeout=25.0)
+                    msg = json.loads(raw)
+                    for item in msg.get("data", []):
+                        inst = str(item.get("instId", "BTC-USDT-SWAP")).split("-")[0]
+                        for det in item.get("details", []):
+                            px = float(det.get("bkPx", 0) or 0)
+                            sz = float(det.get("sz", 0) or 0)
+                            if px <= 0 or sz <= 0:
+                                continue
+                            usd = round(px * sz, 2)
+                            side = "Long" if str(det.get("posSide", "long")).lower() == "long" else "Short"
+                            ts_ms = int(det.get("ts", 0) or 0)
+                            occ = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).isoformat() if ts_ms else datetime.now(timezone.utc).isoformat()
+                            lid = "okx_" + hashlib.sha1(f"{inst}:{px}:{sz}:{ts_ms}".encode()).hexdigest()[:10]
+                            row = {"id": lid, "symbol": inst, "exchange": "OKX", "side": side, "quantity": round(sz, 4), "price": px, "usd_value": usd, "occurred_at": occ}
+                            conn = get_conn()
+                            try:
+                                conn.execute("INSERT OR IGNORE INTO liquidations (id, symbol, exchange, side, quantity, price, usd_value, occurred_at) VALUES (?,?,?,?,?,?,?,?)", (lid, inst, "OKX", side, row["quantity"], px, usd, occ))
+                                conn.commit()
+                            finally:
+                                conn.close()
+                            await broadcast({"type": "liquidation", "data": row})
+        except Exception:
+            if not stop_event.is_set():
+                await asyncio.sleep(5)
+
+
+async def listen_bybit_liquidations(
+    stop_event: asyncio.Event,
+    broadcast: Callable[[dict[str, Any]], Awaitable[None]],
+) -> None:
+    """Subscribe to Bybit V5 public linear allLiquidation WebSocket."""
+    topics = [f"allLiquidation.{s}USDT" for s in ["BTC", "ETH", "SOL", "XRP", "DOGE", "SUI", "AVAX", "LINK"]]
+    while not stop_event.is_set():
+        try:
+            async with websockets.connect("wss://stream.bybit.com/v5/public/linear", open_timeout=8) as ws:
+                await ws.send(json.dumps({"op": "subscribe", "args": topics}))
+                while not stop_event.is_set():
+                    raw = await asyncio.wait_for(ws.recv(), timeout=25.0)
+                    msg = json.loads(raw)
+                    data_items = msg.get("data")
+                    if not data_items:
+                        continue
+                    items = data_items if isinstance(data_items, list) else [data_items]
+                    for det in items:
+                        sym = str(det.get("s", "BTCUSDT")).replace("USDT", "")
+                        px = float(det.get("p", 0) or 0)
+                        qty = float(det.get("v", 0) or 0)
+                        if px <= 0 or qty <= 0:
+                            continue
+                        usd = round(px * qty, 2)
+                        side = "Long" if str(det.get("S", "Sell")).lower() == "sell" else "Short"
+                        ts_ms = int(det.get("T", 0) or 0)
+                        occ = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).isoformat() if ts_ms else datetime.now(timezone.utc).isoformat()
+                        lid = "byb_" + hashlib.sha1(f"{sym}:{px}:{qty}:{ts_ms}".encode()).hexdigest()[:10]
+                        row = {"id": lid, "symbol": sym, "exchange": "Bybit", "side": side, "quantity": round(qty, 4), "price": px, "usd_value": usd, "occurred_at": occ}
+                        conn = get_conn()
+                        try:
+                            conn.execute("INSERT OR IGNORE INTO liquidations (id, symbol, exchange, side, quantity, price, usd_value, occurred_at) VALUES (?,?,?,?,?,?,?,?)", (lid, sym, "Bybit", side, row["quantity"], px, usd, occ))
+                            conn.commit()
+                        finally:
+                            conn.close()
+                        await broadcast({"type": "liquidation", "data": row})
+        except Exception:
+            if not stop_event.is_set():
+                await asyncio.sleep(5)

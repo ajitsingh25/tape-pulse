@@ -1,0 +1,304 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api } from './api'
+import { AlertModal } from './components/AlertModal'
+import { BitcoinHalvingPage } from './components/BitcoinHalvingPage'
+import { EconomicCalendarPage } from './components/EconomicCalendarPage'
+import { LiquidationsPage } from './components/LiquidationsPage'
+import { LiveReleasesPage } from './components/LiveReleasesPage'
+import {
+  AuthModal,
+  NewFeedModal,
+  ProModal,
+  QuerySyntaxModal,
+  SettingsModal,
+} from './components/Modals'
+import { NewsTerminalPage } from './components/NewsTerminalPage'
+import { Shell } from './components/Shell'
+import { UsDebtPage } from './components/UsDebtPage'
+import type { AlertItem, CustomFeed, LiquidationRow, RouteKey, User, UserSettings } from './types'
+
+const DEFAULT_SETTINGS: UserSettings = {
+  uppercase_headlines: false,
+  compact_view: false,
+  grouped_alerts: true,
+  clock_times: false,
+  show_share: true,
+  highlight_threshold: 88,
+  theme: 'dark',
+  pro_preview: false,
+  visible_tabs: ['All', 'Finance', 'Crypto', 'Stocks', 'Politics', 'Tech'],
+}
+
+function parseLocation(): { route: RouteKey; alertId: string | null } {
+  const path = window.location.pathname
+  if (path.startsWith('/alert/')) {
+    const id = path.slice('/alert/'.length).split('/')[0] || null
+    return { route: 'terminal', alertId: id }
+  }
+  if (path === '/economic-calendar') return { route: 'economic-calendar', alertId: null }
+  if (path === '/releases') return { route: 'releases', alertId: null }
+  if (path === '/liquidations') return { route: 'liquidations', alertId: null }
+  if (path === '/bitcoin-halving') return { route: 'bitcoin-halving', alertId: null }
+  if (path === '/us-debt') return { route: 'us-debt', alertId: null }
+  return { route: 'terminal', alertId: null }
+}
+
+const ROUTE_PATHS: Record<RouteKey, string> = {
+  terminal: '/',
+  'economic-calendar': '/economic-calendar',
+  releases: '/releases',
+  liquidations: '/liquidations',
+  'bitcoin-halving': '/bitcoin-halving',
+  'us-debt': '/us-debt',
+}
+
+export function App() {
+  const initial = parseLocation()
+  const [route, setRoute] = useState<RouteKey>(initial.route)
+  const [selectedAlertId, setSelectedAlertId] = useState<string | null>(initial.alertId)
+  const [user, setUser] = useState<User | null>(null)
+  const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS)
+  const [customFeeds, setCustomFeeds] = useState<CustomFeed[]>([])
+  const [liveAlerts, setLiveAlerts] = useState<AlertItem[]>([])
+  const [liveLiqs, setLiveLiqs] = useState<LiquidationRow[]>([])
+  const [wsStatus, setWsStatus] = useState<'connecting' | 'connected' | 'offline'>('connecting')
+  const [authMode, setAuthMode] = useState<'login' | 'signup' | null>(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showPro, setShowPro] = useState(false)
+  const [showQueryHelp, setShowQueryHelp] = useState(false)
+  const [showNewFeed, setShowNewFeed] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const [externalFilter, setExternalFilter] = useState<string>('')
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => {
+      setToast((cur) => (cur === msg ? null : cur))
+    }, 2800)
+  }, [])
+
+  const refreshSession = useCallback(async () => {
+    try {
+      const res = await api.me()
+      setUser(res.user)
+      setSettings(res.settings)
+      if (res.user) {
+        const f = await api.getFeeds()
+        setCustomFeeds(f.items)
+      } else {
+        setCustomFeeds([])
+      }
+    } catch {
+      // ignore initial offline error
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshSession()
+  }, [refreshSession])
+
+  // Apply theme class to <html>
+  useEffect(() => {
+    const html = document.documentElement
+    html.classList.remove('dark', 'light')
+    html.classList.add(settings.theme)
+  }, [settings.theme])
+
+  // Browser back/forward sync
+  useEffect(() => {
+    const onPop = () => {
+      const parsed = parseLocation()
+      setRoute(parsed.route)
+      setSelectedAlertId(parsed.alertId)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  // WebSocket live stream
+  useEffect(() => {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const wsUrl = `${proto}//${window.location.host}/ws/stream`
+    let ws: WebSocket | null = null
+    let closed = false
+
+    const connect = () => {
+      if (closed) return
+      setWsStatus('connecting')
+      ws = new WebSocket(wsUrl)
+      ws.onopen = () => setWsStatus('connected')
+      ws.onclose = () => {
+        setWsStatus('offline')
+        if (!closed) window.setTimeout(connect, 4000)
+      }
+      ws.onerror = () => setWsStatus('offline')
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data)
+          if (msg.type === 'alert' && msg.data) {
+            setLiveAlerts((prev) => [msg.data as AlertItem, ...prev].slice(0, 20))
+          } else if (msg.type === 'liquidation' && msg.data) {
+            setLiveLiqs((prev) => [msg.data as LiquidationRow, ...prev].slice(0, 30))
+          }
+        } catch {
+          // ignore parse error
+        }
+      }
+    }
+    connect()
+
+    return () => {
+      closed = true
+      if (ws) ws.close()
+    }
+  }, [])
+
+  const navigate = (next: RouteKey) => {
+    setRoute(next)
+    setSelectedAlertId(null)
+    window.history.pushState({}, '', ROUTE_PATHS[next])
+  }
+
+  const openAlert = (id: string) => {
+    setSelectedAlertId(id)
+    window.history.pushState({}, '', `/alert/${id}`)
+  }
+
+  const closeAlert = () => {
+    setSelectedAlertId(null)
+    window.history.pushState({}, '', ROUTE_PATHS[route])
+  }
+
+  const saveSettings = async (patch: Partial<UserSettings>) => {
+    const next = await api.updateSettings(patch)
+    setSettings(next)
+  }
+
+  const togglePro = async (enabled: boolean) => {
+    const res = await api.togglePro(enabled)
+    setSettings(res.settings)
+    if (user) {
+      setUser({ ...user, is_pro: res.is_pro })
+    }
+    notify(res.is_pro ? 'Pro real-time mode activated' : 'Switched back to Free Tier (5 min delay)')
+  }
+
+  const isPro = Boolean(user?.is_pro || settings.pro_preview)
+
+  return (
+    <>
+      <Shell
+        route={route}
+        onNavigate={navigate}
+        theme={settings.theme}
+        onToggleTheme={() => saveSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+        user={user}
+        isPro={isPro}
+        onOpenAuth={(m) => setAuthMode(m)}
+        onLogout={async () => {
+          await api.logout()
+          await refreshSession()
+          notify('Logged out')
+        }}
+        onOpenSettings={() => setShowSettings(true)}
+        onOpenPro={() => setShowPro(true)}
+      >
+        {route === 'terminal' && (
+          <NewsTerminalPage
+            settings={settings}
+            user={user}
+            isPro={isPro}
+            customFeeds={customFeeds}
+            liveIncoming={liveAlerts}
+            wsStatus={wsStatus}
+            onSelectAlert={openAlert}
+            onOpenSettings={() => setShowSettings(true)}
+            onOpenPro={() => setShowPro(true)}
+            onOpenAuth={(m) => setAuthMode(m)}
+            onOpenQueryHelp={() => setShowQueryHelp(true)}
+            onOpenNewFeed={() => setShowNewFeed(true)}
+            onOpenFullCalendar={() => navigate('economic-calendar')}
+            onNotify={notify}
+            externalFilterQuery={externalFilter}
+            onClearExternalFilter={() => setExternalFilter('')}
+          />
+        )}
+        {route === 'economic-calendar' && <EconomicCalendarPage />}
+        {route === 'releases' && <LiveReleasesPage isPro={isPro} onOpenPro={() => setShowPro(true)} />}
+        {route === 'liquidations' && (
+          <LiquidationsPage
+            isPro={isPro}
+            liveLiquidations={liveLiqs}
+            onOpenPro={() => setShowPro(true)}
+          />
+        )}
+        {route === 'bitcoin-halving' && <BitcoinHalvingPage />}
+        {route === 'us-debt' && <UsDebtPage />}
+      </Shell>
+
+      <AlertModal
+        alertId={selectedAlertId}
+        onClose={closeAlert}
+        onSelectAlert={openAlert}
+        onFilterTopic={(q) => {
+          setExternalFilter(q)
+          setRoute('terminal')
+        }}
+        onNotify={notify}
+      />
+
+      <SettingsModal
+        open={showSettings}
+        onClose={() => setShowSettings(false)}
+        settings={settings}
+        user={user}
+        isPro={isPro}
+        onSave={saveSettings}
+        onOpenAuth={(m) => setAuthMode(m)}
+        onTogglePro={togglePro}
+      />
+
+      <AuthModal
+        mode={authMode}
+        onClose={() => setAuthMode(null)}
+        onSuccess={async () => {
+          await refreshSession()
+          notify('Signed in')
+        }}
+      />
+
+      <ProModal
+        open={showPro}
+        onClose={() => setShowPro(false)}
+        isPro={isPro}
+        onTogglePro={togglePro}
+      />
+
+      <QuerySyntaxModal open={showQueryHelp} onClose={() => setShowQueryHelp(false)} />
+
+      <NewFeedModal
+        open={showNewFeed}
+        onClose={() => setShowNewFeed(false)}
+        user={user}
+        onOpenAuth={(m) => setAuthMode(m)}
+        onCreate={async (payload) => {
+          const created = await api.createFeed(payload)
+          setCustomFeeds((prev) => [created, ...prev])
+          notify(`Saved feed "${created.name}"`)
+        }}
+      />
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 rounded-full border border-[var(--accent-border)] bg-[var(--bg-elevated)] px-4 py-2 text-xs font-semibold text-[var(--accent-bright)] shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+    </>
+  )
+}
+
+export default App

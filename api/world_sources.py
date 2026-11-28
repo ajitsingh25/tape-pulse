@@ -1,0 +1,200 @@
+import asyncio
+import json
+from datetime import datetime, timezone
+from typing import Any
+import httpx
+
+WORLDMONITOR_RSS_FEEDS: list[tuple[str, str, str, str]] = [
+    ("SEC", "sec.gov", "Finance", "https://www.sec.gov/news/pressreleases.rss"),
+    ("FT", "ft.com", "Finance", "https://www.ft.com/rss/home"),
+    ("SEEKING ALPHA", "seekingalpha.com", "Stocks", "https://seekingalpha.com/market_currents.xml"),
+    ("CNBC TOP", "cnbc.com", "Finance", "https://www.cnbc.com/id/100003114/device/rss/rss.html"),
+    ("REUTERS BIZ", "reuters.com", "Finance", "https://news.google.com/rss/search?q=site:reuters.com+business+markets&hl=en-US&gl=US&ceid=US:en"),
+    ("MARKETWATCH", "marketwatch.com", "Stocks", "https://news.google.com/rss/search?q=site:marketwatch.com+markets+when:1d&hl=en-US&gl=US&ceid=US:en"),
+    ("BBC WORLD", "bbc.com", "Politics", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+    ("BBC ME", "bbc.com", "Politics", "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml"),
+    ("BBC ASIA", "bbc.com", "Politics", "https://feeds.bbci.co.uk/news/world/asia/rss.xml"),
+    ("NPR", "npr.org", "Politics", "https://feeds.npr.org/1001/rss.xml"),
+    ("ALJAZEERA", "aljazeera.com", "Politics", "https://www.aljazeera.com/xml/rss/all.xml"),
+    ("FRANCE24", "france24.com", "Politics", "https://www.france24.com/en/rss"),
+    ("DW", "dw.com", "Politics", "https://rss.dw.com/xml/rss-en-all"),
+    ("UN NEWS", "news.un.org", "Politics", "https://news.un.org/feed/subscribe/en/news/all/rss.xml"),
+    ("AXIOS", "axios.com", "Politics", "https://api.axios.com/feed/"),
+    ("FOREIGN POLICY", "foreignpolicy.com", "Politics", "https://foreignpolicy.com/feed/"),
+    ("IAEA", "iaea.org", "Politics", "https://www.iaea.org/feeds/topnews"),
+    ("ARS TECHNICA", "arstechnica.com", "Tech", "https://feeds.arstechnica.com/arstechnica/technology-lab"),
+    ("THE VERGE", "theverge.com", "Tech", "https://www.theverge.com/rss/index.xml"),
+    ("MIT TECH", "technologyreview.com", "Tech", "https://www.technologyreview.com/feed/"),
+    ("KREBS", "krebsonsecurity.com", "Tech", "https://krebsonsecurity.com/feed/"),
+    ("CISA", "cisa.gov", "Tech", "https://www.cisa.gov/cybersecurity-advisories/all.xml"),
+    ("DEFENSE NEWS", "defensenews.com", "Politics", "https://www.defensenews.com/arc/outboundfeeds/rss/?outputType=xml"),
+    ("GCAPTAIN", "gcaptain.com", "Finance", "https://gcaptain.com/feed/"),
+    ("OIL & GAS", "news.google.com", "Finance", "https://news.google.com/rss/search?q=(oil+price+OR+OPEC+OR+%22natural+gas%22+OR+LNG)+when:2d&hl=en-US&gl=US&ceid=US:en"),
+]
+
+YAHOO_MACROS = [
+    ("^GSPC", "S&P500"),
+    ("^IXIC", "NASDAQ"),
+    ("GC=F", "GOLD"),
+    ("CL=F", "WTI OIL"),
+    ("^TNX", "US10Y"),
+    ("^VIX", "VIX"),
+]
+
+async def fetch_yahoo_macro_tickers(client: httpx.AsyncClient) -> list[dict[str, Any]]:
+    async def _one(sym: str, label: str) -> dict[str, Any] | None:
+        encoded_sym = sym.replace("^", "%5E")
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded_sym}?range=2d&interval=1d"
+        try:
+            resp = await client.get(url)
+            if resp.status_code != 200:
+                return None
+            res_list = resp.json().get("chart", {}).get("result")
+            if not res_list:
+                return None
+            meta = res_list[0].get("meta", {})
+            price = meta.get("regularMarketPrice")
+            prev = meta.get("chartPreviousClose")
+            if price is None:
+                return None
+            change_pct = round(((price - prev) / prev) * 100, 2) if prev and prev > 0 else 0.0
+            return {
+                "symbol": label,
+                "price": round(float(price), 2),
+                "change_pct": change_pct,
+                "quote_vol": 0.0,
+            }
+        except Exception:
+            return None
+
+    fetched = await asyncio.gather(*[_one(sym, label) for sym, label in YAHOO_MACROS], return_exceptions=True)
+    return [item for item in fetched if isinstance(item, dict)]
+
+async def fetch_world_signals_payload() -> dict[str, Any]:
+    client_headers = {"User-Agent": "Mozilla/5.0 TapePulse/2.0"}
+    async with httpx.AsyncClient(timeout=6.0, follow_redirects=True, headers=client_headers) as client:
+        poly_task = client.get("https://gamma-api.polymarket.com/events?closed=false&active=true&archived=false&order=volume24hr&ascending=false&limit=10")
+        usgs_task = client.get("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson")
+        cg_task = client.get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=tether,usd-coin,dai")
+        cf_task = client.get("https://www.cloudflarestatus.com/api/v2/status.json")
+        gh_task = client.get("https://www.githubstatus.com/api/v2/status.json")
+        openai_task = client.get("https://status.openai.com/api/v2/status.json")
+        claude_task = client.get("https://status.claude.com/api/v2/status.json")
+        yahoo_task = fetch_yahoo_macro_tickers(client)
+
+        res = await asyncio.gather(
+            poly_task, usgs_task, cg_task, cf_task, gh_task, openai_task, claude_task, yahoo_task,
+            return_exceptions=True
+        )
+
+    polymarket_markets = []
+    if not isinstance(res[0], Exception) and res[0].status_code == 200:
+        try:
+            poly_data = res[0].json()
+            count = 0
+            for ev in poly_data:
+                if count >= 8:
+                    break
+                markets = ev.get("markets", [])
+                if not markets:
+                    continue
+                m0 = markets[0]
+                outcome_prices = m0.get("outcomePrices")
+                yes_pct = 50.0
+                if outcome_prices:
+                    try:
+                        if isinstance(outcome_prices, str):
+                            op_list = json.loads(outcome_prices)
+                        else:
+                            op_list = outcome_prices
+                        if op_list and len(op_list) > 0:
+                            yes_pct = float(op_list[0]) * 100.0
+                    except Exception:
+                        pass
+                slug = ev.get("slug", "")
+                url = f"https://polymarket.com/event/{slug}" if slug else "https://polymarket.com"
+                polymarket_markets.append({
+                    "id": ev.get("id"),
+                    "title": ev.get("title"),
+                    "yes_pct": round(yes_pct, 2),
+                    "volume_24h": float(ev.get("volume24hr", 0.0) or 0.0),
+                    "url": url
+                })
+                count += 1
+        except Exception:
+            pass
+
+    earthquakes = []
+    if not isinstance(res[1], Exception) and res[1].status_code == 200:
+        try:
+            eq_data = res[1].json()
+            features = eq_data.get("features", [])[:6]
+            for feat in features:
+                props = feat.get("properties", {})
+                eq_id = feat.get("id")
+                mag = props.get("mag")
+                place = props.get("place")
+                time_ms = props.get("time")
+                time_iso = datetime.fromtimestamp(time_ms / 1000.0, timezone.utc).isoformat() if time_ms else ""
+                url = props.get("url")
+                earthquakes.append({
+                    "id": eq_id,
+                    "mag": mag,
+                    "place": place,
+                    "time_iso": time_iso,
+                    "url": url
+                })
+        except Exception:
+            pass
+
+    stablecoins = []
+    if not isinstance(res[2], Exception) and res[2].status_code == 200:
+        try:
+            cg_data = res[2].json()
+            for coin in cg_data:
+                mcap = coin.get("market_cap", 0.0) or 0.0
+                mcap_b = round(mcap / 1e9, 2)
+                stablecoins.append({
+                    "symbol": coin.get("symbol", "").upper(),
+                    "name": coin.get("name") or coin.get("symbol", "").upper(),
+                    "price": float(coin.get("current_price") or 1.0),
+                    "change_24h": round(float(coin.get("price_change_percentage_24h") or 0.0), 3),
+                    "mcap_b": mcap_b,
+                })
+        except Exception:
+            pass
+
+    infra_sources = [
+        ("Cloudflare", res[3]),
+        ("GitHub", res[4]),
+        ("OpenAI", res[5]),
+        ("Claude", res[6]),
+    ]
+    infra_status = []
+    for name, irep in infra_sources:
+        indicator = "unknown"
+        description = "Unknown"
+        if not isinstance(irep, Exception) and irep.status_code == 200:
+            try:
+                idata = irep.json()
+                status_obj = idata.get("status", {})
+                indicator = status_obj.get("indicator", "none")
+                description = status_obj.get("description", "All Systems Operational")
+            except Exception:
+                pass
+        infra_status.append({
+            "name": name,
+            "indicator": indicator,
+            "description": description
+        })
+
+    yahoo_tickers = res[7] if not isinstance(res[7], Exception) else []
+
+    return {
+        "polymarket": polymarket_markets,
+        "earthquakes": earthquakes,
+        "stablecoins": stablecoins,
+        "infra_status": infra_status,
+        "macro_tickers": yahoo_tickers,
+        "updated_at": datetime.now(timezone.utc).isoformat()
+    }

@@ -1,0 +1,558 @@
+import { useState } from 'react'
+import { Check, X, Zap } from 'lucide-react'
+import type { CustomFeed, User, UserSettings } from '../types'
+import { ModalDialog } from './ModalDialog'
+
+interface SettingsModalProps {
+  open: boolean
+  onClose: () => void
+  settings: UserSettings
+  user: User | null
+  isPro: boolean
+  onSave: (patch: Partial<UserSettings>) => Promise<void>
+  onOpenAuth: (mode: 'login' | 'signup') => void
+  onTogglePro: (enabled: boolean) => Promise<void>
+}
+
+export function SettingsModal({
+  open,
+  onClose,
+  settings,
+  user,
+  isPro,
+  onSave,
+  onOpenAuth,
+  onTogglePro,
+}: SettingsModalProps) {
+  const [tab, setTab] = useState<'general' | 'account' | 'terminal' | 'liquidations'>('terminal')
+
+  const ToggleRow = ({
+    label,
+    desc,
+    checked,
+    onChange,
+  }: {
+    label: string
+    desc: string
+    checked: boolean
+    onChange: (val: boolean) => void
+  }) => (
+    <div className="flex items-center justify-between gap-4 py-2.5">
+      <div>
+        <div className="text-sm font-semibold text-[var(--text-primary)]">{label}</div>
+        <div className="text-xs text-[var(--text-muted)]">{desc}</div>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer ${
+          checked ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
+            checked ? 'left-[22px]' : 'left-0.5'
+          }`}
+        />
+      </button>
+    </div>
+  )
+
+  return (
+    <ModalDialog open={open} onClose={onClose} labelledBy="settings-title" className="w-full max-w-xl">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+        <h1 id="settings-title" className="text-base font-bold text-[var(--text-primary)]">
+          Settings
+        </h1>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close settings"
+          className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="flex gap-1 border-b border-[var(--border-subtle)] px-5 pt-2">
+        {(
+          [
+            { k: 'general', l: 'General' },
+            { k: 'account', l: 'Account' },
+            { k: 'terminal', l: 'News Terminal' },
+            { k: 'liquidations', l: 'Crypto Liquidations' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.k}
+            type="button"
+            onClick={() => setTab(t.k)}
+            className={`border-b-2 px-3 py-2 text-xs font-semibold cursor-pointer ${
+              tab === t.k
+                ? 'border-[var(--accent)] text-[var(--accent-bright)]'
+                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {t.l}
+          </button>
+        ))}
+      </div>
+
+      <div className="p-5 space-y-3">
+        {tab === 'general' && (
+          <>
+            <ToggleRow
+              label="Dark Mode"
+              desc="Switch between dark OLED terminal palette and light mode."
+              checked={settings.theme === 'dark'}
+              onChange={(v) => onSave({ theme: v ? 'dark' : 'light' })}
+            />
+            <ToggleRow
+              label="Pro Real-Time Preview"
+              desc="Unlock zero-delay breaking stream, highlight threshold, and all Top time windows locally."
+              checked={isPro}
+              onChange={(v) => onTogglePro(v)}
+            />
+          </>
+        )}
+
+        {tab === 'account' && (
+          <div className="space-y-3">
+            {user ? (
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
+                <div className="text-sm font-bold">{user.name}</div>
+                <div className="text-xs text-[var(--text-muted)]">{user.email}</div>
+                <div className="mt-2 text-xs font-semibold text-[var(--accent-bright)]">
+                  Tier: {isPro ? 'TapePulse Pro' : 'Free Tier (5 min delay)'}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 text-center">
+                <p className="text-sm text-[var(--text-secondary)]">Sign in to save custom feeds and sync preferences.</p>
+                <div className="mt-3 flex justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose()
+                      onOpenAuth('login')
+                    }}
+                    className="rounded-full border border-[var(--border-strong)] px-4 py-1.5 text-xs font-semibold cursor-pointer"
+                  >
+                    Log in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose()
+                      onOpenAuth('signup')
+                    }}
+                    className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-[#09120d] cursor-pointer"
+                  >
+                    Sign up
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'terminal' && (
+          <div className="divide-y divide-[var(--border-subtle)]">
+            <ToggleRow
+              label="Uppercase headlines"
+              desc="Render breaking terminal headlines in uppercase for fast scanning."
+              checked={settings.uppercase_headlines}
+              onChange={(v) => onSave({ uppercase_headlines: v })}
+            />
+            <ToggleRow
+              label="Compact view"
+              desc="Tighten row padding to fit more headlines on screen."
+              checked={settings.compact_view}
+              onChange={(v) => onSave({ compact_view: v })}
+            />
+            <ToggleRow
+              label="Grouped alerts"
+              desc="Display +N source badges for multi-outlet stories."
+              checked={settings.grouped_alerts}
+              onChange={(v) => onSave({ grouped_alerts: v })}
+            />
+            <ToggleRow
+              label="Clock times"
+              desc="Show HH:MM timestamps instead of relative ages (e.g. 53m)."
+              checked={settings.clock_times}
+              onChange={(v) => onSave({ clock_times: v })}
+            />
+            <ToggleRow
+              label="Share button"
+              desc="Show one-click copy link button on each headline."
+              checked={settings.show_share}
+              onChange={(v) => onSave({ show_share: v })}
+            />
+            <div className="pt-3">
+              <div className="flex items-center justify-between text-sm font-semibold">
+                <span>Highlight threshold (Pro)</span>
+                <span className="font-mono-num text-[var(--accent-bright)]">{settings.highlight_threshold}</span>
+              </div>
+              <input
+                type="range"
+                min={60}
+                max={98}
+                value={settings.highlight_threshold}
+                onChange={(e) => onSave({ highlight_threshold: Number(e.target.value) })}
+                className="wg-slider mt-2 w-full"
+              />
+            </div>
+          </div>
+        )}
+
+        {tab === 'liquidations' && (
+          <div className="space-y-3 text-xs text-[var(--text-secondary)]">
+            <p>Crypto Liquidations aggregates real-time forced closures across 12 perpetual futures venues.</p>
+            <ToggleRow
+              label="Enable real-time stream (Pro)"
+              desc="Remove the 5-minute stream delay and unlock custom liquidation timeframes."
+              checked={isPro}
+              onChange={(v) => onTogglePro(v)}
+            />
+          </div>
+        )}
+      </div>
+    </ModalDialog>
+  )
+}
+
+export function AuthModal({
+  mode,
+  onClose,
+  onSuccess,
+}: {
+  mode: 'login' | 'signup' | null
+  onClose: () => void
+  onSuccess: () => Promise<void>
+}) {
+  const [curMode, setCurMode] = useState<'login' | 'signup'>(mode || 'login')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [name, setName] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const activeMode = mode || curMode
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErr('')
+    setBusy(true)
+    try {
+      const { api } = await import('../api')
+      if (activeMode === 'signup') {
+        await api.signup(email, password, name)
+      } else {
+        await api.login(email, password)
+      }
+      await onSuccess()
+      onClose()
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Authentication failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <ModalDialog open={Boolean(mode)} onClose={onClose} labelledBy="auth-title" className="w-full max-w-md">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+        <h1 id="auth-title" className="text-base font-bold">
+          {activeMode === 'signup' ? 'Create TapePulse account' : 'Log in to TapePulse'}
+        </h1>
+        <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-[var(--text-muted)] cursor-pointer">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <form onSubmit={submit} className="space-y-3 p-5">
+        {activeMode === 'signup' && (
+          <div>
+            <label htmlFor="auth-name" className="block text-xs font-semibold text-[var(--text-muted)]">Name</label>
+            <input
+              id="auth-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Trader"
+              className="mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
+            />
+          </div>
+        )}
+        <div>
+          <label htmlFor="auth-email" className="block text-xs font-semibold text-[var(--text-muted)]">Email</label>
+          <input
+            id="auth-email"
+            type="email"
+            required
+            autoFocus
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@domain.com"
+            className="mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
+          />
+        </div>
+        <div>
+          <label htmlFor="auth-pass" className="block text-xs font-semibold text-[var(--text-muted)]">Password</label>
+          <input
+            id="auth-pass"
+            type="password"
+            required
+            minLength={4}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••"
+            className="mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-sm focus:border-[var(--accent)] focus:outline-none"
+          />
+        </div>
+        {err && <p className="text-xs font-semibold text-red-400">{err}</p>}
+        <button
+          type="submit"
+          disabled={busy}
+          className="w-full rounded-full bg-[var(--accent)] py-2.5 text-sm font-bold text-[#09120d] hover:bg-[var(--accent-bright)] cursor-pointer disabled:opacity-50"
+        >
+          {busy ? 'Working…' : activeMode === 'signup' ? 'Create free account' : 'Log in'}
+        </button>
+        <div className="text-center text-xs text-[var(--text-muted)]">
+          <button
+            type="button"
+            onClick={() => setCurMode(activeMode === 'signup' ? 'login' : 'signup')}
+            className="hover:underline cursor-pointer"
+          >
+            {activeMode === 'signup' ? 'Already have an account? Log in' : 'Need an account? Sign up'}
+          </button>
+        </div>
+      </form>
+    </ModalDialog>
+  )
+}
+
+export function ProModal({
+  open,
+  onClose,
+  isPro,
+  onTogglePro,
+}: {
+  open: boolean
+  onClose: () => void
+  isPro: boolean
+  onTogglePro: (enabled: boolean) => Promise<void>
+}) {
+  const [yearly, setYearly] = useState(true)
+  return (
+    <ModalDialog open={open} onClose={onClose} labelledBy="pro-title" className="w-full max-w-lg">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+        <div className="flex items-center gap-2">
+          <Zap className="h-4 w-4 text-[var(--accent-amber)]" />
+          <h1 id="pro-title" className="text-base font-bold">TapePulse Pro — Real-Time Market Access</h1>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-[var(--text-muted)] cursor-pointer">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="space-y-4 p-5">
+        <div className="flex items-center justify-center gap-1 rounded-full bg-[var(--bg-elevated)] p-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setYearly(false)}
+            className={`rounded-full px-4 py-1.5 font-semibold cursor-pointer ${!yearly ? 'bg-[var(--text-primary)] text-[var(--bg-app)]' : 'text-[var(--text-muted)]'}`}
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            onClick={() => setYearly(true)}
+            className={`rounded-full px-4 py-1.5 font-semibold cursor-pointer ${yearly ? 'bg-[var(--text-primary)] text-[var(--bg-app)]' : 'text-[var(--text-muted)]'}`}
+          >
+            Yearly (Save +16%)
+          </button>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-pill)]/50 p-5">
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold font-mono-num">${yearly ? '25' : '29'}</span>
+            <span className="text-sm line-through text-[var(--text-muted)]">${yearly ? '40' : '49'}</span>
+            <span className="text-xs text-[var(--text-muted)]">/month</span>
+          </div>
+          <div className="mt-1 text-xs text-[var(--text-muted)]">
+            {yearly ? '$299.99 billed yearly (was $479.99) • 7-day free trial' : 'Cancel anytime • 7-day free trial'}
+          </div>
+          <ul className="mt-4 space-y-2 text-xs text-[var(--text-primary)]">
+            {[
+              'Zero-delay real-time breaking news stream (removes 5-min delay)',
+              'Unlock 1h, 4h, 24h, and 48h Top story windows',
+              'Real-time Crypto Liquidations stream & custom threshold alerts',
+              'Importance highlight alerts above your configured score',
+            ].map((feat) => (
+              <li key={feat} className="flex items-center gap-2">
+                <Check className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
+                <span>{feat}</span>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={async () => {
+              await onTogglePro(!isPro)
+              onClose()
+            }}
+            className="mt-5 w-full rounded-full bg-[var(--accent)] py-2.5 text-sm font-bold text-[#09120d] hover:bg-[var(--accent-bright)] cursor-pointer"
+          >
+            {isPro ? 'Switch back to Free Tier (5 min delay)' : 'Activate Local Pro Demo Now'}
+          </button>
+        </div>
+      </div>
+    </ModalDialog>
+  )
+}
+
+export function QuerySyntaxModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <ModalDialog open={open} onClose={onClose} labelledBy="qs-title" className="w-full max-w-lg">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+        <h1 id="qs-title" className="text-base font-bold">News Search Query Syntax</h1>
+        <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-[var(--text-muted)] cursor-pointer">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="space-y-3 p-5 text-xs text-[var(--text-secondary)]">
+        <div className="rounded-xl bg-[var(--bg-elevated)] p-3 font-mono-num space-y-1.5">
+          <div><strong className="text-[var(--accent-bright)]">BTC OR ETH</strong> — match either term</div>
+          <div><strong className="text-[var(--accent-bright)]">Fed -cut</strong> — include Fed, exclude cut</div>
+          <div><strong className="text-[var(--accent-bright)]">"rate decision"</strong> — exact phrase match</div>
+          <div><strong className="text-[var(--accent-bright)]">filter.source:CNBC</strong> — filter by outlet</div>
+          <div><strong className="text-[var(--accent-bright)]">filter.ticker:NVDA</strong> — filter by ticker symbol</div>
+          <div><strong className="text-[var(--accent-bright)]">filter.category:Crypto</strong> — filter by topic</div>
+          <div><strong className="text-[var(--accent-bright)]">query.text:treasury</strong> — headline/summary search</div>
+        </div>
+      </div>
+    </ModalDialog>
+  )
+}
+
+export function NewFeedModal({
+  open,
+  onClose,
+  user,
+  onOpenAuth,
+  onCreate,
+}: {
+  open: boolean
+  onClose: () => void
+  user: User | null
+  onOpenAuth: (mode: 'signup' | 'login') => void
+  onCreate: (payload: Omit<CustomFeed, 'id'>) => Promise<void>
+}) {
+  const [name, setName] = useState('')
+  const [query, setQuery] = useState('')
+  const [minImp, setMinImp] = useState(70)
+  const [cats, setCats] = useState<string[]>([])
+
+  const toggleCat = (c: string) => {
+    setCats((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]))
+  }
+
+  return (
+    <ModalDialog open={open} onClose={onClose} labelledBy="nf-title" className="w-full max-w-md">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+        <h1 id="nf-title" className="text-base font-bold">New Custom Feed</h1>
+        <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-[var(--text-muted)] cursor-pointer">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      {!user ? (
+        <div className="p-5 text-center space-y-3">
+          <p className="text-sm text-[var(--text-secondary)]">Create a free account to save custom terminal feeds.</p>
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenAuth('signup')
+            }}
+            className="rounded-full bg-[var(--accent)] px-5 py-2 text-xs font-bold text-[#09120d] cursor-pointer"
+          >
+            Sign up free
+          </button>
+        </div>
+      ) : (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault()
+            await onCreate({ name, query, categories: cats, min_importance: minImp })
+            setName('')
+            setQuery('')
+            setCats([])
+            onClose()
+          }}
+          className="space-y-3 p-5"
+        >
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-muted)]">Feed name</label>
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="BTC + Macro"
+              className="mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-muted)]">Query filter</label>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="BTC OR Fed OR filter.source:CNBC"
+              className="mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <div className="mb-1 text-xs font-semibold text-[var(--text-muted)]">Categories (optional)</div>
+            <div className="flex flex-wrap gap-1.5">
+              {['Finance', 'Crypto', 'Stocks', 'Politics', 'Tech'].map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => toggleCat(c)}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                    cats.includes(c)
+                      ? 'bg-[var(--accent)] text-[#09120d]'
+                      : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="flex justify-between text-xs font-semibold">
+              <span className="text-[var(--text-muted)]">Minimum importance</span>
+              <span>{minImp}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={95}
+              step={5}
+              value={minImp}
+              onChange={(e) => setMinImp(Number(e.target.value))}
+              className="wg-slider mt-1 w-full"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full rounded-full bg-[var(--accent)] py-2 text-sm font-bold text-[#09120d] cursor-pointer"
+          >
+            Save feed
+          </button>
+        </form>
+      )}
+    </ModalDialog>
+  )
+}

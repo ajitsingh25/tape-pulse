@@ -1,0 +1,243 @@
+import { useEffect, useState } from 'react'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, ExternalLink, Minus, Share2, X } from 'lucide-react'
+import { api, formatAge } from '../api'
+import type { AlertDetailResponse } from '../types'
+import { ModalDialog } from './ModalDialog'
+
+interface AlertModalProps {
+  alertId: string | null
+  onClose: () => void
+  onSelectAlert: (id: string) => void
+  onFilterTopic: (query: string) => void
+  onNotify: (msg: string) => void
+}
+
+export function AlertModal({
+  alertId,
+  onClose,
+  onSelectAlert,
+  onFilterTopic,
+  onNotify,
+}: AlertModalProps) {
+  const [data, setData] = useState<AlertDetailResponse | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!alertId) {
+      setData(null)
+      return
+    }
+    setLoading(true)
+    api
+      .getAlertDetail(alertId)
+      .then(setData)
+      .catch(() => setData(null))
+      .finally(() => setLoading(false))
+  }, [alertId])
+
+  const alert = data?.alert
+
+  const handleShare = async () => {
+    if (!alert) return
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/alert/${alert.id}`)
+    } catch {
+      // ignore
+    }
+    onNotify('Copied alert link')
+  }
+
+  return (
+    <ModalDialog
+      open={Boolean(alertId)}
+      onClose={onClose}
+      labelledBy="alert-modal-title"
+      className="w-full max-w-2xl max-h-[88vh] overflow-hidden"
+    >
+      <div className="flex max-h-[88vh] flex-col">
+        {/* Top bar */}
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--accent-bright)]">
+            {alert ? alert.category : 'Alert'}
+          </span>
+          <div className="flex items-center gap-2">
+            {alert && (
+              <span className="text-xs tabular-nums text-[var(--text-muted)]">
+                {formatAge(alert.published_at)} ago
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label="Share alert"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <Share2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close alert dialog"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable body */}
+        <div className="overflow-y-auto p-5 space-y-5">
+          {loading || !alert ? (
+            <div className="space-y-3 py-8">
+              <div className="h-5 w-3/4 animate-pulse rounded bg-[var(--bg-elevated)]" />
+              <div className="h-20 w-full animate-pulse rounded bg-[var(--bg-elevated)]" />
+            </div>
+          ) : (
+            <>
+              <div>
+                <h1 id="alert-modal-title" className="text-lg font-extrabold leading-snug text-[var(--text-primary)]">
+                  {alert.title}
+                </h1>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      alert.impact_direction === 'up'
+                        ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                        : alert.impact_direction === 'down'
+                        ? 'bg-red-500/15 text-red-400'
+                        : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {alert.impact_asset}
+                    {alert.impact_direction === 'up' && <ArrowUpRight className="h-3.5 w-3.5" />}
+                    {alert.impact_direction === 'down' && <ArrowDownRight className="h-3.5 w-3.5" />}
+                    {alert.impact_direction === 'neutral' && <Minus className="h-3.5 w-3.5" />}
+                  </span>
+                  {alert.tickers.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        onFilterTopic(`filter.ticker:${t}`)
+                        onClose()
+                      }}
+                      className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] cursor-pointer"
+                    >
+                      ${t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Source Card */}
+              <div>
+                <div className="mb-1.5 text-xs font-semibold text-[var(--text-muted)]">Source</div>
+                <a
+                  href={alert.source_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 hover:border-[var(--border-strong)]"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-[var(--accent-bright)]">{alert.source_name}</span>
+                      <span className="text-[var(--text-muted)]">{alert.source_domain}</span>
+                    </div>
+                    <span className="flex items-center gap-1 text-[var(--text-muted)]">
+                      {formatAge(alert.published_at)} ago
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-sm text-[var(--text-primary)]">{alert.summary}</p>
+                </a>
+              </div>
+
+              {/* Related Stories */}
+              {data && data.related_stories.length > 0 && (
+                <div>
+                  <div className="mb-1.5 text-xs font-semibold text-[var(--text-muted)]">Related stories</div>
+                  <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40">
+                    {data.related_stories.map((rel) => (
+                      <button
+                        key={rel.id}
+                        type="button"
+                        onClick={() => onSelectAlert(rel.id)}
+                        className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 text-[11px]">
+                            <span className="text-[var(--text-muted)] tabular-nums">{formatAge(rel.published_at)}</span>
+                            <span className="font-bold text-[var(--accent-bright)]">{rel.source_name}</span>
+                          </div>
+                          <div className="mt-0.5 text-xs font-bold uppercase text-[var(--text-primary)]">
+                            {rel.title}
+                          </div>
+                        </div>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Importance Score Breakdown */}
+              {data && (
+                <div>
+                  <div className="mb-2 text-xs font-semibold text-[var(--text-muted)]">Importance</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {data.importance_breakdown.map((metric) => (
+                      <div
+                        key={metric.label}
+                        className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-2.5"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-[var(--text-muted)]">{metric.label}</span>
+                          <span className="font-mono-num font-bold text-[var(--text-primary)]">{metric.score}</span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--border-strong)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent)]"
+                            style={{ width: `${Math.min(100, metric.score)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Topics & Country */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                <span className="text-xs text-[var(--text-muted)]">Topics:</span>
+                {alert.topics.map((tp) => (
+                  <button
+                    key={tp}
+                    type="button"
+                    onClick={() => {
+                      onFilterTopic(`filter.category:${tp}`)
+                      onClose()
+                    }}
+                    className="rounded-full border border-[var(--border-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] cursor-pointer"
+                  >
+                    {tp}
+                  </button>
+                ))}
+                <span className="ml-2 text-xs text-[var(--text-muted)]">Country:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onFilterTopic(`filter.country:"${alert.country}"`)
+                    onClose()
+                  }}
+                  className="rounded-full border border-[var(--border-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] cursor-pointer"
+                >
+                  {alert.country}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </ModalDialog>
+  )
+}

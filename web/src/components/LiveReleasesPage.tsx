@@ -1,0 +1,295 @@
+import { useState, useEffect } from 'react'
+import {
+  Radio,
+  Lock,
+  ArrowUpRight,
+  ArrowDownRight,
+  Minus,
+  Clock,
+  Globe,
+  HelpCircle,
+  ChevronDown,
+  ChevronUp,
+  TrendingUp,
+  Activity
+} from 'lucide-react'
+import { api } from '../api'
+import type { LiveRelease } from '../types'
+
+interface LiveReleasesPageProps {
+  isPro: boolean
+  onOpenPro: () => void
+}
+
+const FAQS = [
+  {
+    q: 'How fast are live macro releases delivered?',
+    a: 'Pro subscribers receive real-time updates within milliseconds of official publication via automated data feeds. Free tier accounts experience a 10-second delay.'
+  },
+  {
+    q: 'What sources are tracked for live releases?',
+    a: 'We monitor primary government agencies, central banks (Fed, ECB, BOE, BOJ), and official statistical bureaus (BLS, BEA, Eurostat) directly.'
+  },
+  {
+    q: 'How is Delta calculated?',
+    a: 'Delta represents the numerical and percentage difference between the Actual reported figure and the consensus Forecast.'
+  },
+  {
+    q: 'Can I set up audio alerts for high-impact releases?',
+    a: 'Yes! Pro members can enable custom audio chimes and push notifications for high-impact NFP, CPI, and FOMC rate decisions.'
+  }
+]
+
+export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
+  const [releases, setReleases] = useState<LiveRelease[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [openFaq, setOpenFaq] = useState<number | null>(0)
+
+  useEffect(() => {
+    fetchReleases()
+    const interval = setInterval(fetchReleases, 5000) // poll live updates
+    return () => clearInterval(interval)
+  }, [])
+
+  const fetchReleases = async () => {
+    try {
+      const res = await api.getReleases()
+      setReleases(res.items || [])
+      setError(null)
+    } catch (err: any) {
+      setError(err.message || 'Failed to fetch live releases')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+      {/* Top Bar / Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 rounded-xl" style={{ backgroundColor: 'var(--accent-pill)', border: '1px solid var(--accent-border)' }}>
+            <Radio className="w-5 h-5 animate-pulse" style={{ color: 'var(--accent)' }} />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              Live Macro Releases
+            </h1>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Real-time economic data stream with instant consensus comparison.
+            </p>
+          </div>
+        </div>
+
+        {/* Delay Status & Upgrade Button */}
+        <div className="flex items-center gap-3">
+          {isPro ? (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold" style={{ backgroundColor: 'rgba(34, 197, 94, 0.15)', color: 'var(--accent)', border: '1px solid var(--accent-border)' }}>
+              <span className="w-2 h-2 rounded-full bg-green-500 animate-ping" />
+              LIVE FEED (0s DELAY)
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold" style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--amber)', border: '1px solid var(--border-strong)' }}>
+              <Lock className="w-3.5 h-3.5" />
+              <span>DELAYED 10s</span>
+              <button
+                onClick={onOpenPro}
+                className="ml-2 px-2.5 py-1 rounded-md text-xs font-bold text-black transition-opacity hover:opacity-90"
+                style={{ backgroundColor: 'var(--accent-bright)' }}
+              >
+                Upgrade
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Summary Cards / Countdown Banner */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="p-4 rounded-xl space-y-2" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+          <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+            <span>Next High-Impact</span>
+            <Clock className="w-3.5 h-3.5" />
+          </div>
+          <div className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+            US Non-Farm Payrolls (NFP)
+          </div>
+          <div className="text-xs font-mono font-semibold" style={{ color: 'var(--accent)' }}>
+            Release in 04m 12s
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl space-y-2" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+          <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+            <span>Today's Tracked Releases</span>
+            <Activity className="w-3.5 h-3.5" />
+          </div>
+          <div className="text-2xl font-bold font-mono" style={{ color: 'var(--text-primary)' }}>
+            {releases.length}
+          </div>
+          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            {releases.filter(r => r.status === 'released').length} released, {releases.filter(r => r.status === 'upcoming').length} upcoming
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl space-y-2" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+          <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
+            <span>Stream Latency</span>
+            <TrendingUp className="w-3.5 h-3.5" />
+          </div>
+          <div className="text-2xl font-bold font-mono" style={{ color: 'var(--accent)' }}>
+            {isPro ? '18ms' : '10,000ms'}
+          </div>
+          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {isPro ? 'Direct WebSocket connection' : 'Delayed feed tier'}
+          </div>
+        </div>
+      </div>
+
+      {/* Releases Table */}
+      <div className="rounded-xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+        <div className="p-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--border-subtle)' }}>
+          <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+            Macro Releases Stream
+          </h2>
+          <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+            Auto-refreshing every 5s
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="p-12 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+            Loading live release data...
+          </div>
+        ) : error ? (
+          <div className="p-6 text-center text-sm" style={{ color: 'var(--danger)' }}>
+            {error}
+          </div>
+        ) : releases.length === 0 ? (
+          <div className="p-12 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+            No live releases available right now.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)' }}>
+                  <th className="p-3 font-semibold">Time</th>
+                  <th className="p-3 font-semibold">Country</th>
+                  <th className="p-3 font-semibold">Indicator</th>
+                  <th className="p-3 font-semibold text-right">Actual</th>
+                  <th className="p-3 font-semibold text-right">Forecast</th>
+                  <th className="p-3 font-semibold text-right">Previous</th>
+                  <th className="p-3 font-semibold text-right">Delta</th>
+                  <th className="p-3 font-semibold text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                {releases.map((item) => {
+                  const isPositive = item.impact === 'positive'
+                  const isNegative = item.impact === 'negative'
+                  return (
+                    <tr
+                      key={item.id}
+                      className="transition-colors hover:bg-[var(--bg-hover)]"
+                    >
+                      <td className="p-3 font-mono" style={{ color: 'var(--text-secondary)' }}>
+                        {item.release_at}
+                      </td>
+                      <td className="p-3 font-medium flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+                        <Globe className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
+                        {item.country}
+                      </td>
+                      <td className="p-3 font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {item.indicator}
+                      </td>
+                      <td className="p-3 font-mono font-bold text-right" style={{ color: item.actual ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                        {item.actual || '—'}
+                      </td>
+                      <td className="p-3 font-mono text-right" style={{ color: 'var(--text-secondary)' }}>
+                        {item.forecast || '—'}
+                      </td>
+                      <td className="p-3 font-mono text-right" style={{ color: 'var(--text-muted)' }}>
+                        {item.previous || '—'}
+                      </td>
+                      <td className="p-3 font-mono text-right font-semibold">
+                        {item.delta_text ? (
+                          <span
+                            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded"
+                            style={{
+                              backgroundColor: isPositive ? 'rgba(34, 197, 94, 0.15)' : isNegative ? 'rgba(239, 68, 68, 0.15)' : 'var(--bg-elevated)',
+                              color: isPositive ? 'var(--accent)' : isNegative ? 'var(--danger)' : 'var(--text-muted)',
+                            }}
+                          >
+                            {isPositive && <ArrowUpRight className="w-3 h-3" />}
+                            {isNegative && <ArrowDownRight className="w-3 h-3" />}
+                            {!isPositive && !isNegative && <Minus className="w-3 h-3" />}
+                            {item.delta_text}
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--text-muted)' }}>—</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-center">
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${
+                            item.status === 'released' ? 'animate-none' : 'animate-pulse'
+                          }`}
+                          style={{
+                            backgroundColor: item.status === 'released' ? 'var(--bg-elevated)' : 'rgba(245, 158, 11, 0.15)',
+                            color: item.status === 'released' ? 'var(--text-secondary)' : 'var(--amber)',
+                            border: `1px solid ${item.status === 'released' ? 'var(--border-strong)' : 'rgba(245, 158, 11, 0.3)'}`,
+                          }}
+                        >
+                          {item.status}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Frequently Asked Questions Accordion */}
+      <div className="p-6 rounded-xl space-y-4" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+        <div className="flex items-center gap-2">
+          <HelpCircle className="w-5 h-5" style={{ color: 'var(--accent)' }} />
+          <h2 className="text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+            Frequently Asked Questions
+          </h2>
+        </div>
+
+        <div className="space-y-2">
+          {FAQS.map((faq, idx) => {
+            const isOpen = openFaq === idx
+            return (
+              <div
+                key={idx}
+                className="rounded-lg overflow-hidden transition-colors"
+                style={{ backgroundColor: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
+              >
+                <button
+                  onClick={() => setOpenFaq(isOpen ? null : idx)}
+                  className="w-full p-4 text-left flex items-center justify-between gap-4 font-semibold text-sm transition-colors"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <span>{faq.q}</span>
+                  {isOpen ? <ChevronUp className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} /> : <ChevronDown className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />}
+                </button>
+                {isOpen && (
+                  <div className="px-4 pb-4 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {faq.a}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}

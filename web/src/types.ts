@@ -1,0 +1,240 @@
+export type RouteKey =
+  | 'terminal'
+  | 'economic-calendar'
+  | 'releases'
+  | 'liquidations'
+  | 'bitcoin-halving'
+  | 'us-debt'
+
+export interface AlertItem {
+  id: string
+  title: string
+  category: string
+  source_name: string
+  source_domain: string
+  source_url: string
+  extra_sources_count: number
+  summary: string
+  impact_asset: string
+  impact_direction: 'up' | 'down' | 'neutral'
+  importance_overall: number
+  importance_feed: number
+  engagement_score: number
+  crypto_score: number
+  business_score: number
+  moves_crypto: number
+  tickers: string[]
+  topics: string[]
+  country: string
+  published_at: string
+  is_breaking: boolean
+}
+
+export interface AlertDetailResponse {
+  alert: AlertItem
+  related_stories: AlertItem[]
+  importance_breakdown: { label: string; score: number }[]
+}
+
+export interface AlertsResponse {
+  items: AlertItem[]
+  total: number
+  has_more: boolean
+  anon_gated: boolean
+  is_pro: boolean
+  delayed_minutes: number
+  hidden_realtime_count: number
+}
+
+export interface CalendarEvent {
+  id: string
+  title: string
+  category: string
+  country: string
+  event_date: string
+  event_time: string
+  importance: number
+  forecast: string
+  previous: string
+  actual: string
+  is_live_release: boolean
+  status: string
+}
+
+export interface LiveRelease {
+  id: string
+  indicator: string
+  country: string
+  category: string
+  release_at: string
+  actual: string
+  forecast: string
+  previous: string
+  delta_text: string
+  impact: 'positive' | 'negative' | 'neutral'
+  status: 'released' | 'upcoming'
+}
+
+export interface LiquidationRow {
+  id: string
+  symbol: string
+  exchange: string
+  side: 'Long' | 'Short'
+  quantity: number
+  price: number
+  usd_value: number
+  occurred_at: string
+}
+
+export interface LiquidationsResponse {
+  kpis: {
+    total_usd: number
+    count: number
+    longs_usd: number
+    shorts_usd: number
+    longs_pct: number
+    shorts_pct: number
+  }
+  heatmap: { name: string; usd: number; longs_pct: number; count: number }[]
+  per_minute: { label: string; longs: number; shorts: number; total: number }[]
+  by_exchange: { exchange: string; total_usd: number; longs_usd: number; shorts_usd: number; count: number }[]
+  stream: LiquidationRow[]
+}
+
+export interface BtcBlock {
+  height: number
+  hash: string
+  tx_count: number
+  size_bytes: number
+  reward_btc: number
+  block_time_s: number
+  mined_at: string
+}
+
+export interface HalvingResponse {
+  current_height: number
+  target_block: number
+  blocks_remaining: number
+  progress_pct: number
+  current_reward_btc: number
+  next_reward_btc: number
+  btc_price_usd: number
+  avg_block_time_s: number
+  eta_seconds: number
+  predicted_date: string
+  blocks: BtcBlock[]
+  chart_series: {
+    height: string
+    block_time_min: number
+    tx_count: number
+    reward_btc: number
+    predicted_days: number
+  }[]
+}
+
+export interface DebtResponse {
+  live_debt_usd: number
+  debt_per_second: number
+  reported_debt_t: number
+  fy_spending_usd: number
+  spending_per_second: number
+  reported_spending_b: number
+  past_year_change_t: number
+  debt_ceiling_t: number
+  below_ceiling_b: number
+  reports: {
+    report_date: string
+    reported_debt_t: number | null
+    estimate_debt_t: number
+    daily_change_b: number
+    status: string
+  }[]
+  history_series: {
+    year: string
+    debt_t: number
+    daily_change_b: number
+    deficit_b: number
+  }[]
+}
+
+export interface User {
+  id: string
+  email: string
+  name: string
+  is_pro: boolean
+}
+
+export interface UserSettings {
+  uppercase_headlines: boolean
+  compact_view: boolean
+  grouped_alerts: boolean
+  clock_times: boolean
+  show_share: boolean
+  highlight_threshold: number
+  theme: 'dark' | 'light'
+  pro_preview: boolean
+  visible_tabs: string[]
+}
+
+export interface MarketTicker {
+  symbol: string
+  price: number
+  change_pct: number
+  quote_vol: number
+}
+
+export interface MarketPulseResponse {
+  market_tickers: MarketTicker[]
+  fear_greed: { value: number; label: string }
+  btc_diff?: {
+    progressPercent?: number
+    difficultyChange?: number
+    remainingBlocks?: number
+  }
+}
+
+export interface CustomFeed {
+  id: string
+  name: string
+  query: string
+  categories: string[]
+  min_importance: number
+}
+
+export interface PolymarketEvent {
+  id: string
+  title: string
+  yes_pct: number
+  volume_24h: number
+  url: string
+}
+
+export interface QuakeItem {
+  id: string
+  mag: number
+  place: string
+  time_iso: string
+  url: string
+}
+
+export interface StablecoinItem {
+  symbol: string
+  name: string
+  price: number
+  change_24h: number
+  mcap_b: number
+}
+
+export interface InfraStatusItem {
+  name: string
+  indicator: string
+  description: string
+}
+
+export interface WorldSignalsResponse {
+  polymarket: PolymarketEvent[]
+  earthquakes: QuakeItem[]
+  stablecoins: StablecoinItem[]
+  infra_status: InfraStatusItem[]
+  updated_at: string
+}
