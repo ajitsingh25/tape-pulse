@@ -43,7 +43,7 @@ flowchart LR
     ING["Async Ingestor & Scheduler"]
     QP["Boolean & Filter Query Engine"]
     AUTH["Session Auth & User Settings"]
-    DB[("SQLite (watcher.db)")]
+    DB[("SQLite (tape-pulse.db)")]
     WS["WebSocket Hub (/ws/stream)"]
   end
 

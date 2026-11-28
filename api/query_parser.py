@@ -1,4 +1,4 @@
-"""Boolean and structured query syntax parser for Watcher Guru News Terminal.
+"""Boolean and structured query syntax parser for TapePulse News Terminal.
 
 Supports:
 - Boolean OR / AND (implicit AND between adjacent terms)
@@ -86,7 +86,7 @@ def _match_predicate(pred: Predicate, alert: dict[str, Any]) -> bool:
 
 
 def matches_query(query: str, alert: dict[str, Any]) -> bool:
-    """Evaluate a Watcher Guru search query string against an alert record."""
+    """Evaluate a TapePulse search query string against an alert record."""
     tokens = tokenize_query(query)
     if not tokens:
         return True

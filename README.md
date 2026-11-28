@@ -14,7 +14,7 @@ Real-time financial news terminal and macro/crypto market intelligence suite bui
 ## Quick Start
 
 ```sh
-cd projects/watcher-guru
+cd projects/tape-pulse
 uv sync
 npm --prefix web install
 make start

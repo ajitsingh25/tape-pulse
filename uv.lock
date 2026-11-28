@@ -650,7 +650,7 @@ wheels = [
 ]
 
 [[package]]
-name = "watcher-guru"
+name = "tape-pulse"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

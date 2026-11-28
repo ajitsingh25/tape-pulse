@@ -11,11 +11,15 @@ wheels/
 .pytest_cache/
 
 # Runtime DB, logs & node artifacts
-watcher.db
-watcher.db-*
+tape-pulse.db
+tape-pulse.db-*
 .run/
 logs/
 out/
 web/node_modules/
 web/dist/
 .DS_Store
+
+# legacy db name (renamed to tape-pulse.db)
+watcher.db
+watcher.db-*

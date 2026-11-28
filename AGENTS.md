@@ -3,7 +3,7 @@
 Full-stack financial news terminal, economic calendar, live macro releases, crypto liquidations heatmap, Bitcoin halving tracker, US national debt tracker, prediction markets, and global risk monitors.
 
 ## Architecture
-- **Backend (`api/`):** FastAPI + SQLite (`watcher.db`) + WebSocket `/ws/stream` + multi-source background ingestion (`ingestor.py`, `world_sources.py`) on port `8004`.
+- **Backend (`api/`):** FastAPI + SQLite (`tape-pulse.db`) + WebSocket `/ws/stream` + multi-source background ingestion (`ingestor.py`, `world_sources.py`) on port `8004`.
 - **Frontend (`web/`):** React + Vite + TypeScript + Tailwind CSS + Lucide + Recharts (`Shell.tsx`, `NewsTerminalPage.tsx`, `WorldSignalsPane.tsx`) on port `5177`, proxying `/api` and `/ws` to `8004`.
 - **System Design:** See `docs/DESIGN.md`.
 

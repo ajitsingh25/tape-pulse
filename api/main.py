@@ -1,4 +1,4 @@
-"""FastAPI backend for Watcher Guru Terminal."""
+"""FastAPI backend for TapePulse Terminal."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ ws_manager = ConnectionManager()
 
 
 async def _background_loop(stop_event: asyncio.Event) -> None:
-    if os.environ.get("WATCHER_DISABLE_BG") == "1":
+    if os.environ.get("TAPE_PULSE_DISABLE_BG") == "1":
         return
     try:
         await asyncio.gather(

@@ -1,4 +1,4 @@
-"""Seed data and deterministic generators for Watcher Guru Terminal."""
+"""Seed data and deterministic generators for TapePulse Terminal."""
 
 from __future__ import annotations
 

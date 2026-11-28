@@ -1,1 +1,1 @@
-"""Watcher Guru Terminal API package."""
+"""TapePulse Terminal API package."""

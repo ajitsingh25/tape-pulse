@@ -1,4 +1,4 @@
-"""Backend unit and API tests for Watcher Guru Terminal."""
+"""Backend unit and API tests for TapePulse Terminal."""
 
 from __future__ import annotations
 
@@ -31,9 +31,9 @@ def test_query_parser_boolean_and_field_filters() -> None:
 
 @pytest.fixture()
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    db_file = tmp_path / "test_watcher.db"
-    monkeypatch.setenv("WATCHER_DB_PATH", str(db_file))
-    monkeypatch.setenv("WATCHER_DISABLE_BG", "1")
+    db_file = tmp_path / "test_tape-pulse.db"
+    monkeypatch.setenv("TAPE_PULSE_DB_PATH", str(db_file))
+    monkeypatch.setenv("TAPE_PULSE_DISABLE_BG", "1")
     from api.main import app
 
     with TestClient(app) as tc:

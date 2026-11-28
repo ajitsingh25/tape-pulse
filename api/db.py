@@ -1,4 +1,4 @@
-"""SQLite schema, connection helpers, and default settings for Watcher Guru Terminal."""
+"""SQLite schema, connection helpers, and default settings for TapePulse Terminal."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def get_db_path() -> Path:
-    env_path = os.environ.get("WATCHER_DB_PATH")
+    env_path = os.environ.get("TAPE_PULSE_DB_PATH")
     if env_path:
         return Path(env_path)
-    return ROOT / "watcher.db"
+    return ROOT / "tape-pulse.db"
 
 
 def get_conn() -> sqlite3.Connection:

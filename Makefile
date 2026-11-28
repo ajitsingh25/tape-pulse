@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .PHONY: help backend-start backend-stop backend-restart backend-status backend-logs frontend-start frontend-stop frontend-restart frontend-status frontend-logs start stop restart status logs
 
-APP := watcher-guru
+APP := tape-pulse
 BACKEND_PORT := 8004
 FRONTEND_PORT := 5177
 RUN_DIR := .run
@@ -13,7 +13,7 @@ FRONTEND_LOG := $(LOG_DIR)/frontend.log
 
 help:
 	@echo ""
-	@echo "  Watcher Guru Terminal"
+	@echo "  TapePulse Terminal"
 	@echo "    make backend-start   # FastAPI :$(BACKEND_PORT)"
 	@echo "    make frontend-start  # Vite React :$(FRONTEND_PORT)"
 	@echo "    make start           # both"
