@@ -1,19 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
-  Bell,
   Bookmark,
   Flame,
   Globe,
   HelpCircle,
   LayoutGrid,
   LayoutList,
-  Maximize2,
-  Minimize2,
   Plus,
   Radio,
   RefreshCw,
   Search,
-  Settings,
   Share2,
   SlidersHorizontal,
   Sparkles,
@@ -28,7 +24,6 @@ import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { ModalDialog } from './ModalDialog'
 import { Pulse30dModal } from './Pulse30dModal'
 import { SourceCatalogModal } from './SourceCatalogModal'
-import { TopicStrip } from './TopicStrip'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
 import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
 
@@ -54,13 +49,6 @@ interface NewsTerminalPageProps {
 
 const DEFAULT_TABS = ['All', 'Finance', 'Stocks', 'Crypto', 'Tech', 'Energy', 'Politics']
 const SAVED_STORAGE_KEY = 'tapepulse_saved_alerts'
-const TIME_WINDOWS: { key: '1h' | '4h' | '12h' | '24h' | '48h'; proOnly: boolean }[] = [
-  { key: '1h', proOnly: true },
-  { key: '4h', proOnly: true },
-  { key: '12h', proOnly: false },
-  { key: '24h', proOnly: true },
-  { key: '48h', proOnly: true },
-]
 
 const DESK_PRESETS: { label: string; query: string }[] = [
   { label: 'All Wire', query: '' },
@@ -105,7 +93,6 @@ export function NewsTerminalPage({
   isPro,
   customFeeds,
   liveIncoming,
-  wsStatus,
   onSelectAlert,
   onOpenSettings,
   onOpenPro,
@@ -122,7 +109,7 @@ export function NewsTerminalPage({
   const [activeFeedId, setActiveFeedId] = useState<string | undefined>(undefined)
   const [country, setCountry] = useState<string>('All')
   const [query, setQuery] = useState('')
-  const [scope, setScope] = useState<'all' | 'feed'>('all')
+  const [scope] = useState<'all' | 'feed'>('all')
   const [minImportance, setMinImportance] = useState(50)
   const [sort, setSort] = useState<'latest' | 'top'>('latest')
   const [timeWindow, setTimeWindow] = useState<'1h' | '4h' | '12h' | '24h' | '48h' | 'all'>('all')
@@ -134,7 +121,7 @@ export function NewsTerminalPage({
   const [hiddenRtCount, setHiddenRtCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [limit, setLimit] = useState(20)
-  const [popout, setPopout] = useState(false)
+  const [popout] = useState(false)
   const [viewMode, setViewMode] = useState<'wire' | 'magazine'>('magazine')
   const [showThreshold, setShowThreshold] = useState(false)
   const [squawkEnabled, setSquawkEnabled] = useState(false)
@@ -454,67 +441,8 @@ export function NewsTerminalPage({
 
       {/* Center Pane: Real-Time Market Wire */}
       <section className="min-w-0 space-y-3">
-        {/* Search Bar */}
-        <div className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 focus-within:border-[var(--accent)]">
-          <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => {
-              const nextVal = e.target.value
-              setQuery(nextVal)
-              if (!nextVal && onClearExternalFilter) onClearExternalFilter()
-            }}
-            placeholder="Search the wire… (e.g. filter.source:CNBC BTC OR Fed)"
-            aria-label="Search the wire"
-            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('')
-                if (onClearExternalFilter) onClearExternalFilter()
-              }}
-              aria-label="Clear search"
-              className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-          <div className="hidden sm:flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setScope('all')}
-              className={`rounded-full px-2.5 py-1 font-medium cursor-pointer ${
-                scope === 'all' ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)]' : 'text-[var(--text-muted)]'
-              }`}
-            >
-              All wire
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope('feed')}
-              className={`rounded-full px-2.5 py-1 font-medium cursor-pointer ${
-                scope === 'feed' ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)]' : 'text-[var(--text-muted)]'
-              }`}
-            >
-              This feed
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenQueryHelp}
-            aria-label="Query syntax help"
-            title="Query syntax"
-            className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            <HelpCircle className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Category Tabs + Action Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Row 1: Category Tabs + Compact Search */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div
             role="tablist"
             aria-label="Wire categories"
@@ -576,49 +504,48 @@ export function NewsTerminalPage({
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 lg:w-72">
+            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                const nextVal = e.target.value
+                setQuery(nextVal)
+                if (!nextVal && onClearExternalFilter) onClearExternalFilter()
+              }}
+              placeholder="Search wire…"
+              aria-label="Search the wire"
+              className="min-w-0 flex-1 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('')
+                  if (onClearExternalFilter) onClearExternalFilter()
+                }}
+                aria-label="Clear search"
+                className="rounded-full p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
             <button
               type="button"
-              onClick={onOpenSettings}
-              title="Customize this feed"
-              aria-label="Customize this feed"
-              className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)] cursor-pointer"
+              onClick={onOpenQueryHelp}
+              aria-label="Query syntax help"
+              title="Query syntax"
+              className="rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              <SlidersHorizontal className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNotify('Real-time sound & desktop notifications enabled for this wire')}
-              title="Notifications for this wire"
-              aria-label="Notifications for this wire"
-              className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Bell className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              title="TapePulse settings"
-              aria-label="TapePulse settings"
-              className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Settings className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setPopout((p) => !p)}
-              title="Toggle focused wire view"
-              aria-label="Toggle focused wire view"
-              className="hidden lg:inline-flex rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              {popout ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              <HelpCircle className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Controls Bar: Country, Sort, View Mode, Squawk, Optional Threshold */}
+        {/* Row 2: Filters & Power Tools */}
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs">
                 <Globe className="h-3.5 w-3.5 text-[var(--accent-bright)] shrink-0" />
@@ -639,221 +566,148 @@ export function NewsTerminalPage({
                 </select>
               </div>
 
+              <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSort('latest')
+                    setTimeWindow('all')
+                  }}
+                  className={`rounded-full px-2.5 py-0.5 font-semibold cursor-pointer ${
+                    sort === 'latest'
+                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Latest
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSort('top')}
+                  className={`rounded-full px-2.5 py-0.5 font-semibold cursor-pointer ${
+                    sort === 'top'
+                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Top
+                </button>
+              </div>
+
+              <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('wire')}
+                  aria-label="Wire list view"
+                  title="Wire view"
+                  className={`rounded-full p-1 cursor-pointer ${
+                    viewMode === 'wire'
+                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <LayoutList className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('magazine')}
+                  aria-label="Magazine grid view"
+                  title="Magazine view"
+                  className={`rounded-full p-1 cursor-pointer ${
+                    viewMode === 'magazine'
+                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowThreshold((s) => !s)}
                 aria-expanded={showThreshold}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                  showThreshold || minImportance > 50
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                  showThreshold || minImportance > 50 || squawkEnabled
                     ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span>Signal {minImportance}%</span>
+                <SlidersHorizontal className="h-3 w-3" />
+                <span>Filters</span>
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
-            {(sort === 'top' || query.trim() !== '') && (
-              <div className="hidden sm:flex items-center gap-1 rounded-full bg-[var(--bg-elevated)] p-0.5 text-[11px]">
-                {TIME_WINDOWS.map((w) => {
-                  const locked = w.proOnly && !isPro
-                  const active = timeWindow === w.key
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !showAiBrief
+                  setShowAiBrief(next)
+                  if (next && !aiBriefLoading) {
+                    setAiBriefLoading(true)
+                    api
+                      .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab, false, aiBriefHours)
+                      .then(setAiBrief)
+                      .catch(() => onNotify('AI brief unavailable'))
+                      .finally(() => setAiBriefLoading(false))
+                  }
+                }}
+                className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                  showAiBrief
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
+                <span>AI Brief</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPulse30d(true)}
+                className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <span>Topic Pulse</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCatalog(true)}
+                className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <span>785 Sources</span>
+              </button>
+
+              <div className="hidden sm:flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
+                {([
+                  { key: 'polymarket', label: 'Polymarket' },
+                  { key: 'risk', label: 'World Risk' },
+                ] as const).map((d) => {
+                  const active = showCalDock && dockTab === d.key
                   return (
                     <button
-                      key={w.key}
+                      key={d.key}
                       type="button"
                       onClick={() => {
-                        if (locked) {
-                          onOpenPro()
-                          return
+                        if (active) {
+                          setShowCalDock(false)
+                        } else {
+                          setDockTab(d.key)
+                          setShowCalDock(true)
                         }
-                        setTimeWindow(active ? 'all' : w.key)
                       }}
-                      className={`rounded-full px-2 py-0.5 font-semibold cursor-pointer ${
+                      className={`rounded-full px-2.5 py-0.5 font-medium transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[var(--accent)] text-[#07111a]'
-                          : locked
-                          ? 'text-[var(--text-muted)] opacity-70 hover:opacity-100'
+                          ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {w.key}
+                      {d.label}
                     </button>
                   )
                 })}
               </div>
-            )}
-
-            <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs">
-              <Globe className="h-3.5 w-3.5 text-[var(--accent-bright)] shrink-0" />
-              <select
-                aria-label="Filter wire by country or region"
-                value={country}
-                onChange={(e) => {
-                  setCountry(e.target.value)
-                  setLimit(20)
-                }}
-                className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none cursor-pointer"
-              >
-                {COUNTRY_OPTIONS.map((c) => (
-                  <option key={c} value={c} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
-                    {c === 'All' ? 'All Countries' : c}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setSort('latest')
-                  setTimeWindow('all')
-                }}
-                className={`rounded-full px-3 py-1 font-semibold cursor-pointer ${
-                  sort === 'latest'
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                Latest
-              </button>
-              <button
-                type="button"
-                onClick={() => setSort('top')}
-                className={`rounded-full px-3 py-1 font-semibold cursor-pointer ${
-                  sort === 'top'
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                Top
-              </button>
-            </div>
-
-            <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setViewMode('wire')}
-                aria-label="Wire list view"
-                title="Wire view"
-                className={`rounded-full p-1.5 cursor-pointer ${
-                  viewMode === 'wire'
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <LayoutList className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('magazine')}
-                aria-label="Magazine grid view"
-                title="Magazine view"
-                className={`rounded-full p-1.5 cursor-pointer ${
-                  viewMode === 'magazine'
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = !squawkEnabled
-                setSquawkEnabled(next)
-                if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                  window.speechSynthesis.cancel()
-                }
-                onNotify(next ? 'Audio squawk enabled for breaking alerts' : 'Audio squawk muted')
-              }}
-              aria-label={squawkEnabled ? 'Mute audio squawk' : 'Enable audio squawk'}
-              title={squawkEnabled ? 'Audio Squawk On' : 'Audio Squawk Off'}
-              className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                squawkEnabled
-                  ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {squawkEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">Squawk</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const next = !showAiBrief
-                setShowAiBrief(next)
-                if (next && !aiBriefLoading) {
-                  setAiBriefLoading(true)
-                  api
-                    .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab, false, aiBriefHours)
-                    .then(setAiBrief)
-                    .catch(() => onNotify('AI brief unavailable'))
-                    .finally(() => setAiBriefLoading(false))
-                }
-              }}
-              className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
-                showAiBrief
-                  ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
-              <span>AI Brief</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowPulse30d(true)}
-              className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-            >
-              <span>Topic Pulse</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowCatalog(true)}
-              className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-            >
-              <span>785 Sources</span>
-            </button>
-
-            <div className="hidden lg:flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
-              {([
-                { key: 'polymarket', label: 'Polymarket' },
-                { key: 'risk', label: 'World Risk' },
-                { key: 'calendar', label: 'Calendar' },
-              ] as const).map((d) => {
-                const active = showCalDock && dockTab === d.key
-                return (
-                  <button
-                    key={d.key}
-                    type="button"
-                    onClick={() => {
-                      if (active) {
-                        setShowCalDock(false)
-                      } else {
-                        setDockTab(d.key)
-                        setShowCalDock(true)
-                      }
-                    }}
-                    className={`rounded-full px-2.5 py-0.5 font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                )
-              })}
-            </div>
             </div>
           </div>
 
@@ -948,7 +802,7 @@ export function NewsTerminalPage({
           )}
 
           {showThreshold && (
-            <div className="flex items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2.5">
               <label htmlFor="news-importance" className="shrink-0 text-xs font-medium text-[var(--text-muted)]">
                 Signal threshold
               </label>
@@ -965,51 +819,47 @@ export function NewsTerminalPage({
               <span className="w-9 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--text-primary)]">
                 {minImportance}%
               </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !squawkEnabled
+                  setSquawkEnabled(next)
+                  if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                    window.speechSynthesis.cancel()
+                  }
+                  onNotify(next ? 'Audio squawk enabled for breaking alerts' : 'Audio squawk muted')
+                }}
+                className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                  squawkEnabled
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {squawkEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                <span>Squawk</span>
+              </button>
             </div>
           )}
         </div>
 
         {/* Feed Card */}
-        <TopicStrip
-          activeQuery={query}
-          onSelectTopic={(q) => {
-            setQuery(q)
-            setLimit(20)
-          }}
-        />
         <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
-          {/* Status / Delay Banner */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-4 py-1.5 text-[11px]">
-            <div className="flex items-center gap-2">
-              {delayedMin > 0 ? (
-                <>
-                  <span className="font-bold tracking-wide text-[var(--amber)]">DELAYED</span>
-                  <span className="text-[var(--text-muted)]">{delayedMin} min</span>
-                  <span className="text-[var(--border-strong)]">|</span>
-                  <button
-                    type="button"
-                    onClick={onOpenPro}
-                    className="inline-flex items-center gap-1 font-semibold text-[var(--accent-bright)] hover:underline cursor-pointer"
-                  >
-                    <Zap className="h-3 w-3" /> Upgrade
-                    {hiddenRtCount > 0 && (
-                      <span className="text-[var(--text-muted)]">({hiddenRtCount} breaking queued)</span>
-                    )}
-                  </button>
-                </>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 font-bold text-[var(--accent-bright)]">
-                  <span className="h-2 w-2 rounded-full bg-[var(--accent-bright)] animate-pulse" />
-                  LIVE REAL-TIME WIRE
-                </span>
-              )}
+          {delayedMin > 0 && (
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 px-4 py-1.5 text-[11px]">
+              <div className="flex items-center gap-2">
+                <span className="font-bold tracking-wide text-[var(--amber)]">DELAYED {delayedMin}m</span>
+                <button
+                  type="button"
+                  onClick={onOpenPro}
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--accent-bright)] hover:underline cursor-pointer"
+                >
+                  <Zap className="h-3 w-3" /> Upgrade
+                  {hiddenRtCount > 0 && <span className="text-[var(--text-muted)]">({hiddenRtCount} breaking queued)</span>}
+                </button>
+              </div>
+              <span className="text-[var(--text-muted)] tabular-nums">{total} stories</span>
             </div>
-            <div className="flex items-center gap-2 text-[var(--text-muted)] tabular-nums">
-              <span>{total} stories</span>
-              <span>•</span>
-              <span>WS {wsStatus}</span>
-            </div>
-          </div>
+          )}
 
           {loading ? (
             <div className="divide-y divide-[var(--border-subtle)]">
