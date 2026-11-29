@@ -111,6 +111,30 @@ export function GlobalRiskList({ data }: GlobalRiskListProps) {
 
   return (
     <div className="space-y-6">
+      {data.osint_risk && (
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+              OSINT Macro &amp; Geo Stress
+            </span>
+            <span className="rounded-full bg-[var(--accent-pill)] px-2.5 py-0.5 text-xs font-bold font-mono-num text-[var(--accent-bright)]">
+              {data.osint_risk.score}/100 · {data.osint_risk.tier}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {data.osint_risk.factors.map((f) => (
+              <div key={f.name} className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2 text-xs">
+                <div className="flex items-center justify-between font-semibold text-[var(--text-primary)]">
+                  <span>{f.name}</span>
+                  <span className="font-mono-num text-[var(--accent-bright)]">{f.score}/25</span>
+                </div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{f.detail}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Cloud & AI Infrastructure Health */}
       <div>
         <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3 flex items-center gap-2">

@@ -245,11 +245,19 @@ export interface InfraStatusItem {
   description: string
 }
 
+export interface OsintRiskIndex {
+  score: number
+  tier: string
+  factors: { name: string; detail: string; score: number }[]
+  updated_at: string
+}
+
 export interface WorldSignalsResponse {
   polymarket: PolymarketEvent[]
   earthquakes: QuakeItem[]
   stablecoins: StablecoinItem[]
   infra_status: InfraStatusItem[]
+  osint_risk?: OsintRiskIndex
   updated_at: string
 }
 

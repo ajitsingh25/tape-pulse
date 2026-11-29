@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 import httpx
+from api.osint_risk import compute_osint_stress_index
 
 # Top 15 GDP countries tracked in debt dashboard (ISO3 → display)
 DEBT_TRACKER_COUNTRIES: list[tuple[str, str, str]] = [
@@ -93,6 +94,8 @@ YAHOO_MACROS = [
     ("CL=F", "WTI OIL"),
     ("^TNX", "US10Y"),
     ("^VIX", "VIX"),
+    ("DX-Y.NYB", "DXY"),
+    ("EURUSD=X", "EUR/USD"),
 ]
 
 async def fetch_yahoo_macro_tickers(client: httpx.AsyncClient) -> list[dict[str, Any]]:
@@ -243,6 +246,7 @@ async def fetch_world_signals_payload() -> dict[str, Any]:
         })
 
     yahoo_tickers = res[7] if not isinstance(res[7], Exception) else []
+    osint_risk = compute_osint_stress_index(yahoo_tickers, polymarket_markets)
 
     return {
         "polymarket": polymarket_markets,
@@ -250,6 +254,7 @@ async def fetch_world_signals_payload() -> dict[str, Any]:
         "stablecoins": stablecoins,
         "infra_status": infra_status,
         "macro_tickers": yahoo_tickers,
+        "osint_risk": osint_risk,
         "updated_at": datetime.now(timezone.utc).isoformat()
     }
 
