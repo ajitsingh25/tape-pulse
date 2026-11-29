@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from api.ai_service import analyze_alert, generate_market_brief
 from api.db import get_conn, init_db
+from api.pulse_30d import fetch_pulse_30d
 from api.ingestor import (
     RSS_FEEDS,
     fetch_live_calendar,
@@ -849,6 +850,12 @@ async def get_ai_brief(category: str = Query(default="All"), refresh: bool = Que
 async def post_ai_analyze_alert(alert_id: str) -> dict[str, Any]:
     """Return AI takeaways and market impact for a specific alert."""
     return await analyze_alert(alert_id)
+
+
+@app.get("/api/pulse-30d")
+async def get_pulse_30d(q: str = Query(default="Bitcoin", min_length=1, max_length=80)) -> dict[str, Any]:
+    """Return 30-day zero-key topic pulse across news archive, HN, Polymarket, and Dev.to."""
+    return await fetch_pulse_30d(q)
 
 
 @app.get("/api/debt-tracker")

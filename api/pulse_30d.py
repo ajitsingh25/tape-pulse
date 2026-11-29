@@ -1,0 +1,148 @@
+import asyncio
+import json
+import time
+from typing import Any
+import httpx
+from api.ai_service import _call_nim_json
+from api.db import get_conn
+
+_MAX_Q = 80
+_TIMEOUT = 8.0
+_HEADERS = {"User-Agent": "TapePulse/2.0"}
+
+
+def _fetch_sqlite_alerts(query: str) -> list[dict[str, Any]]:
+    conn = get_conn()
+    try:
+        like = f"%{query}%"
+        rows = conn.execute(
+            "SELECT id, source_name, title, source_url, published_at "
+            "FROM alerts WHERE title LIKE ? OR summary LIKE ? ORDER BY published_at DESC LIMIT 8",
+            (like, like),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+async def _fetch_hn(client: httpx.AsyncClient, query: str, cutoff: int) -> list[dict[str, Any]]:
+    try:
+        r = await client.get(
+            "https://hn.algolia.com/api/v1/search",
+            params={"query": query, "tags": "story", "numericFilters": f"created_at_i>{cutoff}", "hitsPerPage": 8},
+        )
+        if r.status_code != 200:
+            return []
+        out = []
+        for h in r.json().get("hits", []):
+            oid = h.get("objectID", "")
+            out.append({
+                "title": h.get("title") or "",
+                "url": h.get("url") or f"https://news.ycombinator.com/item?id={oid}",
+                "points": int(h.get("points") or 0),
+                "num_comments": int(h.get("num_comments") or 0),
+                "created_at": h.get("created_at") or "",
+            })
+        return out
+    except Exception:
+        return []
+
+
+async def _fetch_polymarket(client: httpx.AsyncClient, query: str) -> list[dict[str, Any]]:
+    try:
+        r = await client.get("https://gamma-api.polymarket.com/public-search", params={"q": query})
+        if r.status_code != 200:
+            return []
+        events = r.json().get("events") or []
+        out = []
+        for ev in events[:6]:
+            markets = ev.get("markets") or []
+            yes_pct = 50.0
+            if markets:
+                op = markets[0].get("outcomePrices")
+                try:
+                    op_list = json.loads(op) if isinstance(op, str) else op
+                    if op_list:
+                        yes_pct = round(float(op_list[0]) * 100.0, 1)
+                except Exception:
+                    pass
+            slug = ev.get("slug") or ""
+            out.append({
+                "title": ev.get("title") or "",
+                "url": f"https://polymarket.com/event/{slug}" if slug else "https://polymarket.com",
+                "yes_pct": yes_pct,
+                "volume_24h": float(ev.get("volume24hr") or 0.0),
+            })
+        return out
+    except Exception:
+        return []
+
+
+async def _fetch_devto(client: httpx.AsyncClient, query: str) -> list[dict[str, Any]]:
+    words = [w.lower() for w in query.split() if w.isalnum()]
+    if not words:
+        return []
+    try:
+        r = await client.get("https://dev.to/api/articles", params={"tag": words[0], "per_page": 5})
+        if r.status_code != 200 or not isinstance(r.json(), list):
+            return []
+        return [
+            {
+                "title": a.get("title") or "",
+                "url": a.get("url") or "",
+                "reactions": int(a.get("public_reactions_count") or 0),
+                "published_at": a.get("published_at") or "",
+            }
+            for a in r.json()[:5]
+        ]
+    except Exception:
+        return []
+
+
+async def fetch_pulse_30d(query: str) -> dict[str, Any]:
+    """Fetch 30-day multi-source pulse (News archive, HN, Polymarket, Dev.to) + optional AI synthesis."""
+    q = query.strip()[:_MAX_Q]
+    if not q:
+        return {"query": "", "news": [], "hackernews": [], "polymarket": [], "devto": [], "synthesis": "", "trends": []}
+
+    cutoff = int(time.time()) - (30 * 86400)
+    news_task = asyncio.to_thread(_fetch_sqlite_alerts, q)
+    async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True, headers=_HEADERS) as client:
+        news, hn, poly, devto = await asyncio.gather(
+            news_task,
+            _fetch_hn(client, q, cutoff),
+            _fetch_polymarket(client, q),
+            _fetch_devto(client, q),
+        )
+
+    synthesis = ""
+    trends: list[str] = []
+    evidence = (
+        [f"[News] {x['title']}" for x in news[:5]]
+        + [f"[HN {x['points']}pts] {x['title']}" for x in hn[:5]]
+        + [f"[Polymarket {x['yes_pct']}%] {x['title']}" for x in poly[:4]]
+    )
+    if evidence:
+        try:
+            ai = await _call_nim_json(
+                prompt=f"Topic: {q}\nLast 30 days signals:\n" + "\n".join(evidence),
+                system=(
+                    "You are a research analyst. Return ONLY valid JSON with keys: "
+                    '"synthesis" (2 concise sentences on the 30-day narrative), '
+                    '"trends" (array of 3 short takeaway bullets).'
+                ),
+            )
+            synthesis = str(ai.get("synthesis") or "")
+            trends = [str(t) for t in (ai.get("trends") or [])[:3]]
+        except Exception:
+            pass
+
+    return {
+        "query": q,
+        "news": news,
+        "hackernews": hn,
+        "polymarket": poly,
+        "devto": devto,
+        "synthesis": synthesis,
+        "trends": trends,
+    }

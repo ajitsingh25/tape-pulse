@@ -25,6 +25,7 @@ import {
 import { api, formatAge } from '../api'
 import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { ModalDialog } from './ModalDialog'
+import { Pulse30dModal } from './Pulse30dModal'
 import { TopicStrip } from './TopicStrip'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
 import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
@@ -145,6 +146,7 @@ export function NewsTerminalPage({
 
   // Right docked Economic Calendar & WorldMonitor Signals (collapsed by default for clean Magazine canvas)
   const [showCalDock, setShowCalDock] = useState(false)
+  const [showPulse30d, setShowPulse30d] = useState(false)
   const [showAiBrief, setShowAiBrief] = useState(false)
   const [aiBrief, setAiBrief] = useState<AiBriefResponse | null>(null)
   const [aiBriefLoading, setAiBriefLoading] = useState(false)
@@ -796,6 +798,14 @@ export function NewsTerminalPage({
               <span>AI Brief</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setShowPulse30d(true)}
+              className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <span>30d Pulse</span>
+            </button>
+
             <div className="hidden lg:flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
               {([
                 { key: 'polymarket', label: 'Polymarket' },
@@ -1319,6 +1329,12 @@ export function NewsTerminalPage({
           )}
         </div>
       </ModalDialog>
+
+      <Pulse30dModal
+        open={showPulse30d}
+        initialQuery={query && !query.includes(':') ? query : 'Bitcoin'}
+        onClose={() => setShowPulse30d(false)}
+      />
     </div>
   )
 }

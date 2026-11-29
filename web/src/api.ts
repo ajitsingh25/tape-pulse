@@ -86,6 +86,7 @@ export const api = {
   getAiBrief: (category = 'All', refresh = false) =>
     req<import('./types').AiBriefResponse>(`/api/ai/brief?category=${encodeURIComponent(category)}&refresh=${refresh}`),
   analyzeAlert: (id: string) => req<import('./types').AiAnalyzeResponse>(`/api/ai/analyze/${id}`, { method: 'POST' }),
+  getPulse30d: (q: string) => req<import('./types').Pulse30dResponse>(`/api/pulse-30d?q=${encodeURIComponent(q)}`),
 }
 
 export function formatAge(iso: string, clockMode = false): string {
