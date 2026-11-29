@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, ChevronRight, ExternalLink, Minus, Share2, Sparkles, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, Minus, Share2, Sparkles, X } from 'lucide-react'
 import { api, formatAge } from '../api'
 import type { AiAnalyzeResponse, AlertDetailResponse } from '../types'
 import { ModalDialog } from './ModalDialog'
@@ -8,6 +8,8 @@ interface AlertModalProps {
   alertId: string | null
   onClose: () => void
   onSelectAlert: (id: string) => void
+  onPrev?: () => void
+  onNext?: () => void
   onFilterTopic: (query: string) => void
   onNotify: (msg: string) => void
 }
@@ -16,6 +18,8 @@ export function AlertModal({
   alertId,
   onClose,
   onSelectAlert,
+  onPrev,
+  onNext,
   onFilterTopic,
   onNotify,
 }: AlertModalProps) {
@@ -37,6 +41,21 @@ export function AlertModal({
       .catch(() => setData(null))
       .finally(() => setLoading(false))
   }, [alertId])
+
+  useEffect(() => {
+    if (!alertId) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft' && onPrev) {
+        e.preventDefault()
+        onPrev()
+      } else if (e.key === 'ArrowRight' && onNext) {
+        e.preventDefault()
+        onNext()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [alertId, onPrev, onNext])
 
   const alert = data?.alert
 
@@ -63,12 +82,32 @@ export function AlertModal({
           <span className="text-xs font-bold uppercase tracking-wider text-[var(--accent-bright)]">
             {alert ? alert.category : 'Alert'}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {alert && (
-              <span className="text-xs tabular-nums text-[var(--text-muted)]">
+              <span className="text-xs tabular-nums text-[var(--text-muted)] mr-1">
                 {formatAge(alert.published_at)} ago
               </span>
             )}
+            <button
+              type="button"
+              disabled={!onPrev}
+              onClick={onPrev}
+              aria-label="Previous story"
+              title="Previous story (←)"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={!onNext}
+              onClick={onNext}
+              aria-label="Next story"
+              title="Next story (→)"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
             <button
               type="button"
               onClick={handleShare}

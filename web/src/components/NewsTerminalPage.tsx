@@ -47,6 +47,7 @@ interface NewsTerminalPageProps {
   onNotify: (msg: string) => void
   externalFilterQuery?: string
   onClearExternalFilter?: () => void
+  onVisibleAlertIds?: (ids: string[]) => void
 }
 
 const DEFAULT_TABS = ['All', 'Finance', 'Stocks', 'Crypto', 'Tech', 'Energy', 'Politics']
@@ -113,6 +114,7 @@ export function NewsTerminalPage({
   onNotify,
   externalFilterQuery,
   onClearExternalFilter,
+  onVisibleAlertIds,
 }: NewsTerminalPageProps) {
   const [activeTab, setActiveTab] = useState<string>('All')
   const [activeFeedId, setActiveFeedId] = useState<string | undefined>(undefined)
@@ -298,6 +300,10 @@ export function NewsTerminalPage({
     })
     return [...matchingIncoming, ...alerts]
   }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query])
+
+  useEffect(() => {
+    onVisibleAlertIds?.(mergedAlerts.map((a) => a.id))
+  }, [mergedAlerts, onVisibleAlertIds])
 
   const groupedCal = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>()

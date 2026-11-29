@@ -59,6 +59,7 @@ export function App() {
   const initial = parseLocation()
   const [route, setRoute] = useState<RouteKey>(initial.route)
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(initial.alertId)
+  const [visibleAlertIds, setVisibleAlertIds] = useState<string[]>([])
   const [user, setUser] = useState<User | null>(null)
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS)
   const [customFeeds, setCustomFeeds] = useState<CustomFeed[]>([])
@@ -224,6 +225,7 @@ export function App() {
             onNotify={notify}
             externalFilterQuery={externalFilter}
             onClearExternalFilter={() => setExternalFilter('')}
+            onVisibleAlertIds={setVisibleAlertIds}
           />
         )}
         {route === 'economic-calendar' && <EconomicCalendarPage />}
@@ -244,6 +246,14 @@ export function App() {
         alertId={selectedAlertId}
         onClose={closeAlert}
         onSelectAlert={openAlert}
+        onPrev={(() => {
+          const idx = selectedAlertId ? visibleAlertIds.indexOf(selectedAlertId) : -1
+          return idx > 0 ? () => openAlert(visibleAlertIds[idx - 1]) : undefined
+        })()}
+        onNext={(() => {
+          const idx = selectedAlertId ? visibleAlertIds.indexOf(selectedAlertId) : -1
+          return idx >= 0 && idx < visibleAlertIds.length - 1 ? () => openAlert(visibleAlertIds[idx + 1]) : undefined
+        })()}
         onFilterTopic={(q) => {
           setExternalFilter(q)
           setRoute('terminal')
