@@ -19,6 +19,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { api, formatAge } from '../api'
+import { loadMutedSources, rankForYou, recordEngagement, saveMutedSources } from '../lib/forYou'
 import { AiFollowupBox } from './AiFollowupBox'
 import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { ModalDialog } from './ModalDialog'
@@ -111,7 +112,8 @@ export function NewsTerminalPage({
   const [query, setQuery] = useState('')
   const [scope] = useState<'all' | 'feed'>('all')
   const [minImportance, setMinImportance] = useState(50)
-  const [sort, setSort] = useState<'latest' | 'top'>('latest')
+  const [sort, setSort] = useState<'latest' | 'top' | 'foryou'>('latest')
+  const [mutedSources, setMutedSources] = useState<string[]>(() => loadMutedSources())
   const [timeWindow, setTimeWindow] = useState<'1h' | '4h' | '12h' | '24h' | '48h' | 'all'>('all')
   const [alerts, setAlerts] = useState<AlertItem[]>([])
   const [total, setTotal] = useState(0)
@@ -177,7 +179,7 @@ export function NewsTerminalPage({
           q: query.trim() || undefined,
           scope,
           min_importance: minImportance,
-          sort,
+          sort: sort === 'top' ? 'top' : 'latest',
           window: sort === 'top' || query.trim() ? timeWindow : 'all',
           limit,
           offset: 0,
@@ -262,6 +264,7 @@ export function NewsTerminalPage({
     e.stopPropagation()
     setSavedAlerts((prev) => {
       const exists = prev.some((a) => a.id === item.id)
+      if (!exists) recordEngagement(item, 2)
       const next = exists ? prev.filter((a) => a.id !== item.id) : [item, ...prev]
       try {
         localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next.slice(0, 100)))
@@ -274,23 +277,27 @@ export function NewsTerminalPage({
   }
 
   const mergedAlerts = useMemo(() => {
-    if (!isPro && liveIncoming.length === 0) return alerts
-    const seen = new Set(alerts.map((a) => a.id))
-    const matchingIncoming = liveIncoming.filter((item) => {
-      if (seen.has(item.id)) return false
-      if (!activeFeedId && activeTab !== 'All' && item.category !== activeTab) return false
-      if (country !== 'All' && item.country.toLowerCase() !== country.toLowerCase()) return false
-      if (item.importance_overall < minImportance) return false
-      if (query.trim()) {
-        const qLow = query.trim().toLowerCase()
-        if (!item.title.toLowerCase().includes(qLow) && !item.source_name.toLowerCase().includes(qLow)) {
-          return false
+    const mutedSet = new Set(mutedSources.map((s) => s.toLowerCase()))
+    const base = (!isPro && liveIncoming.length === 0) ? alerts : (() => {
+      const seen = new Set(alerts.map((a) => a.id))
+      const matchingIncoming = liveIncoming.filter((item) => {
+        if (seen.has(item.id)) return false
+        if (!activeFeedId && activeTab !== 'All' && item.category !== activeTab) return false
+        if (country !== 'All' && item.country.toLowerCase() !== country.toLowerCase()) return false
+        if (item.importance_overall < minImportance) return false
+        if (query.trim()) {
+          const qLow = query.trim().toLowerCase()
+          if (!item.title.toLowerCase().includes(qLow) && !item.source_name.toLowerCase().includes(qLow)) {
+            return false
+          }
         }
-      }
-      return true
-    })
-    return [...matchingIncoming, ...alerts]
-  }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query])
+        return true
+      })
+      return [...matchingIncoming, ...alerts]
+    })()
+    const unmuted = mutedSet.size > 0 ? base.filter((a) => !mutedSet.has(a.source_name.toLowerCase())) : base
+    return sort === 'foryou' ? rankForYou(unmuted) : unmuted
+  }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query, mutedSources, sort])
 
   useEffect(() => {
     onVisibleAlertIds?.(mergedAlerts.map((a) => a.id))
@@ -592,6 +599,18 @@ export function NewsTerminalPage({
                 >
                   Top
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setSort('foryou')}
+                  title="On-device personalized ranking"
+                  className={`rounded-full px-2.5 py-0.5 font-semibold cursor-pointer ${
+                    sort === 'foryou'
+                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  For You
+                </button>
               </div>
 
               <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
@@ -838,6 +857,27 @@ export function NewsTerminalPage({
                 {squawkEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                 <span>Squawk</span>
               </button>
+              {mutedSources.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 w-full pt-1 border-t border-[var(--border-subtle)]">
+                  <span className="text-[11px] text-[var(--text-muted)]">Muted:</span>
+                  {mutedSources.map((src) => (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => {
+                        const next = mutedSources.filter((s) => s !== src)
+                        setMutedSources(next)
+                        saveMutedSources(next)
+                        onNotify(`Unmuted ${src}`)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <span>{src}</span>
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -896,7 +936,11 @@ export function NewsTerminalPage({
                   clockTimes={settings.clock_times}
                   uppercase={settings.uppercase_headlines}
                   showShare={settings.show_share}
-                  onSelect={onSelectAlert}
+                  onSelect={(id) => {
+                    const found = mergedAlerts.find((a) => a.id === id)
+                    if (found) recordEngagement(found, 1)
+                    onSelectAlert(id)
+                  }}
                   onFilterCountry={(c) => {
                     setCountry(c)
                     setLimit(20)
@@ -920,7 +964,11 @@ export function NewsTerminalPage({
                     clockTimes={settings.clock_times}
                     uppercase={settings.uppercase_headlines}
                     showShare={settings.show_share}
-                    onSelect={onSelectAlert}
+                    onSelect={(id) => {
+                    const found = mergedAlerts.find((a) => a.id === id)
+                    if (found) recordEngagement(found, 1)
+                    onSelectAlert(id)
+                  }}
                     onFilterCountry={(c) => {
                       setCountry(c)
                       setLimit(20)

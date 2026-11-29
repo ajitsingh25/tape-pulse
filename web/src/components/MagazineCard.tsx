@@ -1,6 +1,7 @@
 import { useState, type MouseEvent } from 'react'
 import { Bookmark, ExternalLink, Share2, Sparkles } from 'lucide-react'
 import { formatAge } from '../api'
+import { estimateReadMinutes } from '../lib/forYou'
 import type { AlertItem } from '../types'
 
 interface CardProps {
@@ -106,7 +107,7 @@ export function LeadStoryCard({
               </button>
             )}
             <span className="font-mono-num text-[var(--text-muted)] tabular-nums">
-              {formatAge(item.published_at, clockTimes)}
+              {formatAge(item.published_at, clockTimes)} · {estimateReadMinutes(item)}m read
             </span>
           </div>
 
@@ -256,7 +257,7 @@ export function MagazineCard({
               )}
             </div>
             <span className="font-mono-num text-[var(--text-muted)] tabular-nums">
-              {formatAge(item.published_at, clockTimes)}
+              {formatAge(item.published_at, clockTimes)} · {estimateReadMinutes(item)}m read
             </span>
           </div>
 

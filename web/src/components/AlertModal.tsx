@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, Globe, Minus, Scale, Share2, Sparkles, Volume2, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, EyeOff, Globe, Minus, Scale, Share2, Sparkles, Volume2, X } from 'lucide-react'
 import { api, formatAge } from '../api'
+import { loadMutedSources, saveMutedSources } from '../lib/forYou'
 import type { AiAnalyzeResponse, AiPerspectiveResponse, AiTranslateResponse, AlertDetailResponse } from '../types'
 import { AiFollowupBox } from './AiFollowupBox'
 import { ModalDialog } from './ModalDialog'
@@ -198,7 +199,24 @@ export function AlertModal({
 
               {/* Source Card */}
               <div>
-                <div className="mb-1.5 text-xs font-semibold text-[var(--text-muted)]">Source</div>
+                <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
+                  <span>Source</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cur = loadMutedSources()
+                      if (!cur.includes(alert.source_name)) {
+                        saveMutedSources([...cur, alert.source_name])
+                      }
+                      onNotify(`Muted ${alert.source_name} (unmute anytime in Filters)`)
+                      onClose()
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--danger)] cursor-pointer"
+                  >
+                    <EyeOff className="h-3 w-3" />
+                    <span>Mute {alert.source_name}</span>
+                  </button>
+                </div>
                 <a
                   href={alert.source_url}
                   target="_blank"
