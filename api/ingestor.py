@@ -16,6 +16,7 @@ import httpx
 import websockets
 
 from api.db import get_conn
+from api.dedupe import is_similar_headline, title_tokens
 from api.image_enrichment import enrich_missing_images
 from api.world_sources import (
     WORLDMONITOR_RSS_FEEDS,
@@ -221,6 +222,11 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
         )
         conn = get_conn()
         try:
+            recent_rows = conn.execute(
+                "SELECT id, title FROM alerts ORDER BY published_at DESC LIMIT 120"
+            ).fetchall()
+            recent_clusters = [(r["id"], title_tokens(r["title"])) for r in recent_rows]
+
             for (src_name, domain, default_cat, _url), resp in zip(RSS_FEEDS, responses):
                 if isinstance(resp, Exception) or resp.status_code != 200:
                     continue
@@ -256,6 +262,15 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                     aid = "L" + hashlib.sha1(raw_title.encode()).hexdigest()[:7]
                     if conn.execute("SELECT 1 FROM alerts WHERE id = ?", (aid,)).fetchone():
                         continue
+                    cand_tokens = title_tokens(raw_title)
+                    dup_id = next((cid for cid, ctoks in recent_clusters if is_similar_headline(cand_tokens, ctoks)), None)
+                    if dup_id:
+                        conn.execute(
+                            "UPDATE alerts SET extra_sources_count = extra_sources_count + 1 WHERE id = ?",
+                            (dup_id,),
+                        )
+                        continue
+                    recent_clusters.append((aid, cand_tokens))
                     try:
                         pub_dt = (
                             parsedate_to_datetime(pub_el.text).astimezone(timezone.utc)

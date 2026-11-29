@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from api.ai_service import analyze_alert, answer_followup, generate_market_brief, get_perspective, translate_alert
 from api.db import get_conn, init_db
+from api.dedupe import deduplicate_alerts
 from api.pulse_30d import fetch_pulse_30d
 from api.ingestor import (
     RSS_FEEDS,
@@ -569,6 +570,9 @@ def list_alerts(
         filtered.sort(key=lambda x: (x["importance_feed"], x["importance_overall"], x["published_at"]), reverse=True)
     else:
         filtered.sort(key=lambda x: x["published_at"], reverse=True)
+
+    if settings.get("grouped_alerts", True):
+        filtered = deduplicate_alerts(filtered)
 
     # Free anonymous cap at 20 unless signed in
     effective_total = len(filtered)
