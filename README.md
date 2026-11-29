@@ -3,8 +3,8 @@
 Real-time financial news terminal and macro/crypto market intelligence suite built with FastAPI, SQLite, WebSockets, React, TypeScript, Tailwind CSS, and Recharts.
 
 ## Features
-- **Top Command Shell & Market Pulse:** Dark (`Obsidian Cobalt & Amber`) and light (`Swiss Editorial Paper`) themes, live Binance crypto + Yahoo Finance macro tickers (`S&P500`, `NASDAQ`, `GOLD`, `WTI OIL`, `US10Y`, `VIX`), and Fear & Greed Index badge.
-- **3-Pane News Wire (`/`):** Signal Desks presets, 39 verified zero-key RSS feeds (including regional Asia, Africa, Middle East, Europe, and US wires), country filter (`All`, `United States`, `Europe`, `United Kingdom`, `Middle East`, `China`, `Japan`, `India`, `Australia`, `Canada`, `Asia-Pacific`, `Africa`, `Global`), boolean/structured query parser (`filter.source:`, `filter.ticker:`, `filter.country:`, `filter.category:`, `query.text:`), alert detail modal (`/alert/:id`), and right-docked `Calendar` | `Polymarket` | `World Risk` tabs.
+- **Top Command Shell & Market Pulse:** Editorial Charcoal dark and Swiss Paper light themes, live Binance crypto + Yahoo Finance macro tickers (`S&P500`, `NASDAQ`, `GOLD`, `WTI OIL`, `US10Y`, `VIX`), and Fear & Greed Index badge.
+- **Editorial Magazine & Wire Desk (`/`):** Flipboard-inspired `Magazine` default view (50/50 split Lead Story + 2-column photo cards with `Newsreader` serif headlines and OpenGraph `og:image` thumbnails) plus compact `Wire` mode, 67 verified zero-key RSS feeds, clickable `#Topic` strip, country filter, `Saved` reading list, browser Audio Squawk, boolean/structured query parser, and right-docked `Calendar` | `Polymarket` | `World Risk` tabs.
 - **Economic Calendar (`/economic-calendar`):** Searchable macro schedule with country and category filters, monthly calendar grid, and live release indicators.
 - **Live Releases (`/releases`):** Real-time macro indicator prints (`Actual`, `Forecast`, `Previous`, delta).
 - **Crypto Liquidations (`/liquidations`):** 24h KPI strip, interactive Treemap heatmap, per-minute & historical charts, 12-exchange breakdown, and live liquidation stream.

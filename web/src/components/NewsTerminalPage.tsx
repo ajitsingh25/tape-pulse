@@ -23,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { api, formatAge } from '../api'
+import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { TopicStrip } from './TopicStrip'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
 import type { AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
@@ -317,16 +318,21 @@ export function NewsTerminalPage({
     }
   }
 
+  const showLeftRail = !popout && viewMode === 'wire'
   const gridClass = popout
     ? 'grid grid-cols-1 gap-4'
+    : showLeftRail && showCalDock
+    ? 'grid grid-cols-1 gap-4 xl:grid-cols-[220px_1fr_320px] lg:grid-cols-[1fr_320px]'
+    : showLeftRail
+    ? 'grid grid-cols-1 gap-4 xl:grid-cols-[220px_1fr]'
     : showCalDock
-    ? 'grid grid-cols-1 gap-4 xl:grid-cols-[230px_1fr_330px] lg:grid-cols-[1fr_320px]'
-    : 'grid grid-cols-1 gap-4 xl:grid-cols-[230px_1fr]'
+    ? 'grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]'
+    : 'grid grid-cols-1 gap-5'
 
   return (
     <div className={gridClass}>
-      {/* Left Pane: Wire Desks & Saved Feeds (Desktop xl+) */}
-      {!popout && (
+      {/* Left Pane: Wire Desks & Saved Feeds (shown in Wire mode on xl+) */}
+      {showLeftRail && (
         <aside className="hidden xl:flex flex-col gap-4 self-start rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
           <div>
             <div className="mb-2 flex items-center justify-between">
@@ -874,240 +880,51 @@ export function NewsTerminalPage({
               </button>
             </div>
           ) : viewMode === 'magazine' ? (
-            <div className="space-y-4 p-4">
-              {/* Flipboard-style 50/50 Split Lead Story */}
-              {mergedAlerts[0] && (() => {
-                const lead = mergedAlerts[0]
-                const isSaved = savedIds.has(lead.id)
-                return (
-                  <article
-                    key={lead.id}
-                    onClick={() => onSelectAlert(lead.id)}
-                    className="group grid grid-cols-1 md:grid-cols-12 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/55 transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/70 cursor-pointer"
-                  >
-                    <div className="md:col-span-7 flex flex-col justify-between gap-3 p-5">
-                      <div className="space-y-2.5">
-                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                          <span className="rounded bg-[var(--danger)]/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--danger)]">
-                            {lead.is_breaking ? 'Breaking Lead' : 'Lead Story'}
-                          </span>
-                          <span className="font-bold tracking-wide text-[var(--accent-bright)]">{lead.source_name}</span>
-                          <span className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
-                            {lead.category}
-                          </span>
-                          {lead.country && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setCountry(lead.country === 'European Union' ? 'Europe' : lead.country)
-                                setLimit(20)
-                              }}
-                              className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
-                            >
-                              {lead.country}
-                            </button>
-                          )}
-                          <span className="font-mono-num text-[var(--text-muted)] tabular-nums">
-                            {formatAge(lead.published_at, settings.clock_times)}
-                          </span>
-                        </div>
-                        <h2
-                          className={`font-editorial text-xl sm:text-2xl font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] ${
-                            settings.uppercase_headlines ? 'uppercase' : ''
-                          }`}
-                        >
-                          {lead.title}
-                        </h2>
-                        {lead.summary && lead.summary !== lead.title && (
-                          <p className="line-clamp-3 text-xs sm:text-sm leading-relaxed text-[var(--text-secondary)]">
-                            {lead.summary}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]/70">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {lead.tickers?.slice(0, 4).map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setQuery(`filter.ticker:${t}`)
-                                setLimit(20)
-                              }}
-                              className="rounded-full bg-[var(--accent-pill)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer"
-                            >
-                              #{t}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={(e) => toggleSave(e, lead)}
-                            aria-label={isSaved ? `Remove ${lead.title} from saved` : `Save ${lead.title}`}
-                            className={`rounded-lg p-1.5 cursor-pointer ${
-                              isSaved ? 'text-[var(--accent-bright)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-current' : ''}`} />
-                          </button>
-                          {settings.show_share && (
-                            <button
-                              type="button"
-                              onClick={(e) => handleShare(e, lead)}
-                              aria-label={`Share ${lead.title}`}
-                              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                            >
-                              <Share2 className="h-4 w-4" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="md:col-span-5 relative min-h-[180px] bg-gradient-to-br from-[var(--accent-pill)] via-[var(--bg-card)] to-[var(--bg-elevated)] flex items-end p-4">
-                      {lead.image_url ? (
-                        <img
-                          src={lead.image_url}
-                          alt={lead.title}
-                          loading="lazy"
-                          className="absolute inset-0 h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="relative z-10 flex w-full items-end justify-between">
-                          <div>
-                            <div className="text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
-                              Source Desk
-                            </div>
-                            <div className="font-display text-lg font-bold text-[var(--text-primary)]">
-                              {lead.source_name}
-                            </div>
-                          </div>
-                          <span className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)]/80 px-2.5 py-1 text-[11px] font-mono-num font-semibold text-[var(--accent-bright)]">
-                            {lead.impact_asset}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                )
-              })()}
+            <div className="space-y-5 p-4 sm:p-5">
+              {mergedAlerts[0] && (
+                <LeadStoryCard
+                  item={mergedAlerts[0]}
+                  isSaved={savedIds.has(mergedAlerts[0].id)}
+                  clockTimes={settings.clock_times}
+                  uppercase={settings.uppercase_headlines}
+                  showShare={settings.show_share}
+                  onSelect={onSelectAlert}
+                  onFilterCountry={(c) => {
+                    setCountry(c)
+                    setLimit(20)
+                  }}
+                  onFilterTicker={(t) => {
+                    setQuery(`filter.ticker:${t}`)
+                    setLimit(20)
+                  }}
+                  onToggleSave={toggleSave}
+                  onShare={handleShare}
+                />
+              )}
 
-              {/* 2-Column Editorial Card Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {mergedAlerts.slice(1).map((item) => {
-                  const isHighlighted = isPro && item.importance_feed >= settings.highlight_threshold
-                  const isSaved = savedIds.has(item.id)
-                  return (
-                    <article
-                      key={item.id}
-                      onClick={() => onSelectAlert(item.id)}
-                      className={`group flex flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)] cursor-pointer ${
-                        isHighlighted ? 'ring-1 ring-[var(--accent-border)]' : ''
-                      }`}
-                    >
-                      {item.image_url && (
-                        <div className="aspect-[16/9] w-full overflow-hidden bg-[var(--bg-elevated)]">
-                          <img
-                            src={item.image_url}
-                            alt={item.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                          />
-                        </div>
-                      )}
-                      <div className="flex flex-1 flex-col justify-between gap-3 p-4">
-                        <div className="space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-bold tracking-wide text-[var(--accent-bright)]">{item.source_name}</span>
-                              <span className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
-                                {item.category}
-                              </span>
-                              {item.country && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setCountry(item.country === 'European Union' ? 'Europe' : item.country)
-                                    setLimit(20)
-                                  }}
-                                  className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
-                                >
-                                  {item.country}
-                                </button>
-                              )}
-                            </div>
-                            <span className="font-mono-num text-[var(--text-muted)] tabular-nums">
-                              {formatAge(item.published_at, settings.clock_times)}
-                            </span>
-                          </div>
-
-                          <h2
-                            className={`font-editorial text-[17px] font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] ${
-                              settings.uppercase_headlines ? 'uppercase' : ''
-                            }`}
-                          >
-                            {item.title}
-                          </h2>
-
-                          {item.summary && item.summary !== item.title && (
-                            <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-                              {item.summary}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]/70">
-                          <div className="flex flex-wrap items-center gap-1">
-                            {item.tickers?.slice(0, 3).map((t) => (
-                              <button
-                                key={t}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  setQuery(`filter.ticker:${t}`)
-                                  setLimit(20)
-                                }}
-                                className="rounded-full bg-[var(--accent-pill)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer"
-                              >
-                                #{t}
-                              </button>
-                            ))}
-                            {item.is_breaking && (
-                              <span className="inline-flex items-center gap-0.5 rounded bg-[var(--amber-pill)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--amber)]">
-                                <Sparkles className="h-2.5 w-2.5" /> BREAKING
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={(e) => toggleSave(e, item)}
-                              aria-label={isSaved ? `Remove ${item.title} from saved` : `Save ${item.title}`}
-                              className={`rounded-lg p-1.5 cursor-pointer ${
-                                isSaved ? 'text-[var(--accent-bright)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                              }`}
-                            >
-                              <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
-                            </button>
-                            {settings.show_share && (
-                              <button
-                                type="button"
-                                onClick={(e) => handleShare(e, item)}
-                                aria-label={`Share ${item.title}`}
-                                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                              >
-                                <Share2 className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  )
-                })}
+              <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${!showCalDock ? 'xl:grid-cols-3' : ''}`}>
+                {mergedAlerts.slice(1).map((item) => (
+                  <MagazineCard
+                    key={item.id}
+                    item={item}
+                    isHighlighted={isPro && item.importance_feed >= settings.highlight_threshold}
+                    isSaved={savedIds.has(item.id)}
+                    clockTimes={settings.clock_times}
+                    uppercase={settings.uppercase_headlines}
+                    showShare={settings.show_share}
+                    onSelect={onSelectAlert}
+                    onFilterCountry={(c) => {
+                      setCountry(c)
+                      setLimit(20)
+                    }}
+                    onFilterTicker={(t) => {
+                      setQuery(`filter.ticker:${t}`)
+                      setLimit(20)
+                    }}
+                    onToggleSave={toggleSave}
+                    onShare={handleShare}
+                  />
+                ))}
               </div>
             </div>
           ) : (

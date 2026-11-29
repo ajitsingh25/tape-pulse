@@ -16,6 +16,7 @@ import httpx
 import websockets
 
 from api.db import get_conn
+from api.image_enrichment import enrich_missing_images
 from api.world_sources import (
     WORLDMONITOR_RSS_FEEDS,
     fetch_world_signals_payload,
@@ -317,6 +318,8 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
             conn.commit()
         finally:
             conn.close()
+    if inserted > 0:
+        await enrich_missing_images(limit=15)
     return inserted
 
 
