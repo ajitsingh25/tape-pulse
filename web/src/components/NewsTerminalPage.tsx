@@ -11,6 +11,7 @@ import {
   Minimize2,
   Plus,
   Radio,
+  RefreshCw,
   Search,
   Settings,
   Share2,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react'
 import { api, formatAge } from '../api'
 import { LeadStoryCard, MagazineCard } from './MagazineCard'
+import { ModalDialog } from './ModalDialog'
 import { TopicStrip } from './TopicStrip'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
 import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
@@ -321,14 +323,8 @@ export function NewsTerminalPage({
   }
 
   const showLeftRail = !popout && viewMode === 'wire'
-  const gridClass = popout
-    ? 'grid grid-cols-1 gap-4'
-    : showLeftRail && showCalDock
-    ? 'grid grid-cols-1 gap-4 xl:grid-cols-[220px_1fr_320px] lg:grid-cols-[1fr_320px]'
-    : showLeftRail
+  const gridClass = showLeftRail
     ? 'grid grid-cols-1 gap-4 xl:grid-cols-[220px_1fr]'
-    : showCalDock
-    ? 'grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]'
     : 'grid grid-cols-1 gap-5'
 
   return (
@@ -845,14 +841,33 @@ export function NewsTerminalPage({
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAiBrief(false)}
-                  aria-label="Close AI Brief"
-                  className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={aiBriefLoading}
+                    onClick={() => {
+                      setAiBriefLoading(true)
+                      api
+                        .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab, true)
+                        .then(setAiBrief)
+                        .catch(() => onNotify('AI brief refresh failed'))
+                        .finally(() => setAiBriefLoading(false))
+                    }}
+                    aria-label="Refresh AI Brief"
+                    title="Refresh AI Brief"
+                    className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${aiBriefLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAiBrief(false)}
+                    aria-label="Close AI Brief"
+                    className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
               {aiBriefLoading ? (
                 <div className="space-y-2 py-2">
@@ -987,7 +1002,7 @@ export function NewsTerminalPage({
                 />
               )}
 
-              <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${!showCalDock ? 'xl:grid-cols-3' : ''}`}>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {mergedAlerts.slice(1).map((item) => (
                   <MagazineCard
                     key={item.id}
@@ -1154,15 +1169,20 @@ export function NewsTerminalPage({
         </div>
       </section>
 
-      {/* Right Pane: Docked Calendar, Polymarket & Global Risk */}
-      {!popout && showCalDock && (
-        <aside className="flex flex-col self-start rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2.5">
-            <div role="tablist" aria-label="Right desk panels" className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto">
+      {/* Live Intelligence Overlay Modal (never squeezes Magazine grid) */}
+      <ModalDialog
+        open={showCalDock}
+        onClose={() => setShowCalDock(false)}
+        labelledBy="intel-modal-title"
+        className="w-full max-w-2xl max-h-[85vh] overflow-hidden"
+      >
+        <div className="flex max-h-[85vh] flex-col">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
+            <div id="intel-modal-title" role="tablist" aria-label="Live intelligence panels" className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto">
               {[
-                { key: 'calendar' as const, label: 'Calendar' },
                 { key: 'polymarket' as const, label: 'Polymarket' },
                 { key: 'risk' as const, label: 'World Risk' },
+                { key: 'calendar' as const, label: 'Calendar' },
               ].map((t) => {
                 const active = dockTab === t.key
                 return (
@@ -1172,9 +1192,9 @@ export function NewsTerminalPage({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setDockTab(t.key)}
-                    className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                        ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -1183,15 +1203,28 @@ export function NewsTerminalPage({
                 )
               })}
             </div>
-            {dockTab === 'calendar' && (
+            <div className="flex items-center gap-2">
+              {dockTab === 'calendar' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCalDock(false)
+                    onOpenFullCalendar()
+                  }}
+                  className="shrink-0 text-xs font-semibold text-[var(--accent-bright)] hover:underline cursor-pointer"
+                >
+                  Full Calendar &gt;
+                </button>
+              )}
               <button
                 type="button"
-                onClick={onOpenFullCalendar}
-                className="shrink-0 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--accent-bright)] cursor-pointer"
+                onClick={() => setShowCalDock(false)}
+                aria-label="Close intelligence panel"
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
               >
-                Full &gt;
+                <X className="h-4 w-4" />
               </button>
-            )}
+            </div>
           </div>
 
           {dockTab === 'calendar' && (
@@ -1227,7 +1260,7 @@ export function NewsTerminalPage({
                 </div>
               </div>
 
-              <div className="max-h-[680px] overflow-y-auto divide-y divide-[var(--border-subtle)]">
+              <div className="overflow-y-auto divide-y divide-[var(--border-subtle)]">
                 {groupedCal.length === 0 ? (
                   <div className="p-6 text-center text-xs text-[var(--text-muted)]">Nothing matches</div>
                 ) : (
@@ -1274,18 +1307,18 @@ export function NewsTerminalPage({
           )}
 
           {dockTab === 'polymarket' && (
-            <div className="max-h-[720px] overflow-y-auto p-3">
+            <div className="overflow-y-auto p-4">
               <PolymarketList markets={worldSignals?.polymarket ?? []} />
             </div>
           )}
 
           {dockTab === 'risk' && (
-            <div className="max-h-[720px] overflow-y-auto p-3">
+            <div className="overflow-y-auto p-4">
               <GlobalRiskList data={worldSignals} />
             </div>
           )}
-        </aside>
-      )}
+        </div>
+      </ModalDialog>
     </div>
   )
 }

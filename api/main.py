@@ -840,9 +840,9 @@ def get_bitcoin_halving() -> dict[str, Any]:
 
 
 @app.get("/api/ai/brief")
-async def get_ai_brief(category: str = Query(default="All")) -> dict[str, Any]:
+async def get_ai_brief(category: str = Query(default="All"), refresh: bool = Query(default=False)) -> dict[str, Any]:
     """Return an AI-generated executive market brief for the selected category."""
-    return await generate_market_brief(category)
+    return await generate_market_brief(category, refresh=refresh)
 
 
 @app.post("/api/ai/analyze/{alert_id}")

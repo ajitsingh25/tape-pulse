@@ -54,11 +54,11 @@ async def _call_nim_json(prompt: str, system: str) -> dict[str, Any]:
     return json.loads(content)
 
 
-async def generate_market_brief(category: str = "All") -> dict[str, Any]:
+async def generate_market_brief(category: str = "All", refresh: bool = False) -> dict[str, Any]:
     """Generate a cached executive market brief from the latest headlines."""
     now = time.time()
     cached = _BRIEF_CACHE.get(category)
-    if cached and (now - cached[0] < CACHE_TTL):
+    if not refresh and cached and (now - cached[0] < CACHE_TTL):
         return cached[1]
 
     conn = get_conn()
