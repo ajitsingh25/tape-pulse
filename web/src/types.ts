@@ -283,6 +283,20 @@ export interface AiFollowupResponse {
   mode: string
 }
 
+export interface AiPerspectiveResponse {
+  bull_case: string
+  bear_case: string
+  blindspot: string
+  mode: string
+}
+
+export interface AiTranslateResponse {
+  title: string
+  summary: string
+  lang: string
+  mode: string
+}
+
 export interface CatalogResponse {
   topics: { id: string; title: string; blurb: string }[]
   total: number

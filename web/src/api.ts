@@ -86,6 +86,9 @@ export const api = {
   getAiBrief: (category = 'All', refresh = false, hours = 24) =>
     req<import('./types').AiBriefResponse>(`/api/ai/brief?category=${encodeURIComponent(category)}&refresh=${refresh}&hours=${hours}`),
   analyzeAlert: (id: string) => req<import('./types').AiAnalyzeResponse>(`/api/ai/analyze/${id}`, { method: 'POST' }),
+  getPerspective: (id: string) => req<import('./types').AiPerspectiveResponse>(`/api/ai/perspective/${id}`, { method: 'POST' }),
+  translateAlert: (id: string, lang: string) =>
+    req<import('./types').AiTranslateResponse>(`/api/ai/translate/${id}?lang=${encodeURIComponent(lang)}`, { method: 'POST' }),
   askAiFollowup: (body: { question: string; category?: string; alert_id?: string; history?: { q: string; a: string }[] }) =>
     req<import('./types').AiFollowupResponse>('/api/ai/followup', { method: 'POST', body: JSON.stringify(body) }),
   getPulse30d: (q: string, days = 7) =>

@@ -264,3 +264,66 @@ async def answer_followup(
             "suggestions": [],
             "mode": "fallback",
         }
+
+
+async def get_perspective(alert_id: str) -> dict[str, Any]:
+    """Generate a concise Bull vs Bear / opposing perspective to break filter bubbles."""
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT title, summary, source_name, category, country FROM alerts WHERE id = ?",
+            (alert_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {"bull_case": "", "bear_case": "", "blindspot": "", "mode": "fallback"}
+    try:
+        parsed = await _call_nim_json(
+            prompt=f"[{row['source_name']} | {row['country']}] {row['title']}\n{row['summary']}",
+            system=(
+                "Provide balanced counter-perspectives with zero AI filler. Return ONLY valid JSON with keys: "
+                '"bull_case" (1 short sentence), "bear_case" (1 short sentence), '
+                '"blindspot" (1 short sentence on what this headline overlooks).'
+            ),
+        )
+        return {
+            "bull_case": str(parsed.get("bull_case") or ""),
+            "bear_case": str(parsed.get("bear_case") or ""),
+            "blindspot": str(parsed.get("blindspot") or ""),
+            "mode": "nvidia-nim",
+        }
+    except Exception:
+        return {
+            "bull_case": "Market participants may price this as a near-term catalyst.",
+            "bear_case": "Execution, policy, or macro headwinds could offset the headline impact.",
+            "blindspot": f"Single-source view from {row['source_name']}.",
+            "mode": "fallback",
+        }
+
+
+async def translate_alert(alert_id: str, lang: str = "Spanish") -> dict[str, Any]:
+    """Translate an alert's title and summary into the requested language."""
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT title, summary FROM alerts WHERE id = ?", (alert_id,)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {"title": "", "summary": "", "lang": lang, "mode": "fallback"}
+    try:
+        parsed = await _call_nim_json(
+            prompt=f"Target language: {lang}\nTitle: {row['title']}\nSummary: {row['summary']}",
+            system=(
+                "Translate accurately into the target language. Return ONLY valid JSON with keys: "
+                '"title" (string), "summary" (string).'
+            ),
+        )
+        return {
+            "title": str(parsed.get("title") or row["title"]),
+            "summary": str(parsed.get("summary") or row["summary"]),
+            "lang": lang,
+            "mode": "nvidia-nim",
+        }
+    except Exception:
+        return {"title": row["title"], "summary": row["summary"], "lang": lang, "mode": "fallback"}

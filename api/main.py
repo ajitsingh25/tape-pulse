@@ -16,7 +16,7 @@ from fastapi import Cookie, FastAPI, HTTPException, Query, Response, WebSocket, 
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from api.ai_service import analyze_alert, answer_followup, generate_market_brief
+from api.ai_service import analyze_alert, answer_followup, generate_market_brief, get_perspective, translate_alert
 from api.db import get_conn, init_db
 from api.pulse_30d import fetch_pulse_30d
 from api.ingestor import (
@@ -878,6 +878,18 @@ def export_feeds_opml() -> Response:
 async def post_ai_analyze_alert(alert_id: str) -> dict[str, Any]:
     """Return AI takeaways and market impact for a specific alert."""
     return await analyze_alert(alert_id)
+
+
+@app.post("/api/ai/perspective/{alert_id}")
+async def post_ai_perspective(alert_id: str) -> dict[str, Any]:
+    """Return Bull/Bear and blindspot counter-perspectives for an alert."""
+    return await get_perspective(alert_id)
+
+
+@app.post("/api/ai/translate/{alert_id}")
+async def post_ai_translate(alert_id: str, lang: str = Query(default="Spanish", max_length=30)) -> dict[str, Any]:
+    """Translate an alert's title and summary into the target language."""
+    return await translate_alert(alert_id, lang=lang)
 
 
 class AiFollowupRequest(BaseModel):

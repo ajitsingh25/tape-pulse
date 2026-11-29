@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, Minus, Share2, Sparkles, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, Globe, Minus, Scale, Share2, Sparkles, Volume2, X } from 'lucide-react'
 import { api, formatAge } from '../api'
-import type { AiAnalyzeResponse, AlertDetailResponse } from '../types'
+import type { AiAnalyzeResponse, AiPerspectiveResponse, AiTranslateResponse, AlertDetailResponse } from '../types'
 import { AiFollowupBox } from './AiFollowupBox'
 import { ModalDialog } from './ModalDialog'
 
@@ -28,9 +28,15 @@ export function AlertModal({
   const [loading, setLoading] = useState(false)
   const [aiAnalysis, setAiAnalysis] = useState<AiAnalyzeResponse | null>(null)
   const [aiLoading, setAiLoading] = useState(false)
+  const [perspective, setPerspective] = useState<AiPerspectiveResponse | null>(null)
+  const [perspLoading, setPerspLoading] = useState(false)
+  const [translated, setTranslated] = useState<AiTranslateResponse | null>(null)
+  const [transLoading, setTransLoading] = useState(false)
 
   useEffect(() => {
     setAiAnalysis(null)
+    setPerspective(null)
+    setTranslated(null)
     if (!alertId) {
       setData(null)
       return
@@ -109,6 +115,24 @@ export function AlertModal({
             >
               <ChevronRight className="h-4 w-4" />
             </button>
+            {alert && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
+                  window.speechSynthesis.cancel()
+                  const text = translated
+                    ? `${translated.title}. ${translated.summary}`
+                    : `${alert.source_name}. ${alert.title}. ${alert.summary}`
+                  window.speechSynthesis.speak(new SpeechSynthesisUtterance(text))
+                }}
+                aria-label="Listen to story"
+                title="Listen (Text-to-Speech)"
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <Volume2 className="h-4 w-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={handleShare}
@@ -195,31 +219,105 @@ export function AlertModal({
                 </a>
               </div>
 
-              {/* NVIDIA AI Takeaways */}
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-3.5">
-                <div className="flex items-center justify-between gap-2">
+              {/* NVIDIA AI Takeaways, Opposing View & Translation */}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
                     <Sparkles className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
-                    <span>AI Takeaways</span>
+                    <span>AI Desk</span>
                   </div>
-                  {!aiAnalysis && (
-                    <button
-                      type="button"
-                      disabled={aiLoading}
-                      onClick={() => {
-                        setAiLoading(true)
-                        api
-                          .analyzeAlert(alert.id)
-                          .then(setAiAnalysis)
-                          .catch(() => onNotify('AI analysis unavailable'))
-                          .finally(() => setAiLoading(false))
-                      }}
-                      className="rounded-full bg-[var(--accent-pill)] border border-[var(--accent-border)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-bright)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
-                    >
-                      {aiLoading ? 'Analyzing…' : 'Analyze with AI'}
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!aiAnalysis && (
+                      <button
+                        type="button"
+                        disabled={aiLoading}
+                        onClick={() => {
+                          setAiLoading(true)
+                          api
+                            .analyzeAlert(alert.id)
+                            .then(setAiAnalysis)
+                            .catch(() => onNotify('AI analysis unavailable'))
+                            .finally(() => setAiLoading(false))
+                        }}
+                        className="rounded-full bg-[var(--accent-pill)] border border-[var(--accent-border)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-bright)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                      >
+                        {aiLoading ? 'Analyzing…' : 'Analyze with AI'}
+                      </button>
+                    )}
+                    {!perspective && (
+                      <button
+                        type="button"
+                        disabled={perspLoading}
+                        onClick={() => {
+                          setPerspLoading(true)
+                          api
+                            .getPerspective(alert.id)
+                            .then(setPerspective)
+                            .catch(() => onNotify('Perspective unavailable'))
+                            .finally(() => setPerspLoading(false))
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50 cursor-pointer"
+                      >
+                        <Scale className="h-3 w-3" />
+                        <span>{perspLoading ? 'Loading…' : 'Opposing View'}</span>
+                      </button>
+                    )}
+                    <div className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px]">
+                      <Globe className="h-3 w-3 text-[var(--text-muted)]" />
+                      <select
+                        aria-label="Translate story"
+                        disabled={transLoading}
+                        value={translated?.lang || ''}
+                        onChange={(e) => {
+                          const lang = e.target.value
+                          if (!lang) {
+                            setTranslated(null)
+                            return
+                          }
+                          setTransLoading(true)
+                          api
+                            .translateAlert(alert.id, lang)
+                            .then(setTranslated)
+                            .catch(() => onNotify('Translation unavailable'))
+                            .finally(() => setTransLoading(false))
+                        }}
+                        className="bg-transparent text-[11px] font-medium text-[var(--text-primary)] focus:outline-none cursor-pointer"
+                      >
+                        <option value="" className="bg-[var(--bg-card)]">Translate</option>
+                        {['Spanish', 'French', 'German', 'Hindi', 'Japanese', 'Chinese', 'Arabic'].map((l) => (
+                          <option key={l} value={l} className="bg-[var(--bg-card)]">{l}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
                 </div>
+
+                {translated && (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-xs space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent-bright)]">
+                      {translated.lang} Translation
+                    </div>
+                    <div className="font-semibold text-[var(--text-primary)]">{translated.title}</div>
+                    <p className="text-[var(--text-secondary)]">{translated.summary}</p>
+                  </div>
+                )}
+
+                {perspective && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-emerald-400">Bull Case</div>
+                      <p className="mt-1 text-[11px] text-[var(--text-primary)]">{perspective.bull_case}</p>
+                    </div>
+                    <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-rose-400">Bear Case</div>
+                      <p className="mt-1 text-[11px] text-[var(--text-primary)]">{perspective.bear_case}</p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-[var(--amber)]">Blindspot</div>
+                      <p className="mt-1 text-[11px] text-[var(--text-secondary)]">{perspective.blindspot}</p>
+                    </div>
+                  </div>
+                )}
                 {aiAnalysis && (
                   <div className="mt-2.5 space-y-2 text-xs text-[var(--text-secondary)]">
                     <ul className="list-disc pl-4 space-y-1">
