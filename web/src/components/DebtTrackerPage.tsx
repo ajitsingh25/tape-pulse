@@ -62,12 +62,12 @@ export function DebtTrackerPage() {
               Government Debt-to-GDP by Country
             </h1>
             <p className="text-sm text-[var(--text-muted)] mt-1">
-              Debt-to-GDP ratio and estimated absolute debt for the top 15 GDP economies, sourced from the World Bank.
+              General government gross debt-to-GDP ratio and estimated debt for the top 15 GDP economies, sourced from IMF WEO &amp; World Bank.
             </p>
           </div>
           <div className="flex items-center gap-2 bg-[var(--bg-elevated)] px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
             <span className="w-2 h-2 rounded-full bg-[var(--accent-bright)] animate-pulse" />
-            Live World Bank API
+            Live IMF WEO · World Bank
           </div>
         </div>
       </div>
@@ -75,7 +75,7 @@ export function DebtTrackerPage() {
       <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-card)]">
         <div className="border-b border-[var(--border-subtle)] px-5 py-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Debt-to-GDP by Country</h2>
-          <span className="text-xs text-[var(--text-muted)]">World Bank: GC.DOD.TOTL.GD.ZS · NY.GDP.MKTP.CD</span>
+          <span className="text-xs text-[var(--text-muted)]">IMF WEO: GGXWDG_NGDP · World Bank: NY.GDP.MKTP.CD</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">

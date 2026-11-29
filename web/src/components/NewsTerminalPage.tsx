@@ -72,6 +72,7 @@ const COUNTRY_OPTIONS = [
   'Australia',
   'Canada',
   'Asia-Pacific',
+  'Africa',
   'Global',
 ]
 

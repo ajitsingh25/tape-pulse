@@ -226,42 +226,76 @@ async def fetch_world_signals_payload() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Debt Tracker — World Bank free API (zero key required)
-# Indicators: GC.DOD.TOTL.GD.ZS (Debt % GDP), NY.GDP.MKTP.CD (GDP USD)
+# Debt Tracker — IMF WEO (via DBnomics) + World Bank GDP (zero key required)
+# Indicators:
+#   IMF/WEO:2024-10/<ISO3>.GGXWDG_NGDP.pcent_gdp (General Gov Gross Debt % GDP)
+#   World Bank: GC.DOD.TOTL.GD.ZS (fallback), NY.GDP.MKTP.CD (GDP USD)
 # ---------------------------------------------------------------------------
 
 _WB_BASE = "https://api.worldbank.org/v2"
+_DBNOMICS_BASE = "https://api.db.nomics.world/v22/series"
 _DEBT_ISO2 = "US;JP;DE;GB;FR;IN;CN;CA;AU;KR;BR;IT;MX;ES;SA"
 
-_ISO3_TO_DISPLAY: dict[str, tuple[str, str]] = {c[0]: (c[1], c[2]) for c in DEBT_TRACKER_COUNTRIES}
-
-# ISO2 → ISO3 mapping for WorldBank response (uses ISO3 in countryiso3code)
-_ISO3_SET = {c[0] for c in DEBT_TRACKER_COUNTRIES}
+_ISO3_LIST = [c[0] for c in DEBT_TRACKER_COUNTRIES]
+_ISO3_SET = set(_ISO3_LIST)
 
 
 async def fetch_debt_tracker() -> list[dict[str, Any]]:
-    """Fetch government debt-to-GDP and GDP (USD) for top 15 GDP countries from World Bank API."""
+    """Fetch government debt-to-GDP (IMF WEO + WB fallback) and GDP (WB) for top 15 economies."""
     client_headers = {"User-Agent": "TapePulse/2.0"}
-    async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers=client_headers) as client:
-        debt_url = (
-            f"{_WB_BASE}/country/{_DEBT_ISO2}/indicator/GC.DOD.TOTL.GD.ZS"
-            "?format=json&mrv=2&per_page=100"
-        )
-        gdp_url = (
-            f"{_WB_BASE}/country/{_DEBT_ISO2}/indicator/NY.GDP.MKTP.CD"
-            "?format=json&mrv=1&per_page=100"
-        )
+    series_ids = ",".join(f"IMF/WEO:2024-10/{iso3}.GGXWDG_NGDP.pcent_gdp" for iso3 in _ISO3_LIST)
+    imf_url = f"{_DBNOMICS_BASE}?series_ids={series_ids}&observations=1"
+    wb_debt_url = (
+        f"{_WB_BASE}/country/{_DEBT_ISO2}/indicator/GC.DOD.TOTL.GD.ZS"
+        "?format=json&mrv=2&per_page=100"
+    )
+    gdp_url = (
+        f"{_WB_BASE}/country/{_DEBT_ISO2}/indicator/NY.GDP.MKTP.CD"
+        "?format=json&mrv=1&per_page=100"
+    )
+
+    async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers=client_headers) as client:
         try:
-            debt_resp, gdp_resp = await asyncio.gather(
-                client.get(debt_url),
+            imf_resp, debt_resp, gdp_resp = await asyncio.gather(
+                client.get(imf_url),
+                client.get(wb_debt_url),
                 client.get(gdp_url),
                 return_exceptions=True,
             )
         except Exception:
             return []
 
-    # Parse debt % GDP — take the most recent non-null value per country
-    debt_map: dict[str, dict[str, Any]] = {}  # iso3 → {value, date, prev}
+    debt_map: dict[str, dict[str, Any]] = {}  # iso3 -> {current, date, prev}
+
+    # 1. Primary: IMF WEO General Government Gross Debt % GDP (via DBnomics)
+    if not isinstance(imf_resp, Exception) and imf_resp.status_code == 200:
+        try:
+            docs = imf_resp.json().get("series", {}).get("docs", [])
+            target_year = str(min(datetime.now(timezone.utc).year, 2025))
+            for doc in docs:
+                iso3 = doc.get("series_code", "").split(".")[0]
+                if iso3 not in _ISO3_SET:
+                    continue
+                periods = doc.get("period") or []
+                values = doc.get("value") or []
+                obs = {
+                    str(p): float(v)
+                    for p, v in zip(periods, values)
+                    if isinstance(v, (int, float)) and str(p) <= target_year
+                }
+                if not obs:
+                    continue
+                latest_yr = max(obs.keys())
+                prev_yr = str(int(latest_yr) - 1)
+                debt_map[iso3] = {
+                    "current": round(obs[latest_yr], 2),
+                    "date": latest_yr,
+                    "prev": round(obs[prev_yr], 2) if prev_yr in obs else None,
+                }
+        except Exception:
+            pass
+
+    # 2. Fallback: World Bank GC.DOD.TOTL.GD.ZS for any missing country
     if not isinstance(debt_resp, Exception) and debt_resp.status_code == 200:
         try:
             raw = debt_resp.json()
@@ -274,12 +308,12 @@ async def fetch_debt_tracker() -> list[dict[str, Any]]:
                     continue
                 if iso3 not in debt_map:
                     debt_map[iso3] = {"current": round(float(val), 2), "date": date, "prev": None}
-                elif debt_map[iso3]["prev"] is None:
+                elif debt_map[iso3]["prev"] is None and date != debt_map[iso3]["date"]:
                     debt_map[iso3]["prev"] = round(float(val), 2)
         except Exception:
             pass
 
-    # Parse GDP (USD)
+    # 3. Parse GDP (USD) from World Bank
     gdp_map: dict[str, float] = {}
     if not isinstance(gdp_resp, Exception) and gdp_resp.status_code == 200:
         try:

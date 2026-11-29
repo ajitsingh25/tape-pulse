@@ -119,6 +119,11 @@ _SOURCE_DEFAULT_COUNTRY: dict[str, str] = {
     "BBC BIZ": "United Kingdom",
     "FT": "United Kingdom",
     "BBC ASIA": "Asia-Pacific",
+    "BANGKOK POST": "Asia-Pacific",
+    "DAWN PAKISTAN": "Asia-Pacific",
+    "THE HINDU": "India",
+    "ALLAFRICA": "Africa",
+    "DAILY NATION": "Africa",
     "BBC ME": "Middle East",
     "ALJAZEERA": "Middle East",
 }
