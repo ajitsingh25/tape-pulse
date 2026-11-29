@@ -85,6 +85,21 @@ WORLDMONITOR_RSS_FEEDS: list[tuple[str, str, str, str]] = [
     ("BENZINGA", "benzinga.com", "Stocks", "https://www.benzinga.com/feed"),
     ("STRAITS TIMES", "straitstimes.com", "Finance", "https://www.straitstimes.com/news/business/rss.xml"),
     ("THE HILL", "thehill.com", "Politics", "https://thehill.com/feed/"),
+    # --- Curated high-signal RSS feeds (Folio catalog verified) ---
+    ("BLOOMBERG MKTS", "bloomberg.com", "Finance", "https://feeds.bloomberg.com/markets/news.rss"),
+    ("FORBES", "forbes.com", "Stocks", "https://www.forbes.com/innovation/feed2"),
+    ("THE DECODER", "the-decoder.com", "Tech", "https://the-decoder.com/feed/"),
+    ("ANTHROPIC NEWS", "anthropic.com", "Tech", "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml"),
+    ("MIT AI", "technologyreview.com", "Tech", "https://www.technologyreview.com/topic/artificial-intelligence/feed"),
+    ("TC AI", "techcrunch.com", "Tech", "https://techcrunch.com/category/artificial-intelligence/feed/"),
+    ("ARS AI", "arstechnica.com", "Tech", "https://arstechnica.com/ai/feed/"),
+    ("ABC AU", "abc.net.au", "Politics", "https://www.abc.net.au/news/feed/51120/rss.xml"),
+    ("BANKLESS", "bankless.com", "Crypto", "https://www.bankless.com/rss/feed"),
+    ("BTC MAG", "bitcoinmagazine.com", "Crypto", "https://bitcoinmagazine.com/.rss/full/"),
+    ("INSIDE CLIMATE", "insideclimatenews.org", "Energy", "https://insideclimatenews.org/feed/"),
+    ("GRIST", "grist.org", "Energy", "https://grist.org/feed/"),
+    ("BLEEPINGCOMP", "bleepingcomputer.com", "Tech", "https://bleepingcomputer.com/feed"),
+    ("404 MEDIA", "404media.co", "Tech", "https://www.404media.co/rss/"),
 ]
 
 YAHOO_MACROS = [

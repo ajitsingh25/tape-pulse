@@ -147,6 +147,11 @@ _SOURCE_DEFAULT_COUNTRY: dict[str, str] = {
     "CITY AM": "United Kingdom",
     "ECONOMIST": "United Kingdom",
     "STRAITS TIMES": "Asia-Pacific",
+    "ABC AU": "Australia",
+    "BLOOMBERG MKTS": "United States",
+    "FORBES": "United States",
+    "ANTHROPIC NEWS": "United States",
+    "BTC MAG": "United States",
 }
 
 
