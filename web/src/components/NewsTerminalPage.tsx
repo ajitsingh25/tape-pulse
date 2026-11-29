@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   Bell,
+  Bookmark,
   Calendar,
   Flame,
   Globe,
   HelpCircle,
+  LayoutGrid,
+  LayoutList,
   Maximize2,
   Minimize2,
   Plus,
@@ -14,6 +17,8 @@ import {
   Share2,
   SlidersHorizontal,
   Sparkles,
+  Volume2,
+  VolumeX,
   X,
   Zap,
 } from 'lucide-react'
@@ -40,7 +45,8 @@ interface NewsTerminalPageProps {
   onClearExternalFilter?: () => void
 }
 
-const DEFAULT_TABS = ['All', 'Finance', 'Crypto', 'Stocks', 'Politics', 'Tech']
+const DEFAULT_TABS = ['All', 'Finance', 'Stocks', 'Crypto', 'Tech', 'Energy', 'Politics']
+const SAVED_STORAGE_KEY = 'tapepulse_saved_alerts'
 const TIME_WINDOWS: { key: '1h' | '4h' | '12h' | '24h' | '48h'; proOnly: boolean }[] = [
   { key: '1h', proOnly: true },
   { key: '4h', proOnly: true },
@@ -121,6 +127,17 @@ export function NewsTerminalPage({
   const [loading, setLoading] = useState(true)
   const [limit, setLimit] = useState(20)
   const [popout, setPopout] = useState(false)
+  const [viewMode, setViewMode] = useState<'wire' | 'magazine'>('wire')
+  const [squawkEnabled, setSquawkEnabled] = useState(false)
+  const spokenIdsRef = useRef<Set<string>>(new Set())
+  const [savedAlerts, setSavedAlerts] = useState<AlertItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_STORAGE_KEY)
+      return raw ? (JSON.parse(raw) as AlertItem[]) : []
+    } catch {
+      return []
+    }
+  })
 
   // Right docked Economic Calendar & WorldMonitor Signals
   const [showCalDock, setShowCalDock] = useState(true)
@@ -140,6 +157,13 @@ export function NewsTerminalPage({
   }, [externalFilterQuery])
 
   useEffect(() => {
+    if (activeTab === 'Saved') {
+      setAlerts(savedAlerts)
+      setTotal(savedAlerts.length)
+      setHasMore(false)
+      setLoading(false)
+      return
+    }
     let cancelled = false
     setLoading(true)
     const timer = window.setTimeout(() => {
@@ -175,7 +199,17 @@ export function NewsTerminalPage({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user])
+  }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user, savedAlerts])
+
+  useEffect(() => {
+    if (!squawkEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return
+    const latest = liveIncoming[0]
+    if (!latest || spokenIdsRef.current.has(latest.id) || latest.importance_overall < 70) return
+    spokenIdsRef.current.add(latest.id)
+    const utter = new SpeechSynthesisUtterance(`${latest.source_name}: ${latest.title}`)
+    utter.rate = 1.08
+    window.speechSynthesis.speak(utter)
+  }, [liveIncoming, squawkEnabled])
 
   useEffect(() => {
     if (!showCalDock) return
@@ -215,10 +249,27 @@ export function NewsTerminalPage({
     }
   }, [])
 
-  const tabsList = useMemo(
-    () => (settings.visible_tabs && settings.visible_tabs.length > 0 ? settings.visible_tabs : DEFAULT_TABS),
-    [settings.visible_tabs],
-  )
+  const tabsList = useMemo(() => {
+    const base = settings.visible_tabs && settings.visible_tabs.length > 0 ? settings.visible_tabs : DEFAULT_TABS
+    return base.includes('Saved') ? base : [...base, 'Saved']
+  }, [settings.visible_tabs])
+
+  const savedIds = useMemo(() => new Set(savedAlerts.map((a) => a.id)), [savedAlerts])
+
+  const toggleSave = (e: MouseEvent, item: AlertItem) => {
+    e.stopPropagation()
+    setSavedAlerts((prev) => {
+      const exists = prev.some((a) => a.id === item.id)
+      const next = exists ? prev.filter((a) => a.id !== item.id) : [item, ...prev]
+      try {
+        localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next.slice(0, 100)))
+      } catch {
+        // ignore storage quota
+      }
+      onNotify(exists ? 'Removed from Saved' : 'Saved to reading list')
+      return next
+    })
+  }
 
   const mergedAlerts = useMemo(() => {
     if (!isPro && liveIncoming.length === 0) return alerts
@@ -470,7 +521,7 @@ export function NewsTerminalPage({
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {tab}
+                  {tab === 'Saved' && savedAlerts.length > 0 ? `Saved (${savedAlerts.length})` : tab}
                 </button>
               )
             })}
@@ -659,6 +710,57 @@ export function NewsTerminalPage({
                 Top
               </button>
             </div>
+
+            <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('wire')}
+                aria-label="Wire list view"
+                title="Wire view"
+                className={`rounded-full p-1.5 cursor-pointer ${
+                  viewMode === 'wire'
+                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <LayoutList className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('magazine')}
+                aria-label="Magazine grid view"
+                title="Magazine view"
+                className={`rounded-full p-1.5 cursor-pointer ${
+                  viewMode === 'magazine'
+                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !squawkEnabled
+                setSquawkEnabled(next)
+                if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                  window.speechSynthesis.cancel()
+                }
+                onNotify(next ? 'Audio squawk enabled for breaking alerts' : 'Audio squawk muted')
+              }}
+              aria-label={squawkEnabled ? 'Mute audio squawk' : 'Enable audio squawk'}
+              title={squawkEnabled ? 'Audio Squawk On' : 'Audio Squawk Off'}
+              className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                squawkEnabled
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {squawkEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">Squawk</span>
+            </button>
           </div>
         </div>
 
@@ -723,10 +825,114 @@ export function NewsTerminalPage({
                 Reset filters
               </button>
             </div>
+          ) : viewMode === 'magazine' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3">
+              {mergedAlerts.map((item) => {
+                const isHighlighted = isPro && item.importance_feed >= settings.highlight_threshold
+                const isSaved = savedIds.has(item.id)
+                return (
+                  <article
+                    key={item.id}
+                    onClick={() => onSelectAlert(item.id)}
+                    className={`group flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/45 p-4 transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)] cursor-pointer ${
+                      isHighlighted ? 'ring-1 ring-[var(--accent-border)]' : ''
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold tracking-wide text-[var(--accent-bright)]">{item.source_name}</span>
+                          <span className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                            {item.category}
+                          </span>
+                          {item.country && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setCountry(item.country === 'European Union' ? 'Europe' : item.country)
+                                setLimit(20)
+                              }}
+                              className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
+                            >
+                              {item.country}
+                            </button>
+                          )}
+                        </div>
+                        <span className="font-mono-num text-[var(--text-muted)] tabular-nums">
+                          {formatAge(item.published_at, settings.clock_times)}
+                        </span>
+                      </div>
+
+                      <h2
+                        className={`text-[15px] font-bold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] ${
+                          settings.uppercase_headlines ? 'uppercase' : ''
+                        }`}
+                      >
+                        {item.title}
+                      </h2>
+
+                      {item.summary && (
+                        <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                          {item.summary}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border-subtle)]/70">
+                      <div className="flex flex-wrap items-center gap-1">
+                        {item.tickers?.slice(0, 3).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setQuery(`filter.ticker:${t}`)
+                              setLimit(20)
+                            }}
+                            className="rounded-full bg-[var(--accent-pill)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer"
+                          >
+                            #{t}
+                          </button>
+                        ))}
+                        {item.is_breaking && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-[var(--amber-pill)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--amber)]">
+                            <Sparkles className="h-2.5 w-2.5" /> BREAKING
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={(e) => toggleSave(e, item)}
+                          aria-label={isSaved ? `Remove ${item.title} from saved` : `Save ${item.title}`}
+                          className={`rounded-lg p-1.5 cursor-pointer ${
+                            isSaved ? 'text-[var(--accent-bright)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
+                        </button>
+                        {settings.show_share && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleShare(e, item)}
+                            aria-label={`Share ${item.title}`}
+                            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
               {mergedAlerts.map((item) => {
                 const isHighlighted = isPro && item.importance_feed >= settings.highlight_threshold
+                const isSaved = savedIds.has(item.id)
                 return (
                   <article
                     key={item.id}
@@ -760,6 +966,20 @@ export function NewsTerminalPage({
                             {item.country}
                           </button>
                         )}
+                        {item.tickers?.slice(0, 2).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setQuery(`filter.ticker:${t}`)
+                              setLimit(20)
+                            }}
+                            className="rounded bg-[var(--accent-pill)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer"
+                          >
+                            #{t}
+                          </button>
+                        ))}
                         {settings.grouped_alerts && item.extra_sources_count > 0 && (
                           <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
                             +{item.extra_sources_count}
@@ -780,16 +1000,30 @@ export function NewsTerminalPage({
                       </h2>
                     </div>
 
-                    {settings.show_share && (
+                    <div className="mt-1 flex shrink-0 items-center gap-0.5">
                       <button
                         type="button"
-                        onClick={(e) => handleShare(e, item)}
-                        aria-label={`Share ${item.title}`}
-                        className="mt-1 shrink-0 rounded-lg p-1.5 text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
+                        onClick={(e) => toggleSave(e, item)}
+                        aria-label={isSaved ? `Remove ${item.title} from saved` : `Save ${item.title}`}
+                        className={`rounded-lg p-1.5 cursor-pointer ${
+                          isSaved
+                            ? 'text-[var(--accent-bright)] opacity-100'
+                            : 'text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100'
+                        }`}
                       >
-                        <Share2 className="h-3.5 w-3.5" />
+                        <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
                       </button>
-                    )}
+                      {settings.show_share && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleShare(e, item)}
+                          aria-label={`Share ${item.title}`}
+                          className="rounded-lg p-1.5 text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
+                        >
+                          <Share2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </article>
                 )
               })}

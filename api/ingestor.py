@@ -60,7 +60,9 @@ def _classify_alert(title: str, default_cat: str) -> tuple[str, list[str], str, 
     cat = default_cat
     if any(k in low for k in ["bitcoin", "crypto", "ethereum", "solana", "defi", "token", "stablecoin", "blockchain", "binance", "coinbase"]):
         cat = "Crypto"
-    elif any(k in low for k in ["fed", "federal reserve", "treasury", "inflation", "yield", "cpi", "gdp", "opec", "rate", "central bank", "deficit"]):
+    elif any(k in low for k in ["oil", "opec", "lng", "natural gas", "crude", "brent", "wti", "pipeline", "tanker", "uranium", "refinery", "energy"]):
+        cat = "Energy"
+    elif any(k in low for k in ["fed", "federal reserve", "treasury", "inflation", "yield", "cpi", "gdp", "rate", "central bank", "deficit", "ecb", "boe"]):
         cat = "Finance"
     elif any(k in low for k in ["nvidia", "apple", "tesla", "microsoft", "shares", "earnings", "nasdaq", "stock", "s&p"]):
         cat = "Stocks"
