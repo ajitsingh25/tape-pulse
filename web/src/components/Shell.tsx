@@ -16,8 +16,6 @@ import {
   Menu,
   X,
   Shield,
-  TrendingUp,
-  TrendingDown,
   ChevronRight,
   Zap,
 } from 'lucide-react'
@@ -82,13 +80,13 @@ export function Shell({
   }, [])
 
   const navItems: { key: RouteKey; label: string; icon: any }[] = [
-    { key: 'terminal', label: 'News Terminal', icon: Terminal },
-    { key: 'economic-calendar', label: 'Economic Calendar', icon: Calendar },
-    { key: 'releases', label: 'Live Releases', icon: Radio },
-    { key: 'liquidations', label: 'Crypto Liquidations', icon: Activity },
-    { key: 'bitcoin-halving', label: 'Bitcoin Halving', icon: Cpu },
+    { key: 'terminal', label: 'News', icon: Terminal },
+    { key: 'economic-calendar', label: 'Calendar', icon: Calendar },
+    { key: 'releases', label: 'Releases', icon: Radio },
+    { key: 'liquidations', label: 'Liquidations', icon: Activity },
+    { key: 'bitcoin-halving', label: 'BTC Halving', icon: Cpu },
+    { key: 'debt-tracker', label: 'Global Debt', icon: DollarSign },
     { key: 'us-debt', label: 'US Debt', icon: Landmark },
-    { key: 'debt-tracker', label: 'Debt Tracker', icon: DollarSign },
   ]
 
   const fg = marketPulse?.fear_greed
@@ -103,43 +101,41 @@ export function Shell({
     <div className="min-h-screen flex flex-col bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* Top Horizontal Command Navigation Bar */}
       <header className="sticky top-0 z-30 bg-[var(--bg-sidebar)]/95 backdrop-blur border-b border-[var(--border-subtle)]">
-        <div className="max-w-[1600px] mx-auto px-4 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
           
-          {/* Left: Logo & Wordmark */}
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => onNavigate('terminal')}>
-            <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-400 to-amber-500 p-0.5 shadow-lg shadow-cyan-500/20 flex items-center justify-center">
-              <div className="w-full h-full bg-[var(--bg-app)] rounded-[6px] flex items-center justify-center">
-                <svg className="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 13h2l3-6 4 12 4-8 3 4h2" />
-                </svg>
-              </div>
+          {/* Left: Clean Editorial Logo & Wordmark */}
+          <button
+            type="button"
+            onClick={() => onNavigate('terminal')}
+            className="flex items-center gap-2.5 cursor-pointer shrink-0"
+          >
+            <div className="w-8 h-8 rounded-lg bg-[var(--danger)] flex items-center justify-center text-white">
+              <svg className="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 13h2l3-6 4 12 4-8 3 4h2" />
+              </svg>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="font-display font-bold text-lg tracking-tight bg-gradient-to-r from-[var(--text-primary)] via-cyan-400 to-amber-400 bg-clip-text text-transparent">
-                TapePulse
-              </span>
-              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 uppercase tracking-widest">
-                WIRE
-              </span>
-            </div>
-          </div>
+            <span className="font-editorial font-bold text-xl tracking-tight text-[var(--text-primary)]">
+              TapePulse
+            </span>
+          </button>
 
-          {/* Center (Desktop): Single-row horizontal route buttons */}
-          <nav className="hidden lg:flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2">
+          {/* Center (Desktop): Clean single-row route tabs */}
+          <nav className="hidden lg:flex items-center gap-1 overflow-x-auto no-scrollbar">
             {navItems.map((item) => {
               const Icon = item.icon
               const active = route === item.key
               return (
                 <button
                   key={item.key}
+                  type="button"
                   onClick={() => onNavigate(item.key)}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-transparent'
+                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}`} />
+                  <Icon className="w-3.5 h-3.5" />
                   <span>{item.label}</span>
                 </button>
               )
@@ -147,23 +143,24 @@ export function Shell({
           </nav>
 
           {/* Right: Actions, Pro, Theme, Auth */}
-          <div className="flex items-center gap-2.5">
-            {/* Pro Button / Badge */}
+          <div className="flex items-center gap-2 shrink-0">
             {isPro ? (
               <button
+                type="button"
                 onClick={onOpenPro}
-                className="hidden sm:flex items-center gap-1.5 bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-500/30 text-emerald-400 hover:brightness-110 font-semibold px-3 py-1.5 rounded-lg text-xs transition shadow-sm"
+                className="hidden sm:flex items-center gap-1.5 bg-[var(--accent-pill)] border border-[var(--accent-border)] text-[var(--accent-bright)] font-semibold px-2.5 py-1 rounded-full text-xs transition cursor-pointer"
               >
                 <Shield className="w-3.5 h-3.5" />
-                <span>Pro Active</span>
+                <span>Pro</span>
               </button>
             ) : (
               <button
+                type="button"
                 onClick={onOpenPro}
-                className="hidden sm:flex items-center gap-1.5 bg-gradient-to-r from-amber-500/20 to-cyan-500/20 border border-amber-500/30 text-amber-400 hover:brightness-110 font-semibold px-3 py-1.5 rounded-lg text-xs transition shadow-sm"
+                className="hidden sm:flex items-center gap-1 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] font-semibold px-2.5 py-1 rounded-full text-xs transition cursor-pointer"
               >
-                <Zap className="w-3.5 h-3.5 text-amber-400" />
-                <span>Upgrade to Pro</span>
+                <Zap className="w-3.5 h-3.5 text-[var(--amber)]" />
+                <span>Pro</span>
               </button>
             )}
 
@@ -233,49 +230,37 @@ export function Shell({
         </div>
       </header>
 
-      {/* Live Market & Sentiment Ticker Ribbon */}
-      <div className="bg-[var(--bg-card)] border-b border-[var(--border-subtle)] text-xs overflow-hidden py-2 px-4 shadow-inner">
+      {/* Clean Inline Market & Sentiment Strip */}
+      <div className="bg-[var(--bg-app)] border-b border-[var(--border-subtle)] text-[11px] overflow-hidden py-1.5 px-4">
         <div className="max-w-[1600px] mx-auto flex items-center gap-4 overflow-x-auto no-scrollbar whitespace-nowrap">
-          {/* Fear & Greed Pill */}
-          {fg ? (
-            <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-medium ${fgColor} shrink-0`}>
-              <span className="text-[10px] font-mono uppercase tracking-wider opacity-75">F&G Index:</span>
+          {fg && (
+            <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded border font-medium ${fgColor} shrink-0`}>
+              <span className="text-[10px] font-mono uppercase opacity-75">F&G</span>
               <span className="font-bold font-mono-num">{fg.value}</span>
-              <span className="opacity-80">· {fg.label}</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border bg-zinc-500/15 text-zinc-400 border-zinc-500/30 shrink-0">
-              <span className="animate-pulse">Loading sentiment...</span>
+              <span className="opacity-80">{fg.label}</span>
             </div>
           )}
 
-          <div className="h-4 w-[1px] bg-[var(--border-strong)] shrink-0" />
-
-          {/* Market Tickers */}
-          <div className="flex items-center gap-4 font-mono-num animate-fade-in">
+          <div className="flex items-center gap-5 font-mono-num">
             {marketPulse?.market_tickers && marketPulse.market_tickers.length > 0 ? (
               marketPulse.market_tickers.map((t) => {
                 const isUp = t.change_pct >= 0
                 return (
-                  <div key={t.symbol} className="flex items-center gap-1.5 bg-[var(--bg-elevated)]/60 px-2.5 py-1 rounded border border-[var(--border-subtle)] shrink-0">
+                  <div key={t.symbol} className="flex items-center gap-1.5 shrink-0">
                     <span className="font-semibold text-[var(--text-primary)]">{t.symbol}</span>
                     <span className="text-[var(--text-secondary)]">
                       {t.symbol === 'US10Y'
                         ? `${t.price.toFixed(2)}%`
                         : `${['S&P500', 'NASDAQ', 'VIX'].includes(t.symbol) ? '' : '$'}${t.price >= 10 ? t.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : t.price.toFixed(4)}`}
                     </span>
-                    <span className={`flex items-center gap-0.5 text-[11px] font-bold ${isUp ? 'text-[var(--up)]' : 'text-[var(--danger)]'}`}>
-                      {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                    <span className={`font-semibold ${isUp ? 'text-[var(--up)]' : 'text-[var(--danger)]'}`}>
                       {isUp ? '+' : ''}{t.change_pct.toFixed(2)}%
                     </span>
                   </div>
                 )
               })
             ) : (
-              <div className="text-[var(--text-muted)] flex items-center gap-2">
-                <span className="inline-block w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-                Fetching live feeds (Binance, Bybit, OKX, BLS, Fed)...
-              </div>
+              <div className="text-[var(--text-muted)]">Loading market tickers...</div>
             )}
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, ChevronRight, ExternalLink, Minus, Share2, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChevronRight, ExternalLink, Minus, Share2, Sparkles, X } from 'lucide-react'
 import { api, formatAge } from '../api'
-import type { AlertDetailResponse } from '../types'
+import type { AiAnalyzeResponse, AlertDetailResponse } from '../types'
 import { ModalDialog } from './ModalDialog'
 
 interface AlertModalProps {
@@ -21,8 +21,11 @@ export function AlertModal({
 }: AlertModalProps) {
   const [data, setData] = useState<AlertDetailResponse | null>(null)
   const [loading, setLoading] = useState(false)
+  const [aiAnalysis, setAiAnalysis] = useState<AiAnalyzeResponse | null>(null)
+  const [aiLoading, setAiLoading] = useState(false)
 
   useEffect(() => {
+    setAiAnalysis(null)
     if (!alertId) {
       setData(null)
       return
@@ -150,6 +153,47 @@ export function AlertModal({
                   </div>
                   <p className="mt-1.5 text-sm text-[var(--text-primary)]">{alert.summary}</p>
                 </a>
+              </div>
+
+              {/* NVIDIA AI Takeaways */}
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                    <Sparkles className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
+                    <span>AI Takeaways</span>
+                  </div>
+                  {!aiAnalysis && (
+                    <button
+                      type="button"
+                      disabled={aiLoading}
+                      onClick={() => {
+                        setAiLoading(true)
+                        api
+                          .analyzeAlert(alert.id)
+                          .then(setAiAnalysis)
+                          .catch(() => onNotify('AI analysis unavailable'))
+                          .finally(() => setAiLoading(false))
+                      }}
+                      className="rounded-full bg-[var(--accent-pill)] border border-[var(--accent-border)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-bright)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                    >
+                      {aiLoading ? 'Analyzing…' : 'Analyze with AI'}
+                    </button>
+                  )}
+                </div>
+                {aiAnalysis && (
+                  <div className="mt-2.5 space-y-2 text-xs text-[var(--text-secondary)]">
+                    <ul className="list-disc pl-4 space-y-1">
+                      {aiAnalysis.takeaways.map((t, idx) => (
+                        <li key={idx}>{t}</li>
+                      ))}
+                    </ul>
+                    {aiAnalysis.impact_note && (
+                      <div className="rounded-lg bg-[var(--bg-card)] px-3 py-2 text-[11px] font-medium text-[var(--accent-bright)]">
+                        {aiAnalysis.impact_note}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Related Stories */}

@@ -26,7 +26,7 @@ import { api, formatAge } from '../api'
 import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { TopicStrip } from './TopicStrip'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
-import type { AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
+import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
 
 interface NewsTerminalPageProps {
   settings: UserSettings
@@ -142,8 +142,11 @@ export function NewsTerminalPage({
     }
   })
 
-  // Right docked Economic Calendar & WorldMonitor Signals
-  const [showCalDock, setShowCalDock] = useState(true)
+  // Right docked Economic Calendar & WorldMonitor Signals (collapsed by default for clean Magazine canvas)
+  const [showCalDock, setShowCalDock] = useState(false)
+  const [showAiBrief, setShowAiBrief] = useState(false)
+  const [aiBrief, setAiBrief] = useState<AiBriefResponse | null>(null)
+  const [aiBriefLoading, setAiBriefLoading] = useState(false)
   const [dockTab, setDockTab] = useState<'calendar' | 'polymarket' | 'risk'>('calendar')
   const [worldSignals, setWorldSignals] = useState<WorldSignalsResponse | null>(null)
   const [calImportance, setCalImportance] = useState(50)
@@ -786,8 +789,73 @@ export function NewsTerminalPage({
               {squawkEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
               <span className="hidden sm:inline">Squawk</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const next = !showAiBrief
+                setShowAiBrief(next)
+                if (next && !aiBriefLoading) {
+                  setAiBriefLoading(true)
+                  api
+                    .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab)
+                    .then(setAiBrief)
+                    .catch(() => onNotify('AI brief unavailable'))
+                    .finally(() => setAiBriefLoading(false))
+                }
+              }}
+              className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                showAiBrief
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
+              <span>AI Brief</span>
+            </button>
             </div>
           </div>
+
+          {showAiBrief && (
+            <div className="rounded-2xl border border-[var(--accent-border)]/60 bg-[var(--bg-card)] p-4">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--accent-bright)]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>AI Market Brief · {activeTab === 'Saved' ? 'All' : activeTab}</span>
+                  {aiBrief && (
+                    <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] normal-case">
+                      Tone: {aiBrief.tone}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAiBrief(false)}
+                  aria-label="Close AI Brief"
+                  className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {aiBriefLoading ? (
+                <div className="space-y-2 py-2">
+                  <div className="h-3.5 w-4/5 animate-pulse rounded bg-[var(--bg-elevated)]" />
+                  <div className="h-3.5 w-2/3 animate-pulse rounded bg-[var(--bg-elevated)]" />
+                </div>
+              ) : aiBrief ? (
+                <div className="space-y-2 text-xs text-[var(--text-secondary)]">
+                  <p className="text-sm leading-relaxed text-[var(--text-primary)]">{aiBrief.summary}</p>
+                  <ul className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
+                    {aiBrief.bullets.map((b, i) => (
+                      <li key={i} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+                        {b}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          )}
 
           {showThreshold && (
             <div className="flex items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2.5">

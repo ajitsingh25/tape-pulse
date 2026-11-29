@@ -252,3 +252,18 @@ export interface WorldSignalsResponse {
   infra_status: InfraStatusItem[]
   updated_at: string
 }
+
+export interface AiBriefResponse {
+  summary: string
+  bullets: string[]
+  tone: string
+  mode: string
+  alert_count: number
+}
+
+export interface AiAnalyzeResponse {
+  alert_id: string
+  takeaways: string[]
+  impact_note: string
+  mode: string
+}

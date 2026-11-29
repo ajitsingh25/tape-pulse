@@ -16,6 +16,7 @@ from fastapi import Cookie, FastAPI, HTTPException, Query, Response, WebSocket, 
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from api.ai_service import analyze_alert, generate_market_brief
 from api.db import get_conn, init_db
 from api.ingestor import (
     RSS_FEEDS,
@@ -836,6 +837,18 @@ def get_bitcoin_halving() -> dict[str, Any]:
         "blocks": blocks,
         "chart_series": chart_series,
     }
+
+
+@app.get("/api/ai/brief")
+async def get_ai_brief(category: str = Query(default="All")) -> dict[str, Any]:
+    """Return an AI-generated executive market brief for the selected category."""
+    return await generate_market_brief(category)
+
+
+@app.post("/api/ai/analyze/{alert_id}")
+async def post_ai_analyze_alert(alert_id: str) -> dict[str, Any]:
+    """Return AI takeaways and market impact for a specific alert."""
+    return await analyze_alert(alert_id)
 
 
 @app.get("/api/debt-tracker")

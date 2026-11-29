@@ -83,6 +83,8 @@ export const api = {
   getDebtTracker: () => req<DebtTrackerCountry[]>('/api/debt-tracker'),
   getMarketPulse: () => req<MarketPulseResponse>('/api/market-pulse'),
   getWorldSignals: () => req<WorldSignalsResponse>('/api/world-signals'),
+  getAiBrief: (category = 'All') => req<import('./types').AiBriefResponse>(`/api/ai/brief?category=${encodeURIComponent(category)}`),
+  analyzeAlert: (id: string) => req<import('./types').AiAnalyzeResponse>(`/api/ai/analyze/${id}`, { method: 'POST' }),
 }
 
 export function formatAge(iso: string, clockMode = false): string {
