@@ -850,6 +850,35 @@ async def get_ai_brief(
     return await generate_market_brief(category, refresh=refresh, hours=hours)
 
 
+@app.get("/sitemap.xml")
+def get_sitemap_xml() -> Response:
+    """Return dynamic XML sitemap for core pages and recent alerts."""
+    from html import escape
+    static_routes = [
+        ("/", "always", "1.0"),
+        ("/economic-calendar", "hourly", "0.9"),
+        ("/releases", "hourly", "0.9"),
+        ("/liquidations", "always", "0.8"),
+        ("/bitcoin-halving", "hourly", "0.8"),
+        ("/debt-tracker", "daily", "0.8"),
+        ("/us-debt", "hourly", "0.8"),
+    ]
+    urls = [
+        f"  <url><loc>{p}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>"
+        for p, freq, prio in static_routes
+    ]
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT id, published_at FROM alerts ORDER BY published_at DESC LIMIT 100").fetchall()
+        for r in rows:
+            lastmod = str(r["published_at"])[:10]
+            urls.append(f"  <url><loc>/alert/{escape(r['id'])}</loc><lastmod>{escape(lastmod)}</lastmod><priority>0.6</priority></url>")
+    finally:
+        conn.close()
+    xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n"
+    return Response(content=xml, media_type="application/xml")
+
+
 @app.get("/api/feeds/opml")
 def export_feeds_opml() -> Response:
     """Export all 81 verified TapePulse RSS feeds as an OPML 2.0 XML file."""

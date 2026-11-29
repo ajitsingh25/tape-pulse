@@ -1,10 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { AlertModal } from './components/AlertModal'
-import { BitcoinHalvingPage } from './components/BitcoinHalvingPage'
-import { EconomicCalendarPage } from './components/EconomicCalendarPage'
-import { LiquidationsPage } from './components/LiquidationsPage'
-import { LiveReleasesPage } from './components/LiveReleasesPage'
 import {
   AuthModal,
   NewFeedModal,
@@ -12,11 +8,26 @@ import {
   QuerySyntaxModal,
   SettingsModal,
 } from './components/Modals'
-import { DebtTrackerPage } from './components/DebtTrackerPage'
 import { NewsTerminalPage } from './components/NewsTerminalPage'
 import { Shell } from './components/Shell'
-import { UsDebtPage } from './components/UsDebtPage'
 import type { AlertItem, CustomFeed, LiquidationRow, RouteKey, User, UserSettings } from './types'
+
+const EconomicCalendarPage = lazy(() => import('./components/EconomicCalendarPage').then((m) => ({ default: m.EconomicCalendarPage })))
+const LiveReleasesPage = lazy(() => import('./components/LiveReleasesPage').then((m) => ({ default: m.LiveReleasesPage })))
+const LiquidationsPage = lazy(() => import('./components/LiquidationsPage').then((m) => ({ default: m.LiquidationsPage })))
+const BitcoinHalvingPage = lazy(() => import('./components/BitcoinHalvingPage').then((m) => ({ default: m.BitcoinHalvingPage })))
+const UsDebtPage = lazy(() => import('./components/UsDebtPage').then((m) => ({ default: m.UsDebtPage })))
+const DebtTrackerPage = lazy(() => import('./components/DebtTrackerPage').then((m) => ({ default: m.DebtTrackerPage })))
+
+const ROUTE_TITLES: Record<RouteKey, string> = {
+  terminal: 'TapePulse — Real-Time Market & Macro Wire',
+  'economic-calendar': 'Economic Calendar — TapePulse',
+  releases: 'Live Macro Releases — TapePulse',
+  liquidations: 'Crypto Liquidations Heatmap — TapePulse',
+  'bitcoin-halving': 'Bitcoin Halving Countdown — TapePulse',
+  'debt-tracker': 'Global Sovereign Debt Tracker — TapePulse',
+  'us-debt': 'US National Debt Clock — TapePulse',
+}
 
 const DEFAULT_SETTINGS: UserSettings = {
   uppercase_headlines: false,
@@ -73,6 +84,10 @@ export function App() {
   const [showNewFeed, setShowNewFeed] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [externalFilter, setExternalFilter] = useState<string>('')
+
+  useEffect(() => {
+    document.title = ROUTE_TITLES[route]
+  }, [route])
 
   const notify = useCallback((msg: string) => {
     setToast(msg)
@@ -228,18 +243,22 @@ export function App() {
             onVisibleAlertIds={setVisibleAlertIds}
           />
         )}
-        {route === 'economic-calendar' && <EconomicCalendarPage />}
-        {route === 'releases' && <LiveReleasesPage isPro={isPro} onOpenPro={() => setShowPro(true)} />}
-        {route === 'liquidations' && (
-          <LiquidationsPage
-            isPro={isPro}
-            liveLiquidations={liveLiqs}
-            onOpenPro={() => setShowPro(true)}
-          />
+        {route !== 'terminal' && (
+          <Suspense fallback={<div className="p-8 text-center text-xs text-[var(--text-muted)]">Loading view…</div>}>
+            {route === 'economic-calendar' && <EconomicCalendarPage />}
+            {route === 'releases' && <LiveReleasesPage isPro={isPro} onOpenPro={() => setShowPro(true)} />}
+            {route === 'liquidations' && (
+              <LiquidationsPage
+                isPro={isPro}
+                liveLiquidations={liveLiqs}
+                onOpenPro={() => setShowPro(true)}
+              />
+            )}
+            {route === 'bitcoin-halving' && <BitcoinHalvingPage />}
+            {route === 'us-debt' && <UsDebtPage />}
+            {route === 'debt-tracker' && <DebtTrackerPage />}
+          </Suspense>
         )}
-        {route === 'bitcoin-halving' && <BitcoinHalvingPage />}
-        {route === 'us-debt' && <UsDebtPage />}
-        {route === 'debt-tracker' && <DebtTrackerPage />}
       </Shell>
 
       <AlertModal
