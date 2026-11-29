@@ -841,9 +841,37 @@ def get_bitcoin_halving() -> dict[str, Any]:
 
 
 @app.get("/api/ai/brief")
-async def get_ai_brief(category: str = Query(default="All"), refresh: bool = Query(default=False)) -> dict[str, Any]:
-    """Return an AI-generated executive market brief for the selected category."""
-    return await generate_market_brief(category, refresh=refresh)
+async def get_ai_brief(
+    category: str = Query(default="All"),
+    refresh: bool = Query(default=False),
+    hours: int = Query(default=24, ge=1, le=168),
+) -> dict[str, Any]:
+    """Return an AI-generated executive market brief for the selected category and window."""
+    return await generate_market_brief(category, refresh=refresh, hours=hours)
+
+
+@app.get("/api/feeds/opml")
+def export_feeds_opml() -> Response:
+    """Export all 81 verified TapePulse RSS feeds as an OPML 2.0 XML file."""
+    from html import escape
+    outlines = "\n".join(
+        f'    <outline text="{escape(name)}" title="{escape(name)}" type="rss" xmlUrl="{escape(url)}" category="{escape(cat)}" />'
+        for name, _dom, cat, url in RSS_FEEDS
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<opml version="2.0">\n'
+        '  <head><title>TapePulse RSS Feeds</title></head>\n'
+        '  <body>\n'
+        f'{outlines}\n'
+        '  </body>\n'
+        '</opml>\n'
+    )
+    return Response(
+        content=xml,
+        media_type="application/xml",
+        headers={"Content-Disposition": 'attachment; filename="tapepulse-feeds.opml"'},
+    )
 
 
 @app.post("/api/ai/analyze/{alert_id}")

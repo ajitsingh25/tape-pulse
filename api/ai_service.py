@@ -54,23 +54,35 @@ async def _call_nim_json(prompt: str, system: str) -> dict[str, Any]:
     return json.loads(content)
 
 
-async def generate_market_brief(category: str = "All", refresh: bool = False) -> dict[str, Any]:
-    """Generate a cached executive market brief from the latest headlines."""
+async def generate_market_brief(category: str = "All", refresh: bool = False, hours: int = 24) -> dict[str, Any]:
+    """Generate a cached executive market brief for a category and lookback window (4h/24h/168h)."""
+    from datetime import datetime, timedelta, timezone
     now = time.time()
-    cached = _BRIEF_CACHE.get(category)
+    hours = max(1, min(168, int(hours)))
+    cache_key = f"{category}:{hours}"
+    cached = _BRIEF_CACHE.get(cache_key)
     if not refresh and cached and (now - cached[0] < CACHE_TTL):
         return cached[1]
 
+    cutoff_iso = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
     conn = get_conn()
     try:
         if category == "All":
             rows = conn.execute(
-                "SELECT source_name, title, category FROM alerts ORDER BY published_at DESC LIMIT 12"
+                "SELECT source_name, title, category FROM alerts WHERE published_at >= ? ORDER BY published_at DESC LIMIT 15",
+                (cutoff_iso,),
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT source_name, title, category FROM alerts WHERE category = ? ORDER BY published_at DESC LIMIT 12",
-                (category,),
+                "SELECT source_name, title, category FROM alerts WHERE category = ? AND published_at >= ? ORDER BY published_at DESC LIMIT 15",
+                (category, cutoff_iso),
+            ).fetchall()
+        if not rows:
+            rows = conn.execute(
+                "SELECT source_name, title, category FROM alerts "
+                + ("WHERE category = ? " if category != "All" else "")
+                + "ORDER BY published_at DESC LIMIT 12",
+                ((category,) if category != "All" else ()),
             ).fetchall()
     finally:
         conn.close()
@@ -94,8 +106,9 @@ async def generate_market_brief(category: str = "All", refresh: bool = False) ->
             "tone": str(parsed.get("tone", "Mixed")),
             "mode": "nvidia-nim",
             "alert_count": len(rows),
+            "hours": hours,
         }
-        _BRIEF_CACHE[category] = (now, result)
+        _BRIEF_CACHE[cache_key] = (now, result)
         return result
     except Exception:
         return {

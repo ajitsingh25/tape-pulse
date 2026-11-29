@@ -153,6 +153,7 @@ export function NewsTerminalPage({
   const [showPulse30d, setShowPulse30d] = useState(false)
   const [showCatalog, setShowCatalog] = useState(false)
   const [showAiBrief, setShowAiBrief] = useState(false)
+  const [aiBriefHours, setAiBriefHours] = useState<4 | 24 | 168>(24)
   const [aiBrief, setAiBrief] = useState<AiBriefResponse | null>(null)
   const [aiBriefLoading, setAiBriefLoading] = useState(false)
   const [dockTab, setDockTab] = useState<'calendar' | 'polymarket' | 'risk'>('calendar')
@@ -791,7 +792,7 @@ export function NewsTerminalPage({
                 if (next && !aiBriefLoading) {
                   setAiBriefLoading(true)
                   api
-                    .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab)
+                    .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab, false, aiBriefHours)
                     .then(setAiBrief)
                     .catch(() => onNotify('AI brief unavailable'))
                     .finally(() => setAiBriefLoading(false))
@@ -868,14 +869,43 @@ export function NewsTerminalPage({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
+                  <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-[10px] font-semibold">
+                    {([
+                      { h: 4 as const, label: '4h' },
+                      { h: 24 as const, label: '24h' },
+                      { h: 168 as const, label: '7d' },
+                    ]).map((w) => (
+                      <button
+                        key={w.h}
+                        type="button"
+                        disabled={aiBriefLoading}
+                        onClick={() => {
+                          setAiBriefHours(w.h)
+                          setAiBriefLoading(true)
+                          api
+                            .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab, false, w.h)
+                            .then(setAiBrief)
+                            .catch(() => onNotify('AI brief unavailable'))
+                            .finally(() => setAiBriefLoading(false))
+                        }}
+                        className={`rounded-full px-2 py-0.5 cursor-pointer ${
+                          aiBriefHours === w.h
+                            ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {w.label}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
                     disabled={aiBriefLoading}
                     onClick={() => {
                       setAiBriefLoading(true)
                       api
-                        .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab, true)
+                        .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab, true, aiBriefHours)
                         .then(setAiBrief)
                         .catch(() => onNotify('AI brief refresh failed'))
                         .finally(() => setAiBriefLoading(false))

@@ -83,8 +83,8 @@ export const api = {
   getDebtTracker: () => req<DebtTrackerCountry[]>('/api/debt-tracker'),
   getMarketPulse: () => req<MarketPulseResponse>('/api/market-pulse'),
   getWorldSignals: () => req<WorldSignalsResponse>('/api/world-signals'),
-  getAiBrief: (category = 'All', refresh = false) =>
-    req<import('./types').AiBriefResponse>(`/api/ai/brief?category=${encodeURIComponent(category)}&refresh=${refresh}`),
+  getAiBrief: (category = 'All', refresh = false, hours = 24) =>
+    req<import('./types').AiBriefResponse>(`/api/ai/brief?category=${encodeURIComponent(category)}&refresh=${refresh}&hours=${hours}`),
   analyzeAlert: (id: string) => req<import('./types').AiAnalyzeResponse>(`/api/ai/analyze/${id}`, { method: 'POST' }),
   askAiFollowup: (body: { question: string; category?: string; alert_id?: string; history?: { q: string; a: string }[] }) =>
     req<import('./types').AiFollowupResponse>('/api/ai/followup', { method: 'POST', body: JSON.stringify(body) }),

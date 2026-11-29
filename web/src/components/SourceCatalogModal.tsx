@@ -76,14 +76,23 @@ export function SourceCatalogModal({
               Browse all Folio topics &amp; RSS publishers; follow or filter the wire instantly.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close directory"
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <a
+              href="/api/feeds/opml"
+              download="tapepulse-feeds.opml"
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-bright)] hover:bg-[var(--bg-hover)]"
+            >
+              Export OPML
+            </a>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close directory"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="border-b border-[var(--border-subtle)] px-5 py-3 space-y-2.5">
