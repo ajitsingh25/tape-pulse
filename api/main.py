@@ -854,6 +854,31 @@ async def get_ai_brief(
     return await generate_market_brief(category, refresh=refresh, hours=hours)
 
 
+@app.get("/llms.txt")
+def get_llms_txt() -> Response:
+    """Machine-readable API & feed guide for AI agents (Kiwi News / llms.txt convention)."""
+    body = (
+        "# TapePulse — Real-Time Market & Macro Wire\n\n"
+        "> Real-time financial news terminal, economic calendar, live macro releases, "
+        "crypto liquidations, Bitcoin halving, global sovereign debt tracker, and OSINT risk signals.\n\n"
+        "## Public Read Endpoints (Zero-Key)\n"
+        "- `GET /api/alerts?category=All&country=All&q=&sort=latest|top&limit=20` — Filtered & deduplicated news wire\n"
+        "- `GET /api/alerts/{id}` — Full alert detail + related stories\n"
+        "- `GET /api/calendar?country=&category=` — Economic calendar events\n"
+        "- `GET /api/releases` — Live macro releases (BLS + scheduled prints)\n"
+        "- `GET /api/liquidations?window=24h` — Crypto liquidations KPIs, heatmap & stream\n"
+        "- `GET /api/bitcoin-halving` — Live Bitcoin halving countdown & recent blocks\n"
+        "- `GET /api/debt-tracker` — Top 15 GDP economies debt-to-GDP (IMF WEO + World Bank)\n"
+        "- `GET /api/us-debt` — Live US national debt & Treasury reports\n"
+        "- `GET /api/world-signals` — Polymarket odds, USGS earthquakes, stablecoins, infra health, OSINT stress index\n"
+        "- `GET /api/pulse-30d?q=Bitcoin&days=7` — Multi-source topic pulse (News, HN, Polymarket, Dev.to)\n"
+        "- `GET /api/catalog?topic=all&q=` — Searchable 28-topic, 785-source RSS directory\n"
+        "- `GET /api/feeds/opml` — OPML 2.0 export of all 82 verified RSS feeds\n"
+        "- `GET /sitemap.xml` — Dynamic XML sitemap\n"
+    )
+    return Response(content=body, media_type="text/plain; charset=utf-8")
+
+
 @app.get("/sitemap.xml")
 def get_sitemap_xml() -> Response:
     """Return dynamic XML sitemap for core pages and recent alerts."""

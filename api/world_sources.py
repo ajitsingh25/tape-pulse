@@ -100,6 +100,7 @@ WORLDMONITOR_RSS_FEEDS: list[tuple[str, str, str, str]] = [
     ("GRIST", "grist.org", "Energy", "https://grist.org/feed/"),
     ("BLEEPINGCOMP", "bleepingcomputer.com", "Tech", "https://bleepingcomputer.com/feed"),
     ("404 MEDIA", "404media.co", "Tech", "https://www.404media.co/rss/"),
+    ("KIWI NEWS", "news.kiwistand.com", "Crypto", "https://news.kiwistand.com/new.xml"),
 ]
 
 YAHOO_MACROS = [
