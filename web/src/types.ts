@@ -276,6 +276,13 @@ export interface AiAnalyzeResponse {
   mode: string
 }
 
+export interface AiFollowupResponse {
+  answer: string
+  sources: string[]
+  suggestions: string[]
+  mode: string
+}
+
 export interface Pulse30dResponse {
   query: string
   days: number

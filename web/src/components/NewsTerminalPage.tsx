@@ -23,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { api, formatAge } from '../api'
+import { AiFollowupBox } from './AiFollowupBox'
 import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { ModalDialog } from './ModalDialog'
 import { Pulse30dModal } from './Pulse30dModal'
@@ -900,6 +901,7 @@ export function NewsTerminalPage({
                       </li>
                     ))}
                   </ul>
+                  <AiFollowupBox category={activeTab === 'Saved' ? 'All' : activeTab} />
                 </div>
               ) : null}
             </div>

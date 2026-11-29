@@ -16,7 +16,7 @@ from fastapi import Cookie, FastAPI, HTTPException, Query, Response, WebSocket, 
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from api.ai_service import analyze_alert, generate_market_brief
+from api.ai_service import analyze_alert, answer_followup, generate_market_brief
 from api.db import get_conn, init_db
 from api.pulse_30d import fetch_pulse_30d
 from api.ingestor import (
@@ -850,6 +850,24 @@ async def get_ai_brief(category: str = Query(default="All"), refresh: bool = Que
 async def post_ai_analyze_alert(alert_id: str) -> dict[str, Any]:
     """Return AI takeaways and market impact for a specific alert."""
     return await analyze_alert(alert_id)
+
+
+class AiFollowupRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=200)
+    category: str = "All"
+    alert_id: str = ""
+    history: list[dict[str, str]] = Field(default_factory=list)
+
+
+@app.post("/api/ai/followup")
+async def post_ai_followup(body: AiFollowupRequest) -> dict[str, Any]:
+    """Answer a concise follow-up question grounded in live TapePulse sources."""
+    return await answer_followup(
+        question=body.question,
+        category=body.category,
+        alert_id=body.alert_id,
+        history=body.history,
+    )
 
 
 @app.get("/api/pulse-30d")

@@ -146,3 +146,108 @@ async def analyze_alert(alert_id: str) -> dict[str, Any]:
             "impact_note": f"Primary asset focus: {row['impact_asset']}",
             "mode": "fallback",
         }
+
+
+async def answer_followup(
+    question: str,
+    category: str = "All",
+    alert_id: str = "",
+    history: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Fast, zero-filler answer grounded in live SQLite alerts, calendar, and world signals."""
+    q = question.strip()[:200]
+    if not q:
+        return {"answer": "Enter a question.", "sources": [], "suggestions": [], "mode": "fallback"}
+
+    conn = get_conn()
+    try:
+        focus_row = None
+        if alert_id:
+            focus_row = conn.execute(
+                "SELECT source_name, title, summary, category, country FROM alerts WHERE id = ?",
+                (alert_id,),
+            ).fetchone()
+
+        # Gather relevant alerts by keyword tokens + latest category alerts
+        tokens = [w for w in q.replace("?", "").split() if len(w) >= 3][:4]
+        matched_rows = []
+        if tokens:
+            like_clauses = " OR ".join("title LIKE ?" for _ in tokens)
+            params = [f"%{t}%" for t in tokens]
+            matched_rows = conn.execute(
+                f"SELECT source_name, title, category, country FROM alerts WHERE {like_clauses} ORDER BY published_at DESC LIMIT 8",
+                params,
+            ).fetchall()
+
+        if len(matched_rows) < 6:
+            extra = conn.execute(
+                "SELECT source_name, title, category, country FROM alerts "
+                + ("WHERE category = ? " if category != "All" else "")
+                + "ORDER BY published_at DESC LIMIT 8",
+                ((category,) if category != "All" else ()),
+            ).fetchall()
+            seen_t = {r["title"] for r in matched_rows}
+            for r in extra:
+                if r["title"] not in seen_t:
+                    matched_rows.append(r)
+
+        cal_rows = conn.execute(
+            "SELECT title, country, event_date, forecast, previous, actual FROM economic_events ORDER BY event_date ASC LIMIT 5"
+        ).fetchall()
+        kv_ws = conn.execute("SELECT value_json FROM kv_state WHERE key = 'world_signals'").fetchone()
+    finally:
+        conn.close()
+
+    ctx_lines: list[str] = []
+    sources_used: list[str] = []
+    if focus_row:
+        ctx_lines.append(f"FOCUS [{focus_row['source_name']}] {focus_row['title']} — {focus_row['summary']}")
+        sources_used.append(focus_row["source_name"])
+    for r in matched_rows[:8]:
+        ctx_lines.append(f"[{r['source_name']} | {r['country']}] {r['title']}")
+        if r["source_name"] not in sources_used:
+            sources_used.append(r["source_name"])
+    for c in cal_rows[:4]:
+        ctx_lines.append(f"[CAL {c['country']} {c['event_date']}] {c['title']} (actual={c['actual'] or 'pending'}, fcst={c['forecast']})")
+    if kv_ws:
+        try:
+            ws = json.loads(kv_ws["value_json"])
+            for m in (ws.get("polymarket") or [])[:3]:
+                ctx_lines.append(f"[POLYMARKET {m.get('yes_pct')}%] {m.get('title')}")
+            if ws.get("osint_risk"):
+                orisk = ws["osint_risk"]
+                ctx_lines.append(f"[OSINT STRESS {orisk.get('score')}/100 {orisk.get('tier')}]")
+        except Exception:
+            pass
+
+    hist_txt = ""
+    if history:
+        hist_txt = "\nPrior turns:\n" + "\n".join(
+            f"Q: {h.get('q','')}\nA: {h.get('a','')}" for h in history[-2:]
+        )
+
+    try:
+        parsed = await _call_nim_json(
+            prompt=f"Context:\n" + "\n".join(ctx_lines) + hist_txt + f"\n\nQuestion: {q}",
+            system=(
+                "You are a direct market desk analyst. Rules: "
+                "1) Zero AI filler, zero greetings, zero disclaimers, zero hedging. "
+                "2) Answer in 2-4 crisp bullet points or <=50 words total, citing exact source names/numbers from Context. "
+                '3) Return ONLY valid JSON with keys: "answer" (concise string), '
+                '"suggestions" (array of 2 short follow-up questions <=6 words each).'
+            ),
+        )
+        return {
+            "answer": str(parsed.get("answer") or "").strip(),
+            "sources": sources_used[:5],
+            "suggestions": [str(s) for s in (parsed.get("suggestions") or [])[:2]],
+            "mode": "nvidia-nim",
+        }
+    except Exception:
+        top = "; ".join(f"{r['source_name']}: {r['title']}" for r in matched_rows[:3])
+        return {
+            "answer": top or "No matching live items found.",
+            "sources": sources_used[:4],
+            "suggestions": [],
+            "mode": "fallback",
+        }

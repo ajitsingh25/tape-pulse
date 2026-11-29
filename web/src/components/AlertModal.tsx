@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, Minus, Share2, Sparkles, X } from 'lucide-react'
 import { api, formatAge } from '../api'
 import type { AiAnalyzeResponse, AlertDetailResponse } from '../types'
+import { AiFollowupBox } from './AiFollowupBox'
 import { ModalDialog } from './ModalDialog'
 
 interface AlertModalProps {
@@ -231,6 +232,11 @@ export function AlertModal({
                         {aiAnalysis.impact_note}
                       </div>
                     )}
+                    <AiFollowupBox
+                      category={alert.category}
+                      alertId={alert.id}
+                      initialSuggestions={['Market impact?', 'Related macro risk?', 'What to watch next?']}
+                    />
                   </div>
                 )}
               </div>
