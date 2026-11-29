@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import asyncio
 import json
 import time
@@ -11,14 +12,15 @@ _TIMEOUT = 8.0
 _HEADERS = {"User-Agent": "TapePulse/2.0"}
 
 
-def _fetch_sqlite_alerts(query: str) -> list[dict[str, Any]]:
+def _fetch_sqlite_alerts(query: str, cutoff_iso: str) -> list[dict[str, Any]]:
     conn = get_conn()
     try:
         like = f"%{query}%"
         rows = conn.execute(
             "SELECT id, source_name, title, source_url, published_at "
-            "FROM alerts WHERE title LIKE ? OR summary LIKE ? ORDER BY published_at DESC LIMIT 8",
-            (like, like),
+            "FROM alerts WHERE (title LIKE ? OR summary LIKE ?) AND published_at >= ? "
+            "ORDER BY published_at DESC LIMIT 8",
+            (like, like, cutoff_iso),
         ).fetchall()
         return [dict(r) for r in rows]
     finally:
@@ -99,14 +101,16 @@ async def _fetch_devto(client: httpx.AsyncClient, query: str) -> list[dict[str, 
         return []
 
 
-async def fetch_pulse_30d(query: str) -> dict[str, Any]:
-    """Fetch 30-day multi-source pulse (News archive, HN, Polymarket, Dev.to) + optional AI synthesis."""
+async def fetch_pulse_30d(query: str, days: int = 7) -> dict[str, Any]:
+    """Fetch multi-source topic pulse (News archive, HN, Polymarket, Dev.to) for N days."""
     q = query.strip()[:_MAX_Q]
+    days = max(1, min(90, int(days)))
     if not q:
-        return {"query": "", "news": [], "hackernews": [], "polymarket": [], "devto": [], "synthesis": "", "trends": []}
+        return {"query": "", "days": days, "news": [], "hackernews": [], "polymarket": [], "devto": [], "synthesis": "", "trends": []}
 
-    cutoff = int(time.time()) - (30 * 86400)
-    news_task = asyncio.to_thread(_fetch_sqlite_alerts, q)
+    cutoff = int(time.time()) - (days * 86400)
+    cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    news_task = asyncio.to_thread(_fetch_sqlite_alerts, q, cutoff_iso)
     async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True, headers=_HEADERS) as client:
         news, hn, poly, devto = await asyncio.gather(
             news_task,
@@ -125,10 +129,10 @@ async def fetch_pulse_30d(query: str) -> dict[str, Any]:
     if evidence:
         try:
             ai = await _call_nim_json(
-                prompt=f"Topic: {q}\nLast 30 days signals:\n" + "\n".join(evidence),
+                prompt=f"Topic: {q}\nLast {days} days signals:\n" + "\n".join(evidence),
                 system=(
-                    "You are a research analyst. Return ONLY valid JSON with keys: "
-                    '"synthesis" (2 concise sentences on the 30-day narrative), '
+                    f"You are a research analyst. Return ONLY valid JSON with keys: "
+                    f'"synthesis" (2 concise sentences on the last {days}-day narrative), '
                     '"trends" (array of 3 short takeaway bullets).'
                 ),
             )
@@ -139,6 +143,7 @@ async def fetch_pulse_30d(query: str) -> dict[str, Any]:
 
     return {
         "query": q,
+        "days": days,
         "news": news,
         "hackernews": hn,
         "polymarket": poly,

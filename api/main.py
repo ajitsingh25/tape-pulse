@@ -853,9 +853,12 @@ async def post_ai_analyze_alert(alert_id: str) -> dict[str, Any]:
 
 
 @app.get("/api/pulse-30d")
-async def get_pulse_30d(q: str = Query(default="Bitcoin", min_length=1, max_length=80)) -> dict[str, Any]:
-    """Return 30-day zero-key topic pulse across news archive, HN, Polymarket, and Dev.to."""
-    return await fetch_pulse_30d(q)
+async def get_pulse_30d(
+    q: str = Query(default="Bitcoin", min_length=1, max_length=80),
+    days: int = Query(default=7, ge=1, le=90),
+) -> dict[str, Any]:
+    """Return customizable N-day zero-key topic pulse across news archive, HN, Polymarket, and Dev.to."""
+    return await fetch_pulse_30d(q, days=days)
 
 
 @app.get("/api/debt-tracker")

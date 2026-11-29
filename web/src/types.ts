@@ -270,6 +270,7 @@ export interface AiAnalyzeResponse {
 
 export interface Pulse30dResponse {
   query: string
+  days: number
   news: { id: string; source_name: string; title: string; source_url: string; published_at: string }[]
   hackernews: { title: string; url: string; points: number; num_comments: number; created_at: string }[]
   polymarket: { title: string; url: string; yes_pct: number; volume_24h: number }[]

@@ -803,7 +803,7 @@ export function NewsTerminalPage({
               onClick={() => setShowPulse30d(true)}
               className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
             >
-              <span>30d Pulse</span>
+              <span>Topic Pulse</span>
             </button>
 
             <div className="hidden lg:flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">

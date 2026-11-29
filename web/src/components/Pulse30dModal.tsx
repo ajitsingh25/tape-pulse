@@ -11,22 +11,30 @@ interface Pulse30dModalProps {
 }
 
 const QUICK_TOPICS = ['Fed rates', 'Nvidia', 'Bitcoin', 'Oil', 'AI']
+const DAY_PRESETS = [
+  { days: 1, label: '24h' },
+  { days: 7, label: '7d' },
+  { days: 14, label: '14d' },
+  { days: 30, label: '30d' },
+]
 
 export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse30dModalProps) {
   const [query, setQuery] = useState(initialQuery)
+  const [days, setDays] = useState<number>(7)
   const [data, setData] = useState<Pulse30dResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const runSearch = (q: string) => {
+  const runSearch = (q: string, d: number = days) => {
     const clean = q.trim()
     if (!clean) return
+    const safeDays = Math.max(1, Math.min(90, d || 7))
     setLoading(true)
     setError(null)
     api
-      .getPulse30d(clean)
+      .getPulse30d(clean, safeDays)
       .then(setData)
-      .catch((e: Error) => setError(e.message || 'Failed to load 30-day pulse'))
+      .catch((e: Error) => setError(e.message || 'Failed to load topic pulse'))
       .finally(() => setLoading(false))
   }
 
@@ -34,7 +42,7 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
     if (open) {
       const q = initialQuery || 'Bitcoin'
       setQuery(q)
-      runSearch(q)
+      runSearch(q, days)
     }
   }, [open, initialQuery])
 
@@ -50,7 +58,7 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-[var(--accent-bright)]" />
             <h2 id="pulse-30d-title" className="text-sm font-bold text-[var(--text-primary)]">
-              30-Day Topic Pulse (News · Hacker News · Polymarket · Dev.to)
+              Topic Pulse · {days}d (News · Hacker News · Polymarket · Dev.to)
             </h2>
           </div>
           <button
@@ -77,7 +85,7 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Research any topic across the last 30 days…"
+                placeholder="Research any topic…"
                 className="min-w-0 flex-1 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
               />
             </div>
@@ -86,28 +94,68 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
               disabled={loading}
               className="rounded-full bg-[var(--text-primary)] px-4 py-1.5 text-xs font-semibold text-[var(--bg-app)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
-              {loading ? 'Searching…' : 'Search 30d'}
+              {loading ? 'Searching…' : `Search ${days}d`}
             </button>
           </form>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {QUICK_TOPICS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => {
-                  setQuery(t)
-                  runSearch(t)
-                }}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer ${
-                  query.toLowerCase() === t.toLowerCase()
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {QUICK_TOPICS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => {
+                    setQuery(t)
+                    runSearch(t, days)
+                  }}
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer ${
+                    query.toLowerCase() === t.toLowerCase()
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-[11px]">
+                {DAY_PRESETS.map((p) => (
+                  <button
+                    key={p.days}
+                    type="button"
+                    onClick={() => {
+                      setDays(p.days)
+                      runSearch(query, p.days)
+                    }}
+                    className={`rounded-full px-2.5 py-0.5 font-semibold cursor-pointer ${
+                      days === p.days
+                        ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <label className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+                <input
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={days}
+                  aria-label="Custom days lookback"
+                  onChange={(e) => {
+                    const next = Math.max(1, Math.min(90, Number(e.target.value) || 7))
+                    setDays(next)
+                  }}
+                  onBlur={() => runSearch(query, days)}
+                  className="w-9 bg-transparent text-center font-mono-num font-semibold text-[var(--text-primary)] focus:outline-none"
+                />
+                <span>d</span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -127,7 +175,7 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
                 <div className="rounded-xl border border-[var(--accent-border)]/60 bg-[var(--bg-elevated)]/50 p-4 space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent-bright)]">
                     <Sparkles className="h-3.5 w-3.5" />
-                    <span>AI 30-Day Synthesis</span>
+                    <span>AI {data.days}-Day Synthesis</span>
                   </div>
                   {data.synthesis && <p className="text-sm text-[var(--text-primary)] leading-relaxed">{data.synthesis}</p>}
                   {data.trends.length > 0 && (
@@ -172,7 +220,7 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
               {data.hackernews.length > 0 && (
                 <div>
                   <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                    Hacker News · Last 30 Days ({data.hackernews.length})
+                    Hacker News · Last {data.days} Days ({data.hackernews.length})
                   </h3>
                   <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)]">
                     {data.hackernews.map((h, i) => (
