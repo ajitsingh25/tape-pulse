@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   Bell,
   Bookmark,
-  Calendar,
   Flame,
   Globe,
   HelpCircle,
@@ -606,19 +605,6 @@ export function NewsTerminalPage({
             >
               {popout ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
-            <button
-              type="button"
-              onClick={() => setShowCalDock((s) => !s)}
-              title="Toggle Economic Calendar panel"
-              aria-label="Toggle Economic Calendar panel"
-              className={`hidden lg:inline-flex rounded-lg p-2 cursor-pointer ${
-                showCalDock
-                  ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)]'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-card)]'
-              }`}
-            >
-              <Calendar className="h-4 w-4" />
-            </button>
           </div>
         </div>
 
@@ -813,6 +799,37 @@ export function NewsTerminalPage({
               <Sparkles className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
               <span>AI Brief</span>
             </button>
+
+            <div className="hidden lg:flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
+              {([
+                { key: 'polymarket', label: 'Polymarket' },
+                { key: 'risk', label: 'World Risk' },
+                { key: 'calendar', label: 'Calendar' },
+              ] as const).map((d) => {
+                const active = showCalDock && dockTab === d.key
+                return (
+                  <button
+                    key={d.key}
+                    type="button"
+                    onClick={() => {
+                      if (active) {
+                        setShowCalDock(false)
+                      } else {
+                        setDockTab(d.key)
+                        setShowCalDock(true)
+                      }
+                    }}
+                    className={`rounded-full px-2.5 py-0.5 font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                )
+              })}
+            </div>
             </div>
           </div>
 
