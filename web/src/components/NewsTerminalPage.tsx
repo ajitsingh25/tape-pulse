@@ -23,6 +23,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { api, formatAge } from '../api'
+import { TopicStrip } from './TopicStrip'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
 import type { AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
 
@@ -765,6 +766,13 @@ export function NewsTerminalPage({
         </div>
 
         {/* Feed Card */}
+        <TopicStrip
+          activeQuery={query}
+          onSelectTopic={(q) => {
+            setQuery(q)
+            setLimit(20)
+          }}
+        />
         <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
           {/* Status / Delay Banner */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-4 py-1.5 text-[11px]">

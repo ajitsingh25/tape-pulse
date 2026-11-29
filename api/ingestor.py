@@ -137,6 +137,15 @@ _SOURCE_DEFAULT_COUNTRY: dict[str, str] = {
     "WSJ": "United States",
     "POLITICO": "United States",
     "WIRED": "United States",
+    "AP NEWS": "United States",
+    "BIZ INSIDER": "United States",
+    "THESTREET": "United States",
+    "BENZINGA": "United States",
+    "THE HILL": "United States",
+    "BLOOMBERG UK": "United Kingdom",
+    "CITY AM": "United Kingdom",
+    "ECONOMIST": "United Kingdom",
+    "STRAITS TIMES": "Asia-Pacific",
 }
 
 

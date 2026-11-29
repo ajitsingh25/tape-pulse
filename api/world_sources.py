@@ -69,6 +69,21 @@ WORLDMONITOR_RSS_FEEDS: list[tuple[str, str, str, str]] = [
     ("SEMAFOR", "semafor.com", "Politics", "https://www.semafor.com/rss.xml"),
     ("POLITICO", "politico.com", "Politics", "https://rss.politico.com/politics-news.xml"),
     ("SKY WORLD", "news.sky.com", "Politics", "https://feeds.skynews.com/feeds/rss/world.xml"),
+    # --- Flipboard curated publisher RSS & direct feeds ---
+    ("REUTERS", "flipboard.com", "Finance", "https://flipboard.com/@Reuters.rss"),
+    ("ECONOMIST", "flipboard.com", "Finance", "https://flipboard.com/@TheEconomist.rss"),
+    ("BLOOMBERG UK", "flipboard.com", "Finance", "https://flipboard.com/@BloombergUK.rss"),
+    ("AP NEWS", "flipboard.com", "Politics", "https://flipboard.com/@AssociatedPress.rss"),
+    ("BIZ INSIDER", "flipboard.com", "Stocks", "https://flipboard.com/@BusinessInsider.rss"),
+    ("CITY AM", "flipboard.com", "Finance", "https://flipboard.com/@CityAM.rss"),
+    ("THESTREET", "flipboard.com", "Stocks", "https://flipboard.com/@TheStreet.rss"),
+    ("NEW SCIENTIST", "flipboard.com", "Tech", "https://flipboard.com/@NewScientist.rss"),
+    ("ENGADGET", "engadget.com", "Tech", "https://www.engadget.com/rss.xml"),
+    ("9TO5MAC", "9to5mac.com", "Tech", "https://9to5mac.com/feed/"),
+    ("SCIENCEALERT", "sciencealert.com", "Tech", "https://www.sciencealert.com/feed"),
+    ("BENZINGA", "benzinga.com", "Stocks", "https://www.benzinga.com/feed"),
+    ("STRAITS TIMES", "straitstimes.com", "Finance", "https://www.straitstimes.com/news/business/rss.xml"),
+    ("THE HILL", "thehill.com", "Politics", "https://thehill.com/feed/"),
 ]
 
 YAHOO_MACROS = [
