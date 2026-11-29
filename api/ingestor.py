@@ -185,6 +185,23 @@ def _first_el(parent: ET.Element, *tags: str) -> ET.Element | None:
     return None
 
 
+def _extract_rss_image(item: ET.Element, desc_el: ET.Element | None) -> str:
+    """Extract thumbnail URL from RSS media/enclosure tags or embedded img tag."""
+    media_ns = "{http://search.yahoo.com/mrss/}"
+    for tag in (f"{media_ns}content", f"{media_ns}thumbnail", "enclosure"):
+        el = item.find(tag)
+        if el is not None:
+            url = (el.attrib.get("url") or "").strip()
+            mtype = (el.attrib.get("type") or "").lower()
+            if url.startswith("http") and (not mtype or mtype.startswith("image/") or tag != "enclosure"):
+                return url
+    if desc_el is not None and desc_el.text:
+        m = re.search(r'<img[^>]+src=["\'](https?://[^"\']+)["\']', desc_el.text, re.IGNORECASE)
+        if m:
+            return m.group(1)
+    return ""
+
+
 async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]]) -> int:
     inserted = 0
     async with httpx.AsyncClient(
@@ -251,6 +268,7 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
 
                     cat, tickers, asset, direction, imp = _classify_alert(raw_title, default_cat)
                     country = detect_alert_country(raw_title, src_name, summary)
+                    image_url = _extract_rss_image(item, desc_el)
                     row_dict = {
                         "id": aid,
                         "title": raw_title,
@@ -271,6 +289,7 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                         "tickers": tickers,
                         "topics": list(dict.fromkeys([cat, *(["Macro"] if "DXY" in tickers else [])])),
                         "country": country,
+                        "image_url": image_url,
                         "published_at": pub_dt.isoformat(),
                         "is_breaking": 1 if imp >= 84 else 0,
                     }
@@ -281,8 +300,8 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                             extra_sources_count, summary, impact_asset, impact_direction,
                             importance_overall, importance_feed, engagement_score,
                             crypto_score, business_score, moves_crypto, tickers_json,
-                            topics_json, country, published_at, is_breaking
-                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                            topics_json, country, image_url, published_at, is_breaking
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                         """,
                         (
                             aid, row_dict["title"], cat, src_name, domain, link,
@@ -290,7 +309,7 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                             row_dict["engagement_score"], row_dict["crypto_score"],
                             row_dict["business_score"], row_dict["moves_crypto"],
                             json.dumps(tickers), json.dumps(row_dict["topics"]),
-                            row_dict["country"], row_dict["published_at"], row_dict["is_breaking"],
+                            row_dict["country"], image_url, row_dict["published_at"], row_dict["is_breaking"],
                         ),
                     )
                     inserted += 1

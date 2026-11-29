@@ -27,6 +27,7 @@ export interface AlertItem {
   tickers: string[]
   topics: string[]
   country: string
+  image_url?: string
   published_at: string
   is_breaking: boolean
 }

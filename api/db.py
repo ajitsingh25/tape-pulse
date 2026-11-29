@@ -47,6 +47,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             tickers_json TEXT NOT NULL DEFAULT '[]',
             topics_json TEXT NOT NULL DEFAULT '[]',
             country TEXT NOT NULL DEFAULT 'United States',
+            image_url TEXT NOT NULL DEFAULT '',
             published_at TEXT NOT NULL,
             is_breaking INTEGER NOT NULL DEFAULT 0
         );
@@ -155,4 +156,7 @@ def init_db(conn: sqlite3.Connection) -> None:
         );
         """
     )
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()}
+    if "image_url" not in cols:
+        conn.execute("ALTER TABLE alerts ADD COLUMN image_url TEXT NOT NULL DEFAULT ''")
     conn.commit()
