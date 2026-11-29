@@ -90,6 +90,8 @@ export const api = {
     req<import('./types').AiFollowupResponse>('/api/ai/followup', { method: 'POST', body: JSON.stringify(body) }),
   getPulse30d: (q: string, days = 7) =>
     req<import('./types').Pulse30dResponse>(`/api/pulse-30d?q=${encodeURIComponent(q)}&days=${days}`),
+  getCatalog: (topic = 'all', q = '') =>
+    req<import('./types').CatalogResponse>(`/api/catalog?topic=${encodeURIComponent(topic)}&q=${encodeURIComponent(q)}`),
 }
 
 export function formatAge(iso: string, clockMode = false): string {

@@ -870,6 +870,28 @@ async def post_ai_followup(body: AiFollowupRequest) -> dict[str, Any]:
     )
 
 
+@app.get("/api/catalog")
+def get_source_catalog(
+    topic: str = Query(default="all"),
+    q: str = Query(default=""),
+    limit: int = Query(default=60, ge=1, le=200),
+) -> dict[str, Any]:
+    """Return all 28 Folio topics and searchable 785-source RSS directory."""
+    from pathlib import Path
+    cat_path = Path(__file__).with_name("folio_catalog.json")
+    if not cat_path.exists():
+        return {"topics": [], "total": 0, "items": []}
+    data = json.loads(cat_path.read_text())
+    topics = data.get("topics", [])
+    sources = data.get("sources", [])
+    if topic and topic != "all":
+        sources = [s for s in sources if s.get("topic") == topic]
+    if q.strip():
+        ql = q.strip().lower()
+        sources = [s for s in sources if ql in (s.get("name", "") + " " + s.get("url", "") + " " + s.get("topic", "")).lower()]
+    return {"topics": topics, "total": len(sources), "items": sources[:limit]}
+
+
 @app.get("/api/pulse-30d")
 async def get_pulse_30d(
     q: str = Query(default="Bitcoin", min_length=1, max_length=80),

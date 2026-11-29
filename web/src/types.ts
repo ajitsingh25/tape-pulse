@@ -283,6 +283,12 @@ export interface AiFollowupResponse {
   mode: string
 }
 
+export interface CatalogResponse {
+  topics: { id: string; title: string; blurb: string }[]
+  total: number
+  items: { id: string; name: string; url: string; topic: string; kind: string; featured?: boolean }[]
+}
+
 export interface Pulse30dResponse {
   query: string
   days: number
