@@ -667,7 +667,12 @@ def get_calendar(
 def get_releases() -> dict[str, Any]:
     conn = get_conn()
     try:
-        rows = conn.execute("SELECT * FROM live_releases ORDER BY release_at DESC").fetchall()
+        rows = conn.execute(
+            """
+            SELECT * FROM live_releases
+            ORDER BY CASE WHEN status = 'released' THEN 0 ELSE 1 END, release_at DESC
+            """
+        ).fetchall()
     finally:
         conn.close()
     return {"items": [dict(r) for r in rows]}

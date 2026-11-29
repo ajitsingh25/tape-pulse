@@ -40,8 +40,33 @@ const FAQS = [
   }
 ]
 
+function formatReleaseTime(iso: string): string {
+  const dt = new Date(iso)
+  if (Number.isNaN(dt.getTime())) return iso
+  return dt.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
+function formatCountdown(iso: string): string {
+  const diffMs = new Date(iso).getTime() - Date.now()
+  if (Number.isNaN(diffMs) || diffMs <= 0) return 'Imminent'
+  const mins = Math.floor(diffMs / 60000)
+  const days = Math.floor(mins / 1440)
+  const hrs = Math.floor((mins % 1440) / 60)
+  const remMins = mins % 60
+  if (days > 0) return `In ${days}d ${hrs}h`
+  if (hrs > 0) return `In ${hrs}h ${remMins}m`
+  return `In ${remMins}m`
+}
+
 export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
   const [releases, setReleases] = useState<LiveRelease[]>([])
+  const [statusFilter, setStatusFilter] = useState<'all' | 'released' | 'upcoming'>('all')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [openFaq, setOpenFaq] = useState<number | null>(0)
@@ -63,6 +88,14 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
       setLoading(false)
     }
   }
+
+  const nextUpcoming = [...releases]
+    .filter((r) => r.status === 'upcoming')
+    .sort((a, b) => new Date(a.release_at).getTime() - new Date(b.release_at).getTime())[0]
+
+  const filteredReleases = statusFilter === 'all'
+    ? releases
+    : releases.filter((r) => r.status === statusFilter)
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
@@ -113,10 +146,10 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
             <Clock className="w-3.5 h-3.5" />
           </div>
           <div className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-            US Non-Farm Payrolls (NFP)
+            {nextUpcoming ? nextUpcoming.indicator : 'No upcoming releases'}
           </div>
           <div className="text-xs font-mono font-semibold" style={{ color: 'var(--accent)' }}>
-            Release in 04m 12s
+            {nextUpcoming ? `${formatCountdown(nextUpcoming.release_at)} · ${nextUpcoming.country}` : 'All caught up'}
           </div>
         </div>
 
@@ -149,10 +182,28 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
 
       {/* Releases Table */}
       <div className="rounded-xl overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-        <div className="p-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--border-subtle)' }}>
-          <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Macro Releases Stream
-          </h2>
+        <div className="p-4 border-b flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex items-center gap-3">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Macro Releases Stream
+            </h2>
+            <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
+              {(['all', 'released', 'upcoming'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setStatusFilter(tab)}
+                  className={`rounded-full px-3 py-1 font-semibold capitalize cursor-pointer ${
+                    statusFilter === tab
+                      ? 'bg-[var(--accent)] text-black'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+          </div>
           <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
             Auto-refreshing every 5s
           </span>
@@ -186,7 +237,7 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                {releases.map((item) => {
+                {filteredReleases.map((item) => {
                   const isPositive = item.impact === 'positive'
                   const isNegative = item.impact === 'negative'
                   return (
@@ -194,8 +245,8 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
                       key={item.id}
                       className="transition-colors hover:bg-[var(--bg-hover)]"
                     >
-                      <td className="p-3 font-mono" style={{ color: 'var(--text-secondary)' }}>
-                        {item.release_at}
+                      <td className="p-3 font-mono whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>
+                        {formatReleaseTime(item.release_at)}
                       </td>
                       <td className="p-3 font-medium flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
                         <Globe className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
@@ -237,9 +288,9 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
                             item.status === 'released' ? 'animate-none' : 'animate-pulse'
                           }`}
                           style={{
-                            backgroundColor: item.status === 'released' ? 'var(--bg-elevated)' : 'rgba(245, 158, 11, 0.15)',
-                            color: item.status === 'released' ? 'var(--text-secondary)' : 'var(--amber)',
-                            border: `1px solid ${item.status === 'released' ? 'var(--border-strong)' : 'rgba(245, 158, 11, 0.3)'}`,
+                            backgroundColor: item.status === 'released' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                            color: item.status === 'released' ? 'var(--accent)' : 'var(--amber)',
+                            border: `1px solid ${item.status === 'released' ? 'var(--accent-border)' : 'rgba(245, 158, 11, 0.3)'}`,
                           }}
                         >
                           {item.status}
