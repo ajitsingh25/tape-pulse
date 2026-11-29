@@ -49,12 +49,26 @@ WORLDMONITOR_RSS_FEEDS: list[tuple[str, str, str, str]] = [
     ("DEFENSE NEWS", "defensenews.com", "Politics", "https://www.defensenews.com/arc/outboundfeeds/rss/?outputType=xml"),
     ("GCAPTAIN", "gcaptain.com", "Finance", "https://gcaptain.com/feed/"),
     ("OIL & GAS", "news.google.com", "Finance", "https://news.google.com/rss/search?q=(oil+price+OR+OPEC+OR+%22natural+gas%22+OR+LNG)+when:2d&hl=en-US&gl=US&ceid=US:en"),
-    # --- Newly verified zero-key sources ---
+    # --- Newly verified zero-key sources (regional & global multi-category) ---
     ("BANGKOK POST", "bangkokpost.com", "Politics", "https://www.bangkokpost.com/rss/data/topstories.xml"),
     ("DAWN PAKISTAN", "dawn.com", "Politics", "https://www.dawn.com/feeds/home"),
     ("ALLAFRICA", "allafrica.com", "Politics", "https://allafrica.com/tools/headlines/rdf/africa/headlines.rdf"),
-    ("THE HINDU", "thehindu.com", "Politics", "https://www.thehindu.com/feeder/default.rss"),
+    ("THE HINDU BIZ", "thehindu.com", "Finance", "https://www.thehindu.com/business/feeder/default.rss"),
     ("DAILY NATION", "nation.africa", "Politics", "https://www.nation.africa/kenya/rss.xml"),
+    ("BLOOMBERG", "bloomberg.com", "Finance", "https://news.google.com/rss/search?q=site:bloomberg.com+markets+when:1d&hl=en-US&gl=US&ceid=US:en"),
+    ("WSJ", "wsj.com", "Finance", "https://news.google.com/rss/search?q=site:wsj.com+markets+economy+when:1d&hl=en-US&gl=US&ceid=US:en"),
+    ("ECB PRESS", "ecb.europa.eu", "Finance", "https://www.ecb.europa.eu/rss/press.html"),
+    ("BOE NEWS", "bankofengland.co.uk", "Finance", "https://www.bankofengland.co.uk/rss/news"),
+    ("SCMP BIZ", "scmp.com", "Stocks", "https://www.scmp.com/rss/5/feed"),
+    ("JAPAN TIMES", "japantimes.co.jp", "Politics", "https://www.japantimes.co.jp/feed/"),
+    ("THE BLOCK", "theblock.co", "Crypto", "https://www.theblock.co/rss.xml"),
+    ("DECRYPT", "decrypt.co", "Crypto", "https://decrypt.co/feed"),
+    ("BLOCKWORKS", "blockworks.co", "Crypto", "https://blockworks.co/feed"),
+    ("WIRED", "wired.com", "Tech", "https://www.wired.com/feed/rss"),
+    ("IEEE SPECTRUM", "spectrum.ieee.org", "Tech", "https://spectrum.ieee.org/feeds/feed.rss"),
+    ("SEMAFOR", "semafor.com", "Politics", "https://www.semafor.com/rss.xml"),
+    ("POLITICO", "politico.com", "Politics", "https://rss.politico.com/politics-news.xml"),
+    ("SKY WORLD", "news.sky.com", "Politics", "https://feeds.skynews.com/feeds/rss/world.xml"),
 ]
 
 YAHOO_MACROS = [
