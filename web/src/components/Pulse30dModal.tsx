@@ -268,6 +268,37 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
                 </div>
               )}
 
+              {data.lemmy && data.lemmy.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    Lemmy Community Discussions ({data.lemmy.length})
+                  </h3>
+                  <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)]">
+                    {data.lemmy.map((l, i) => (
+                      <a
+                        key={i}
+                        href={l.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-[var(--bg-hover)]"
+                      >
+                        <div className="min-w-0">
+                          <span className="mr-2 rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-bright)]">
+                            !{l.community}
+                          </span>
+                          <span className="font-medium text-[var(--text-primary)]">{l.title}</span>
+                        </div>
+                        <span className="shrink-0 flex items-center gap-2 font-mono-num text-[11px] text-[var(--text-muted)]">
+                          <span>▲ {l.score}</span>
+                          <span className="inline-flex items-center gap-0.5"><MessageSquare className="h-3 w-3" />{l.comments}</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {data.devto.length > 0 && (
                 <div>
                   <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">

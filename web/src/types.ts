@@ -310,6 +310,7 @@ export interface Pulse30dResponse {
   hackernews: { title: string; url: string; points: number; num_comments: number; created_at: string }[]
   polymarket: { title: string; url: string; yes_pct: number; volume_24h: number }[]
   devto: { title: string; url: string; reactions: number; published_at: string }[]
+  lemmy?: { title: string; url: string; community: string; score: number; comments: number }[]
   synthesis: string
   trends: string[]
 }

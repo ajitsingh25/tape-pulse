@@ -101,22 +101,49 @@ async def _fetch_devto(client: httpx.AsyncClient, query: str) -> list[dict[str, 
         return []
 
 
+async def _fetch_lemmy(client: httpx.AsyncClient, query: str, days: int) -> list[dict[str, Any]]:
+    try:
+        sort_mode = "TopWeek" if days <= 7 else "TopMonth"
+        r = await client.get(
+            "https://lemmy.world/api/v3/search",
+            params={"q": query, "type_": "Posts", "sort": sort_mode, "limit": 6},
+        )
+        if r.status_code != 200:
+            return []
+        out = []
+        for item in r.json().get("posts", [])[:6]:
+            p = item.get("post") or {}
+            c = item.get("counts") or {}
+            comm = item.get("community") or {}
+            out.append({
+                "title": p.get("name") or "",
+                "url": p.get("url") or p.get("ap_id") or "https://lemmy.world",
+                "community": comm.get("name") or "lemmy",
+                "score": int(c.get("score") or 0),
+                "comments": int(c.get("comments") or 0),
+            })
+        return out
+    except Exception:
+        return []
+
+
 async def fetch_pulse_30d(query: str, days: int = 7) -> dict[str, Any]:
     """Fetch multi-source topic pulse (News archive, HN, Polymarket, Dev.to) for N days."""
     q = query.strip()[:_MAX_Q]
     days = max(1, min(90, int(days)))
     if not q:
-        return {"query": "", "days": days, "news": [], "hackernews": [], "polymarket": [], "devto": [], "synthesis": "", "trends": []}
+        return {"query": "", "days": days, "news": [], "hackernews": [], "polymarket": [], "devto": [], "lemmy": [], "synthesis": "", "trends": []}
 
     cutoff = int(time.time()) - (days * 86400)
     cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     news_task = asyncio.to_thread(_fetch_sqlite_alerts, q, cutoff_iso)
     async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True, headers=_HEADERS) as client:
-        news, hn, poly, devto = await asyncio.gather(
+        news, hn, poly, devto, lemmy = await asyncio.gather(
             news_task,
             _fetch_hn(client, q, cutoff),
             _fetch_polymarket(client, q),
             _fetch_devto(client, q),
+            _fetch_lemmy(client, q, days),
         )
 
     synthesis = ""
@@ -124,6 +151,7 @@ async def fetch_pulse_30d(query: str, days: int = 7) -> dict[str, Any]:
     evidence = (
         [f"[News] {x['title']}" for x in news[:5]]
         + [f"[HN {x['points']}pts] {x['title']}" for x in hn[:5]]
+        + [f"[Lemmy {x['score']}pts] {x['title']}" for x in lemmy[:4]]
         + [f"[Polymarket {x['yes_pct']}%] {x['title']}" for x in poly[:4]]
     )
     if evidence:
@@ -148,6 +176,7 @@ async def fetch_pulse_30d(query: str, days: int = 7) -> dict[str, Any]:
         "hackernews": hn,
         "polymarket": poly,
         "devto": devto,
+        "lemmy": lemmy,
         "synthesis": synthesis,
         "trends": trends,
     }
