@@ -98,7 +98,7 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
     : releases.filter((r) => r.status === statusFilter)
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
+    <div className="w-full min-w-0 p-4 md:p-6 max-w-7xl mx-auto space-y-6">
       {/* Top Bar / Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
         <div className="flex items-center gap-3">

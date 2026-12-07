@@ -71,7 +71,7 @@ export function PlaybookPage() {
   }, [])
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-5">
+    <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 px-4 py-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--accent-bright)]">
