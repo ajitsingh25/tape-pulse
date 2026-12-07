@@ -66,7 +66,9 @@ export function LeadStoryCard({
   onShare,
 }: CardProps) {
   const [imgError, setImgError] = useState(false)
-  const hasImage = Boolean(item.image_url) && !imgError
+  const [stockError, setStockError] = useState(false)
+  const articleSrc = item.image_url && !imgError ? item.image_url : ''
+  const stockSrc = !articleSrc && item.fallback_image_url && !stockError ? item.fallback_image_url : ''
 
   return (
     <article
@@ -180,14 +182,36 @@ export function LeadStoryCard({
       </div>
 
       <div className="lg:col-span-5 relative min-h-[210px] overflow-hidden bg-[var(--bg-elevated)]">
-        {hasImage ? (
+        {articleSrc ? (
           <img
-            src={item.image_url}
+            src={articleSrc}
             alt={item.title}
             loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
           />
+        ) : stockSrc ? (
+          <div
+            className="relative h-full w-full"
+            style={{ backgroundColor: item.fallback_image_color || undefined }}
+            title={item.fallback_image_credit}
+          >
+            <img
+              src={stockSrc}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setStockError(true)}
+              className="h-full w-full object-cover opacity-90"
+            />
+            <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/85">
+              Stock · Pexels
+            </span>
+          </div>
         ) : (
           <EditorialFallback item={item} large />
         )}
@@ -210,7 +234,9 @@ export function MagazineCard({
   onShare,
 }: CardProps) {
   const [imgError, setImgError] = useState(false)
-  const hasImage = Boolean(item.image_url) && !imgError
+  const [stockError, setStockError] = useState(false)
+  const articleSrc = item.image_url && !imgError ? item.image_url : ''
+  const stockSrc = !articleSrc && item.fallback_image_url && !stockError ? item.fallback_image_url : ''
 
   return (
     <article
@@ -220,14 +246,36 @@ export function MagazineCard({
       }`}
     >
       <div className="aspect-[16/9] w-full overflow-hidden bg-[var(--bg-elevated)]">
-        {hasImage ? (
+        {articleSrc ? (
           <img
-            src={item.image_url}
+            src={articleSrc}
             alt={item.title}
             loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
+        ) : stockSrc ? (
+          <div
+            className="relative h-full w-full"
+            style={{ backgroundColor: item.fallback_image_color || undefined }}
+            title={item.fallback_image_credit}
+          >
+            <img
+              src={stockSrc}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setStockError(true)}
+              className="h-full w-full object-cover opacity-90 transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+            <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/85">
+              Stock · Pexels
+            </span>
+          </div>
         ) : (
           <EditorialFallback item={item} />
         )}

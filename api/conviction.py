@@ -22,10 +22,17 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from api.db import get_conn
+from api.db import get_conn, get_db_path
+
+# A liquidation window below this notional is noise (one tiny print could flip a theme).
+MIN_LIQUIDATION_USD = 100_000.0
+_CONVICTION_TTL = 60.0
+# Keyed by (delay_minutes, db_path) so separate databases/tests never share results.
+_CONVICTION_CACHE: dict[tuple[int, str], tuple[float, dict[str, Any]]] = {}
 
 
 def _load_theme_definitions() -> list[dict[str, Any]]:
@@ -113,16 +120,25 @@ def _matches_any(text: str, keywords: list[str]) -> bool:
     return False
 
 
-def compute_news_score(keywords: list[str], lookback_hours: int = 24) -> float | None:
+def compute_news_score(
+    keywords: list[str],
+    lookback_hours: int = 24,
+    exclude_newer_than_minutes: int = 0,
+) -> float | None:
     """Aggregate alert impact_direction into a theme sentiment score.
+
+    ``exclude_newer_than_minutes`` applies the free-tier wire delay: alerts
+    younger than the cutoff are ignored, exactly like ``/api/alerts``.
 
     Returns None when no matching alerts exist (so weight can be redistributed).
     """
-    cutoff = (datetime.now(timezone.utc) - timedelta(hours=lookback_hours)).isoformat()
+    now = datetime.now(timezone.utc)
+    cutoff = (now - timedelta(hours=lookback_hours)).isoformat()
+    upper = now - timedelta(minutes=exclude_newer_than_minutes) if exclude_newer_than_minutes else None
     conn = get_conn()
     try:
         rows = conn.execute(
-            "SELECT title, summary, impact_direction, importance_overall FROM alerts WHERE published_at >= ?",
+            "SELECT title, summary, impact_direction, importance_overall, published_at FROM alerts WHERE published_at >= ?",
             (cutoff,),
         ).fetchall()
     finally:
@@ -130,6 +146,10 @@ def compute_news_score(keywords: list[str], lookback_hours: int = 24) -> float |
 
     matched = []
     for r in rows:
+        if upper is not None:
+            published = datetime.fromisoformat(str(r["published_at"]).replace("Z", "+00:00"))
+            if published > upper:
+                continue
         text = f"{r['title']} {r['summary']}"
         if _matches_any(text, keywords):
             matched.append(dict(r))
@@ -231,7 +251,8 @@ def compute_liquidation_score(
                 shorts += val
 
     total = longs + shorts
-    if total == 0:
+    if total < MIN_LIQUIDATION_USD:
+        # Too small a sample to be signal; let the weight go to other components.
         return None
 
     # Inverted: longs > shorts means bearish pressure (liquidations on price drops)
@@ -281,8 +302,18 @@ def detect_divergences(components: dict[str, float]) -> list[dict[str, str]]:
     return []
 
 
-def compute_conviction_scores() -> dict[str, Any]:
-    """Main entry point. Returns conviction scores for all themes."""
+def compute_conviction_scores(delay_minutes: int = 0) -> dict[str, Any]:
+    """Main entry point. Returns conviction scores for all themes.
+
+    Results are cached for 60 seconds per (delay, database). ``delay_minutes``
+    mirrors the wire's free-tier delay so a free caller cannot infer breaking
+    news from a conviction score before ``/api/alerts`` would show it.
+    """
+    cache_key = (delay_minutes, str(get_db_path()))
+    cached = _CONVICTION_CACHE.get(cache_key)
+    if cached and time.monotonic() - cached[0] < _CONVICTION_TTL:
+        return cached[1]
+
     themes = _load_theme_definitions()
     now = datetime.now(timezone.utc).isoformat()
     results: list[dict[str, Any]] = []
@@ -296,7 +327,7 @@ def compute_conviction_scores() -> dict[str, Any]:
         polarity_map = theme.get("polarity_map", {})
         price_sign_map = theme.get("price_sign_map", {})
 
-        news_score = compute_news_score(keywords)
+        news_score = compute_news_score(keywords, exclude_newer_than_minutes=delay_minutes)
         poly_score = compute_polymarket_score(poly_keywords, polarity_map)
         price_score = compute_price_score(ticker_keywords, price_sign_map)
         liq_score = compute_liquidation_score(ticker_keywords)
@@ -355,6 +386,7 @@ def compute_conviction_scores() -> dict[str, Any]:
                     "price": round(price_score or 0.0, 2),
                     "liquidation": round(liq_score or 0.0, 2),
                 },
+                "available": available,
                 "divergences": divergences,
                 "updated_at": now,
             }
@@ -385,8 +417,10 @@ def compute_conviction_scores() -> dict[str, Any]:
     finally:
         conn.close()
 
-    return {
+    result = {
         "themes": results,
         "divergence_alerts": divergence_alerts,
         "updated_at": now,
     }
+    _CONVICTION_CACHE[cache_key] = (time.monotonic(), result)
+    return result

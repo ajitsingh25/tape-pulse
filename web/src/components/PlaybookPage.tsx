@@ -190,13 +190,14 @@ export function PlaybookPage() {
                     ].map((k) => {
                       const val =
                         theme.components[k.key as keyof typeof theme.components] ?? 0
+                      const missing = theme.available?.[k.key as keyof typeof theme.available] === false
                       return (
                         <div key={k.key} className="text-[9px]">
                           <div className="text-[var(--text-muted)] uppercase tracking-wider">
                             {k.label}
                           </div>
                           <div className="font-mono text-[10px] font-bold">
-                            {val >= 0 ? '+' : ''}{fmtNum(val)}
+                            {missing ? 'n/a' : `${val >= 0 ? '+' : ''}${fmtNum(val)}`}
                           </div>
                         </div>
                       )

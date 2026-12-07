@@ -222,6 +222,19 @@ def init_db(conn: sqlite3.Connection) -> None:
             value_json TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS stock_images (
+            id TEXT PRIMARY KEY,
+            category TEXT NOT NULL,
+            url TEXT NOT NULL,
+            thumb_url TEXT NOT NULL DEFAULT '',
+            alt TEXT NOT NULL DEFAULT '',
+            photographer TEXT NOT NULL DEFAULT '',
+            photographer_url TEXT NOT NULL DEFAULT '',
+            avg_color TEXT NOT NULL DEFAULT '',
+            fetched_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_stock_images_category ON stock_images(category);
         """
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()}

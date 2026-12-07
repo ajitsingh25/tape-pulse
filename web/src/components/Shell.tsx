@@ -328,6 +328,14 @@ export function Shell({
         <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="font-medium text-[var(--text-secondary)]">
             © 2026 TapePulse Market Intelligence
+            <a
+              href="https://www.pexels.com"
+              target="_blank"
+              rel="noreferrer"
+              className="ml-2 text-[11px] opacity-70 hover:text-[var(--accent-bright)]"
+            >
+              · Stock photos provided by Pexels
+            </a>
           </div>
           <div className="text-[11px] opacity-80 flex flex-wrap justify-center gap-2">
             <span>Live public feeds:</span>

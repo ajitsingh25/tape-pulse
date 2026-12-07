@@ -45,6 +45,7 @@ from api.ingestor import (
 )
 from api.query_parser import matches_query
 from api.seed_data import EXCHANGES, seed_all
+from api.stock_images import get_stock_pool, pick_fallback, refresh_stock_images
 from api.world_sources import fetch_debt_tracker
 
 SESSION_COOKIE = "wg_session"
@@ -131,6 +132,9 @@ async def lifespan(_app: FastAPI):
     finally:
         conn.close()
     stop_event = asyncio.Event()
+    if os.environ.get("TAPE_PULSE_DISABLE_BG") != "1":
+        # Warm stock-image fallbacks without blocking startup; no key means no-op.
+        asyncio.create_task(refresh_stock_images())
     task = asyncio.create_task(_background_loop(stop_event))
     try:
         yield
@@ -282,6 +286,18 @@ def _format_alert(row: Any) -> dict[str, Any]:
     return d
 
 
+def _attach_stock_fallback(item: dict[str, Any], pool: dict[str, list[dict[str, Any]]]) -> None:
+    """Attach a labeled stock-image fallback when the alert has no article image."""
+    if item.get("image_url"):
+        return
+    fallback = pick_fallback(item["category"], item["id"], pool)
+    if not fallback:
+        return
+    item["fallback_image_url"] = fallback["url"]
+    item["fallback_image_credit"] = f"Photo by {fallback['photographer']} on Pexels"
+    item["fallback_image_color"] = fallback["avg_color"]
+
+
 class AuthRequest(BaseModel):
     email: str = Field(min_length=3, max_length=160)
     password: str = Field(min_length=4, max_length=128)
@@ -365,6 +381,7 @@ def health() -> dict[str, Any]:
         liq_count = conn.execute("SELECT COUNT(*) FROM liquidations").fetchone()[0]
         cal_count = conn.execute("SELECT COUNT(*) FROM economic_events").fetchone()[0]
         db_path = str(get_db_path())
+        stock_pool = get_stock_pool()
         return {
             "status": "ok",
             "alerts": alerts_count,
@@ -375,6 +392,8 @@ def health() -> dict[str, Any]:
             "dev_mode": is_dev_mode(),
             "persistence_mode": "configured_path" if os.environ.get("TAPE_PULSE_DB_PATH") else "local_sqlite",
             "db_path": db_path if is_dev_mode() else "redacted",
+            "pexels_configured": bool(os.environ.get("PEXELS_API_KEY", "").strip()),
+            "stock_images": {category: len(items) for category, items in stock_pool.items()},
         }
     finally:
         conn.close()
@@ -1051,6 +1070,10 @@ def list_alerts(
     if not user and offset >= 20:
         page_slice = []
 
+    pool = get_stock_pool()
+    for item in page_slice:
+        _attach_stock_fallback(item, pool)
+
     return {
         "items": page_slice,
         "total": effective_total,
@@ -1085,6 +1108,8 @@ def get_alert_detail(alert_id: str) -> dict[str, Any]:
         scored_related.append((overlap, cand))
     scored_related.sort(key=lambda x: (x[0], x[1]["published_at"]), reverse=True)
     related = [c for _, c in scored_related[:5]]
+
+    _attach_stock_fallback(item, get_stock_pool())
 
     return {
         "alert": item,
@@ -1362,11 +1387,15 @@ async def get_conviction(
     """Return cross-signal conviction scores per theme with divergence alerts.
 
     Combines news sentiment, Polymarket odds, price momentum, and liquidation
-    skew into a per-theme Conviction Score (-100 to +100). Free tier reads
-    from cached snapshots (5-minute TTL); real-time requires Pro.
+    skew into a per-theme Conviction Score (-100 to +100). Results are cached
+    for 60 seconds; the free tier excludes alerts from the last 5 minutes
+    (same delay as /api/alerts) while Pro reads real time.
     """
     rate_limiter.check(f"conviction:{client_ip(request)}", limit=60, window_seconds=60)
-    return compute_conviction_scores()
+    user = _current_user(session_token)
+    settings = _get_settings(user["id"] if user else "anon")
+    is_pro = _is_user_pro(user, settings)
+    return compute_conviction_scores(delay_minutes=0 if is_pro else 5)
 
 
 @app.get("/mcp/tools")

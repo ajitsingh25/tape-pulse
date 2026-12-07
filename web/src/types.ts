@@ -67,6 +67,9 @@ export interface AlertItem {
   topics: string[]
   country: string
   image_url?: string
+  fallback_image_url?: string
+  fallback_image_credit?: string
+  fallback_image_color?: string
   published_at: string
   is_breaking: boolean
 }
@@ -199,6 +202,7 @@ export interface ConvictionTheme {
   direction: 'bullish' | 'bearish' | 'neutral'
   confidence: 'high' | 'medium' | 'low'
   components: ConvictionComponent
+  available?: Record<keyof ConvictionComponent, boolean>
   divergences: { type: string; description: string }[]
   updated_at: string
 }
