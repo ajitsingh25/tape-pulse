@@ -591,6 +591,30 @@ export function NewsTerminalPage({
               </kbd>
             </div>
           </div>
+
+          {/* Inline wire status: replaces the old full-width delayed banner */}
+          <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] lg:shrink-0">
+            <span className="tabular-nums">{total} stories</span>
+            <span aria-hidden="true">·</span>
+            {delayedMin > 0 ? (
+              <>
+                <span className="font-semibold text-[var(--amber)]">{delayedMin}m delay</span>
+                <span aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={onOpenPro}
+                  className="inline-flex items-center gap-1 font-semibold text-[var(--accent-bright)] hover:underline cursor-pointer"
+                >
+                  <Zap className="h-3 w-3" /> Go Live
+                  {hiddenRtCount > 0 && (
+                    <span className="font-normal text-[var(--text-muted)]">({hiddenRtCount} queued)</span>
+                  )}
+                </button>
+              </>
+            ) : (
+              <span className="font-semibold text-[var(--up)]">Live</span>
+            )}
+          </div>
         </div>
 
         {/* Row 2: Filters & Power Tools */}
@@ -945,23 +969,6 @@ export function NewsTerminalPage({
 
         {/* Feed Card */}
         <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
-          {delayedMin > 0 && (
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 px-4 py-1.5 text-[11px]">
-              <div className="flex items-center gap-2">
-                <span className="font-bold tracking-wide text-[var(--amber)]">DELAYED {delayedMin}m</span>
-                <button
-                  type="button"
-                  onClick={onOpenPro}
-                  className="inline-flex items-center gap-1 font-semibold text-[var(--accent-bright)] hover:underline cursor-pointer"
-                >
-                  <Zap className="h-3 w-3" /> Upgrade
-                  {hiddenRtCount > 0 && <span className="text-[var(--text-muted)]">({hiddenRtCount} breaking queued)</span>}
-                </button>
-              </div>
-              <span className="text-[var(--text-muted)] tabular-nums">{total} stories</span>
-            </div>
-          )}
-
           {loading ? (
             <div className="divide-y divide-[var(--border-subtle)]">
               {Array.from({ length: 6 }).map((_, idx) => (
