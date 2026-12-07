@@ -85,7 +85,6 @@ export function Shell({
   const primaryNavItems: { key: RouteKey; label: string; icon: any }[] = [
     { key: 'terminal', label: 'News', icon: Terminal },
     { key: 'playbook', label: 'Playbook', icon: Compass },
-    { key: 'conviction', label: 'Conviction', icon: Activity },
     { key: 'economic-calendar', label: 'Calendar', icon: Calendar },
     { key: 'releases', label: 'Releases', icon: Radio },
     { key: 'liquidations', label: 'Liquidations', icon: Activity },

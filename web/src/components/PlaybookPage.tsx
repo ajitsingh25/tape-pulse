@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Activity, AlertTriangle, Calendar, Compass, RefreshCw, ShieldAlert, TrendingDown, TrendingUp } from 'lucide-react'
+import { Activity, AlertTriangle, Calendar, Compass, RefreshCw, ShieldAlert, Sparkles, TrendingDown, TrendingUp } from 'lucide-react'
 import { api } from '../api'
-import type { MarketPlaybookResponse } from '../types'
+import type { ConvictionResponse, MarketPlaybookResponse } from '../types'
 
 function biasBadge(bias: string) {
   const b = bias.toLowerCase()
@@ -13,6 +13,7 @@ function biasBadge(bias: string) {
 
 export function PlaybookPage() {
   const [data, setData] = useState<MarketPlaybookResponse | null>(null)
+  const [conviction, setConviction] = useState<ConvictionResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -22,8 +23,12 @@ export function PlaybookPage() {
     else setLoading(true)
     setError(null)
     try {
-      const res = await api.getPlaybook(refresh)
-      setData(res)
+      const [playbookRes, convictionRes] = await Promise.all([
+        api.getPlaybook(refresh),
+        api.getConviction(),
+      ])
+      setData(playbookRes)
+      setConviction(convictionRes)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load Market Playbook')
     } finally {
@@ -47,7 +52,7 @@ export function PlaybookPage() {
           <h1 className="mt-1 font-editorial text-2xl font-bold text-[var(--text-primary)]">
             Daily Macro, Positioning & Catalyst Synthesis
           </h1>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Unifies live index/rate prices, Polymarket implied odds, 24h liquidation skew, upcoming calendar prints, and breaking wire catalysts.
           </p>
         </div>
@@ -129,6 +134,64 @@ export function PlaybookPage() {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Conviction Engine section */}
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--accent-bright)]">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Conviction Scores</span>
+              </div>
+              <span className="text-xs font-bold text-[var(--text-primary)]">{conviction?.themes.length ?? 0} themes</span>
+            </div>
+            <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-5">
+              {conviction?.themes.map((theme) => (
+                <article
+                  key={theme.theme_key}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 hover:border-[var(--accent)] transition-colors"
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      {theme.theme_key.replace(/_/g, ' ')}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded ${
+                        theme.direction === 'bullish'
+                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                          : theme.direction === 'bearish'
+                          ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                          : 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30'
+                      }`}
+                    >
+                      {theme.direction}
+                    </span>
+                  </div>
+                  <div className="text-2xl font-bold font-mono text-[var(--text-primary)] mb-2">
+                    {theme.conviction_score >= 0 ? '+' : ''}{theme.conviction_score}
+                  </div>
+                  <div className="text-[10px] font-semibold text-[var(--text-muted)]">{theme.confidence} confidence</div>
+                  <div className="mt-3 grid grid-cols-4 gap-2">
+                    {[
+                      { key: 'news', label: 'News' },
+                      { key: 'polymarket', label: 'Poly' },
+                      { key: 'price', label: 'Price' },
+                      { key: 'liquidation', label: 'Liq' },
+                    ].map((k) => {
+                      const val = theme.components[k as unknown as keyof typeof theme.components]
+                      return (
+                        <div key={String(k.key)} className="text-[9px]">
+                          <div className="text-[var(--text-muted)] uppercase tracking-wider">{k.label}</div>
+                          <div className="font-mono text-[10px] font-bold">
+                            {val >= 0 ? '+' : ''}{val.toFixed(2)}
+                          </div>
+                        </div>
+                      )}
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">

@@ -1,7 +1,6 @@
 export type RouteKey =
   | 'terminal'
   | 'playbook'
-  | 'conviction'
   | 'economic-calendar'
   | 'releases'
   | 'liquidations'
