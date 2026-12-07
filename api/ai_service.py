@@ -1,6 +1,7 @@
 import json
 import os
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any
 import httpx
 from api.db import get_conn
@@ -47,7 +48,6 @@ async def _call_nim_json(prompt: str, system: str) -> dict[str, Any]:
 
 async def generate_market_brief(category: str = "All", refresh: bool = False, hours: int = 24) -> dict[str, Any]:
     """Generate a cached executive market brief for a category and lookback window (4h/24h/168h)."""
-    from datetime import datetime, timedelta, timezone
     now = time.time()
     hours = max(1, min(168, int(hours)))
     cache_key = f"{category}:{hours}"
@@ -375,7 +375,6 @@ async def generate_shorts_script(category: str = "All") -> dict[str, Any]:
 
 async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
     """Synthesize prices, Polymarket odds, economic calendar, liquidations, and news into an actionable market playbook."""
-    from datetime import datetime, timedelta, timezone
 
     now = time.time()
     cache_key = "playbook:global"
