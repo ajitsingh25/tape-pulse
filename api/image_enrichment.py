@@ -1,12 +1,31 @@
 import asyncio
+import html
 import re
+from collections import Counter
+
 import httpx
+
 from api.db import get_conn
+
+# URLs that are publisher-wide placeholders, not article images.
+_DEFAULT_IMAGE_MARKERS = (
+    "static.seekingalpha.com/assets/og_image",
+)
+DEFAULT_IMAGE_REPEAT = 3
 
 _META_PATTERNS = [
     re.compile(r'<meta[^>]+(?:property|name)=["\'](?:og:image|twitter:image)["\'][^>]+content=["\'](https?://[^"\']+)["\']', re.I),
     re.compile(r'<meta[^>]+content=["\'](https?://[^"\']+)["\'][^>]+(?:property|name)=["\'](?:og:image|twitter:image)["\']', re.I),
 ]
+
+
+def is_default_image(conn, url: str) -> bool:
+    """True when a URL is a known placeholder or already reused across alerts."""
+    low = url.lower()
+    if any(marker in low for marker in _DEFAULT_IMAGE_MARKERS):
+        return True
+    count = conn.execute("SELECT COUNT(*) FROM alerts WHERE image_url = ?", (url,)).fetchone()[0]
+    return count >= DEFAULT_IMAGE_REPEAT
 
 
 def extract_og_image(html_text: str) -> str:
@@ -50,10 +69,16 @@ async def enrich_missing_images(limit: int = 50) -> int:
             urls = await asyncio.gather(*[_one(u) for _, u in targets])
 
         updated = 0
+        batch_counts = Counter(u for u in urls if u)
         for (aid, _), img_url in zip(targets, urls):
-            if img_url:
-                conn.execute("UPDATE alerts SET image_url = ? WHERE id = ?", (img_url, aid))
-                updated += 1
+            img_url = html.unescape(img_url or "").strip()
+            if not img_url:
+                continue
+            # Reject publisher defaults: repeated within this batch or already reused in the DB.
+            if batch_counts[img_url] > 1 or is_default_image(conn, img_url):
+                continue
+            conn.execute("UPDATE alerts SET image_url = ? WHERE id = ?", (img_url, aid))
+            updated += 1
         conn.commit()
         return updated
     finally:

@@ -202,11 +202,11 @@ def _extract_rss_image(item: ET.Element, desc_el: ET.Element | None) -> str:
             url = (el.attrib.get("url") or "").strip()
             mtype = (el.attrib.get("type") or "").lower()
             if url.startswith("http") and (not mtype or mtype.startswith("image/") or tag != "enclosure"):
-                return url
+                return html.unescape(url)
     if desc_el is not None and desc_el.text:
         m = re.search(r'<img[^>]+src=["\'](https?://[^"\']+)["\']', desc_el.text, re.IGNORECASE)
         if m:
-            return m.group(1)
+            return html.unescape(m.group(1))
     return ""
 
 
