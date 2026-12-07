@@ -649,7 +649,7 @@ export function NewsTerminalPage({
                   }}
                   className={`rounded-full px-2.5 py-0.5 font-semibold cursor-pointer ${
                     sort === 'latest'
-                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -660,7 +660,7 @@ export function NewsTerminalPage({
                   onClick={() => setSort('top')}
                   className={`rounded-full px-2.5 py-0.5 font-semibold cursor-pointer ${
                     sort === 'top'
-                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -672,7 +672,7 @@ export function NewsTerminalPage({
                   title="On-device personalized ranking"
                   className={`rounded-full px-2.5 py-0.5 font-semibold cursor-pointer ${
                     sort === 'foryou'
-                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -688,7 +688,7 @@ export function NewsTerminalPage({
                   title="Wire view"
                   className={`rounded-full p-1 cursor-pointer ${
                     viewMode === 'wire'
-                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -701,7 +701,7 @@ export function NewsTerminalPage({
                   title="Magazine view"
                   className={`rounded-full p-1 cursor-pointer ${
                     viewMode === 'magazine'
-                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -803,7 +803,7 @@ export function NewsTerminalPage({
                       }}
                       className={`rounded-full px-2.5 py-0.5 font-medium transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                          ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -849,7 +849,7 @@ export function NewsTerminalPage({
                         }}
                         className={`rounded-full px-2 py-0.5 cursor-pointer ${
                           aiBriefHours === w.h
-                            ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                            ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                             : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                         }`}
                       >
@@ -1238,7 +1238,7 @@ export function NewsTerminalPage({
                     onClick={() => setDockTab(t.key)}
                     className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                        ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >

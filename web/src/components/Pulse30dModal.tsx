@@ -139,7 +139,7 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
                     }}
                     className={`rounded-full px-2.5 py-0.5 font-semibold cursor-pointer ${
                       days === p.days
-                        ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                        ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >

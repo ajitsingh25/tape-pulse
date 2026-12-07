@@ -142,7 +142,7 @@ export function Shell({
                   }}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-white/10 text-[var(--text-primary)] font-medium'
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
@@ -158,7 +158,7 @@ export function Shell({
                 onClick={() => setMacroMenuOpen((v) => !v)}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition whitespace-nowrap cursor-pointer ${
                   isMacroActive
-                    ? 'bg-white/10 text-[var(--text-primary)] font-medium'
+                    ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
@@ -180,7 +180,7 @@ export function Shell({
                         }}
                         className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
                           active
-                            ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                            ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                         }`}
                       >

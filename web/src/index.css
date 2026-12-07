@@ -182,3 +182,21 @@ input[type="range"].wg-slider::-moz-range-thumb {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* Selection, focus and scrollbar polish */
+::selection {
+  background: var(--accent-pill);
+  color: var(--text-primary);
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}

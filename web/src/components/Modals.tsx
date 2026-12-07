@@ -527,7 +527,7 @@ export function ProModal({
               onClick={() => setProTab(t.id)}
               className={`rounded-lg px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
                 proTab === t.id
-                  ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                  ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                   : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -543,14 +543,14 @@ export function ProModal({
           <button
             type="button"
             onClick={() => setYearly(false)}
-            className={`rounded-full px-4 py-1.5 font-semibold cursor-pointer ${!yearly ? 'bg-[var(--text-primary)] text-[var(--bg-app)]' : 'text-[var(--text-muted)]'}`}
+            className={`rounded-full px-4 py-1.5 font-semibold cursor-pointer ${!yearly ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}
           >
             Monthly
           </button>
           <button
             type="button"
             onClick={() => setYearly(true)}
-            className={`rounded-full px-4 py-1.5 font-semibold cursor-pointer ${yearly ? 'bg-[var(--text-primary)] text-[var(--bg-app)]' : 'text-[var(--text-muted)]'}`}
+            className={`rounded-full px-4 py-1.5 font-semibold cursor-pointer ${yearly ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}
           >
             Yearly (Save +16%)
           </button>

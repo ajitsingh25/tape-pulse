@@ -113,7 +113,7 @@ export function SourceCatalogModal({
               onClick={() => setTopic('all')}
               className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
                 topic === 'all'
-                  ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                  ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                   : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -126,7 +126,7 @@ export function SourceCatalogModal({
                 onClick={() => setTopic(t.id)}
                 className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
                   topic === t.id
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                    ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >

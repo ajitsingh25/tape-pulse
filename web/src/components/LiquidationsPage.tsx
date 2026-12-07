@@ -179,7 +179,7 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
                 onClick={() => setWindowKey(w.key)}
                 className={`rounded-full px-3 py-1 font-semibold cursor-pointer ${
                   windowKey === w.key
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                    ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -223,7 +223,7 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
                       onClick={() => setGroupBy(t.k)}
                       className={`rounded-full px-2.5 py-1 font-semibold cursor-pointer ${
                         groupBy === t.k
-                          ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                          ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                           : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -306,7 +306,7 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
                       onClick={() => setMinuteBucket(b)}
                       className={`rounded-full px-2 py-0.5 font-semibold cursor-pointer ${
                         minuteBucket === b
-                          ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                          ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                           : 'text-[var(--text-muted)]'
                       }`}
                     >
