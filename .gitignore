@@ -23,3 +23,8 @@ web/dist/
 # legacy db name (renamed to tape-pulse.db)
 watcher.db
 watcher.db-*
+
+# Local deployment notes and Vercel link
+.vercel
+web/.vercel
+docs/DEPLOY_LOCAL.md

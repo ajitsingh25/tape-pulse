@@ -176,6 +176,26 @@ export interface User {
   email: string
   name: string
   is_pro: boolean
+  stripe_customer_id?: string
+  subscription_status?: string
+}
+
+export interface BillingStatus {
+  stripe_configured: boolean
+  dev_mode: boolean
+  is_pro: boolean
+  subscription_status: string
+}
+
+export interface AlertWebhook {
+  id: string
+  name: string
+  kind: 'discord' | 'slack' | 'json'
+  url: string
+  query: string
+  min_importance: number
+  enabled: boolean
+  created_at: string
 }
 
 export interface UserSettings {

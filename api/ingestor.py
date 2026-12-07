@@ -18,6 +18,7 @@ import websockets
 from api.db import get_conn
 from api.dedupe import is_similar_headline, title_tokens
 from api.image_enrichment import enrich_missing_images
+from api.notifier import dispatch_alert_webhooks
 from api.world_sources import (
     WORLDMONITOR_RSS_FEEDS,
     fetch_world_signals_payload,
@@ -335,6 +336,7 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                     )
                     inserted += 1
                     await broadcast({"type": "alert", "data": row_dict})
+                    asyncio.create_task(dispatch_alert_webhooks(row_dict))
             conn.commit()
         finally:
             conn.close()

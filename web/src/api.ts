@@ -24,12 +24,39 @@ export function getWsUrl(): string {
   return `${proto}//${window.location.host}/ws/stream`
 }
 
+const TOKEN_KEY = 'tapepulse_session_token'
+
+function getStoredToken(): string | null {
+  try {
+    return window.localStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+function setStoredToken(token: string | null): void {
+  try {
+    if (token) window.localStorage.setItem(TOKEN_KEY, token)
+    else window.localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // ignore storage errors
+  }
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const target = url.startsWith('http') ? url : `${API_BASE}${url}`
+  const token = getStoredToken()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init?.headers as Record<string, string>) || {}),
+  }
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`
+  }
   const res = await fetch(target, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     ...init,
+    headers,
   })
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
@@ -39,23 +66,54 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  me: () => req<{ user: User | null; settings: UserSettings }>('/api/auth/me'),
-  signup: (email: string, password: string, name?: string) =>
-    req<{ user: User }>('/api/auth/signup', {
+  me: () => req<{ user: User | null; settings: UserSettings; is_pro?: boolean }>('/api/auth/me'),
+  signup: async (email: string, password: string, name?: string) => {
+    const res = await req<{ user: User; token?: string }>('/api/auth/signup', {
       method: 'POST',
       body: JSON.stringify({ email, password, name }),
-    }),
-  login: (email: string, password: string) =>
-    req<{ user: User }>('/api/auth/login', {
+    })
+    if (res.token) setStoredToken(res.token)
+    return res
+  },
+  login: async (email: string, password: string) => {
+    const res = await req<{ user: User; token?: string }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
-    }),
-  logout: () => req<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+    })
+    if (res.token) setStoredToken(res.token)
+    return res
+  },
+  logout: async () => {
+    try {
+      return await req<{ ok: boolean }>('/api/auth/logout', { method: 'POST' })
+    } finally {
+      setStoredToken(null)
+    }
+  },
   togglePro: (enabled: boolean) =>
     req<{ is_pro: boolean; settings: UserSettings }>('/api/auth/upgrade-pro', {
       method: 'POST',
       body: JSON.stringify({ enabled }),
     }),
+  billingStatus: () => req<import('./types').BillingStatus>('/api/billing/status'),
+  createCheckout: (interval: 'monthly' | 'yearly') =>
+    req<{ checkout_url: string; session_id: string }>('/api/billing/checkout', {
+      method: 'POST',
+      body: JSON.stringify({
+        interval,
+        success_url: `${window.location.origin}/?billing=success`,
+        cancel_url: `${window.location.origin}/?billing=cancelled`,
+      }),
+    }),
+  createBillingPortal: () =>
+    req<{ portal_url: string }>('/api/billing/portal', { method: 'POST' }),
+  getWebhooks: () => req<{ items: import('./types').AlertWebhook[] }>('/api/webhooks'),
+  createWebhook: (payload: { name: string; kind: 'discord' | 'slack' | 'json'; url: string; query: string; min_importance: number }) =>
+    req<import('./types').AlertWebhook>('/api/webhooks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteWebhook: (id: string) => req<{ ok: boolean }>(`/api/webhooks/${id}`, { method: 'DELETE' }),
   updateSettings: (patch: Partial<UserSettings>) =>
     req<UserSettings>('/api/settings', {
       method: 'PUT',

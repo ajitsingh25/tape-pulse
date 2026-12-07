@@ -12,14 +12,24 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import Cookie, FastAPI, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from api.ai_service import analyze_alert, answer_followup, generate_market_brief, get_perspective, translate_alert
-from api.db import get_conn, init_db
+from api.billing import (
+    create_checkout_session,
+    create_portal_session,
+    is_dev_mode,
+    is_stripe_configured,
+    stripe_config,
+    verify_stripe_signature,
+)
+from api.db import get_conn, get_db_path, init_db
 from api.dedupe import deduplicate_alerts
+from api.notifier import validate_webhook_url
 from api.pulse_30d import fetch_pulse_30d
+from api.rate_limit import client_ip, rate_limiter
 from api.ingestor import (
     RSS_FEEDS,
     fetch_live_calendar,
@@ -143,6 +153,40 @@ def _hash_password(password: str, salt: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000).hex()
 
 
+def _extract_token(request: Request, wg_session: str | None = Cookie(default=None)) -> str | None:
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        tok = auth[7:].strip()
+        if tok:
+            return tok
+    return wg_session
+
+
+def _is_https_request(request: Request) -> bool:
+    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    return proto == "https" or request.url.scheme == "https"
+
+
+def _set_session_cookie(response: Response, request: Request, token: str) -> None:
+    https = _is_https_request(request)
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        httponly=True,
+        secure=https,
+        samesite="none" if https else "lax",
+        max_age=86400 * 30,
+    )
+
+
+def _is_user_pro(user: dict[str, Any] | None, settings: dict[str, Any]) -> bool:
+    if user and user.get("is_pro"):
+        return True
+    if is_dev_mode() and settings.get("pro_preview"):
+        return True
+    return False
+
+
 def _current_user(session_token: str | None) -> dict[str, Any] | None:
     if not session_token:
         return None
@@ -150,7 +194,7 @@ def _current_user(session_token: str | None) -> dict[str, Any] | None:
     try:
         row = conn.execute(
             """
-            SELECT u.id, u.email, u.name, u.is_pro, u.created_at
+            SELECT u.id, u.email, u.name, u.is_pro, u.stripe_customer_id, u.subscription_status, u.created_at
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token = ?
@@ -159,7 +203,9 @@ def _current_user(session_token: str | None) -> dict[str, Any] | None:
         ).fetchone()
         if not row:
             return None
-        return dict(row)
+        d = dict(row)
+        d["is_pro"] = bool(d["is_pro"])
+        return d
     finally:
         conn.close()
 
@@ -242,7 +288,18 @@ def health() -> dict[str, Any]:
         alerts_count = conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0]
         liq_count = conn.execute("SELECT COUNT(*) FROM liquidations").fetchone()[0]
         cal_count = conn.execute("SELECT COUNT(*) FROM economic_events").fetchone()[0]
-        return {"status": "ok", "alerts": alerts_count, "liquidations": liq_count, "calendar_events": cal_count, "rss_feeds": len(RSS_FEEDS)}
+        db_path = str(get_db_path())
+        return {
+            "status": "ok",
+            "alerts": alerts_count,
+            "liquidations": liq_count,
+            "calendar_events": cal_count,
+            "rss_feeds": len(RSS_FEEDS),
+            "stripe_configured": is_stripe_configured(),
+            "dev_mode": is_dev_mode(),
+            "persistence_mode": "configured_path" if os.environ.get("TAPE_PULSE_DB_PATH") else "local_sqlite",
+            "db_path": db_path if is_dev_mode() else "redacted",
+        }
     finally:
         conn.close()
 
@@ -291,7 +348,8 @@ def world_signals() -> dict[str, Any]:
 
 
 @app.post("/api/auth/signup")
-def signup(body: AuthRequest, response: Response) -> dict[str, Any]:
+def signup(body: AuthRequest, request: Request, response: Response) -> dict[str, Any]:
+    rate_limiter.check(f"auth:signup:{client_ip(request)}", limit=15, window_seconds=60)
     email = body.email.strip().lower()
     name = (body.name or email.split("@")[0]).strip() or "Trader"
     conn = get_conn()
@@ -303,7 +361,7 @@ def signup(body: AuthRequest, response: Response) -> dict[str, Any]:
         pw_hash = _hash_password(body.password, salt)
         now_iso = datetime.now(timezone.utc).isoformat()
         conn.execute(
-            "INSERT INTO users (id, email, name, password_hash, salt, is_pro, created_at) VALUES (?,?,?,?,?,0,?)",
+            "INSERT INTO users (id, email, name, password_hash, salt, is_pro, subscription_status, created_at) VALUES (?,?,?,?,?,0,'free',?)",
             (uid, email, name, pw_hash, salt, now_iso),
         )
         token = secrets.token_urlsafe(32)
@@ -311,12 +369,13 @@ def signup(body: AuthRequest, response: Response) -> dict[str, Any]:
         conn.commit()
     finally:
         conn.close()
-    response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax", max_age=86400 * 30)
-    return {"user": {"id": uid, "email": email, "name": name, "is_pro": False}}
+    _set_session_cookie(response, request, token)
+    return {"user": {"id": uid, "email": email, "name": name, "is_pro": False, "subscription_status": "free"}, "token": token}
 
 
 @app.post("/api/auth/login")
-def login(body: AuthRequest, response: Response) -> dict[str, Any]:
+def login(body: AuthRequest, request: Request, response: Response) -> dict[str, Any]:
+    rate_limiter.check(f"auth:login:{client_ip(request)}", limit=20, window_seconds=60)
     email = body.email.strip().lower()
     conn = get_conn()
     try:
@@ -329,37 +388,49 @@ def login(body: AuthRequest, response: Response) -> dict[str, Any]:
             (token, row["id"], datetime.now(timezone.utc).isoformat()),
         )
         conn.commit()
-        user_out = {"id": row["id"], "email": row["email"], "name": row["name"], "is_pro": bool(row["is_pro"])}
+        user_out = {
+            "id": row["id"],
+            "email": row["email"],
+            "name": row["name"],
+            "is_pro": bool(row["is_pro"]),
+            "subscription_status": row["subscription_status"] if "subscription_status" in row.keys() else "free",
+        }
     finally:
         conn.close()
-    response.set_cookie(SESSION_COOKIE, token, httponly=True, samesite="lax", max_age=86400 * 30)
-    return {"user": user_out}
+    _set_session_cookie(response, request, token)
+    return {"user": user_out, "token": token}
 
 
 @app.post("/api/auth/logout")
-def logout(response: Response, wg_session: str | None = Cookie(default=None)) -> dict[str, bool]:
-    if wg_session:
+def logout(request: Request, response: Response, session_token: str | None = Depends(_extract_token)) -> dict[str, bool]:
+    if session_token:
         conn = get_conn()
         try:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (wg_session,))
+            conn.execute("DELETE FROM sessions WHERE token = ?", (session_token,))
             conn.commit()
         finally:
             conn.close()
-    response.delete_cookie(SESSION_COOKIE)
+    https = _is_https_request(request)
+    response.delete_cookie(SESSION_COOKIE, secure=https, samesite="none" if https else "lax")
     return {"ok": True}
 
 
 @app.get("/api/auth/me")
-def me(wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
-    user = _current_user(wg_session)
+def me(session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
     uid = user["id"] if user else "anon"
     settings = _get_settings(uid)
-    return {"user": user, "settings": settings}
+    return {"user": user, "settings": settings, "is_pro": _is_user_pro(user, settings)}
 
 
 @app.post("/api/auth/upgrade-pro")
-def upgrade_pro(body: ProTogglePayload, wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
-    user = _current_user(wg_session)
+def upgrade_pro(body: ProTogglePayload, session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    if not is_dev_mode():
+        raise HTTPException(
+            status_code=403,
+            detail="Direct Pro toggle is disabled in production. Use Stripe Checkout.",
+        )
+    user = _current_user(session_token)
     conn = get_conn()
     try:
         if user:
@@ -375,15 +446,109 @@ def upgrade_pro(body: ProTogglePayload, wg_session: str | None = Cookie(default=
     return {"is_pro": body.enabled, "settings": _get_settings(uid)}
 
 
+class CheckoutRequest(BaseModel):
+    interval: str = Field(default="yearly", pattern="^(monthly|yearly)$")
+    success_url: str | None = None
+    cancel_url: str | None = None
+
+
+@app.get("/api/billing/status")
+def billing_status(session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
+    uid = user["id"] if user else "anon"
+    settings = _get_settings(uid)
+    return {
+        "stripe_configured": is_stripe_configured(),
+        "dev_mode": is_dev_mode(),
+        "is_pro": _is_user_pro(user, settings),
+        "subscription_status": user.get("subscription_status", "free") if user else "free",
+    }
+
+
+@app.post("/api/billing/checkout")
+async def billing_checkout(
+    body: CheckoutRequest,
+    request: Request,
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
+    user = _current_user(session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Log in or sign up before upgrading to Pro")
+    if not is_stripe_configured():
+        raise HTTPException(status_code=503, detail="Stripe billing is not configured yet on this server")
+    origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
+    success_url = body.success_url or f"{origin}/?billing=success"
+    cancel_url = body.cancel_url or f"{origin}/?billing=cancelled"
+    session = await create_checkout_session(
+        user_id=user["id"],
+        email=user["email"],
+        customer_id=user.get("stripe_customer_id", ""),
+        interval=body.interval,
+        success_url=success_url,
+        cancel_url=cancel_url,
+    )
+    return {"checkout_url": session.get("url"), "session_id": session.get("id")}
+
+
+@app.post("/api/billing/portal")
+async def billing_portal(
+    request: Request,
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
+    user = _current_user(session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    if not user.get("stripe_customer_id"):
+        raise HTTPException(status_code=400, detail="No active Stripe customer record found")
+    origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
+    session = await create_portal_session(customer_id=user["stripe_customer_id"], return_url=f"{origin}/")
+    return {"portal_url": session.get("url")}
+
+
+@app.post("/api/billing/webhook")
+async def billing_webhook(request: Request) -> dict[str, bool]:
+    payload = await request.body()
+    sig = request.headers.get("stripe-signature", "")
+    secret = stripe_config()["webhook_secret"]
+    if not verify_stripe_signature(payload, sig, secret):
+        raise HTTPException(status_code=400, detail="Invalid Stripe signature")
+    event = json.loads(payload.decode("utf-8"))
+    etype = event.get("type", "")
+    obj = event.get("data", {}).get("object", {})
+    conn = get_conn()
+    try:
+        if etype == "checkout.session.completed":
+            uid = obj.get("client_reference_id") or obj.get("metadata", {}).get("user_id")
+            cust_id = obj.get("customer") or ""
+            if uid:
+                conn.execute(
+                    "UPDATE users SET is_pro = 1, stripe_customer_id = ?, subscription_status = 'active' WHERE id = ?",
+                    (cust_id, uid),
+                )
+        elif etype in {"customer.subscription.updated", "customer.subscription.deleted"}:
+            cust_id = obj.get("customer") or ""
+            status = obj.get("status") or ("canceled" if etype.endswith("deleted") else "active")
+            active = 1 if status in {"active", "trialing"} else 0
+            if cust_id:
+                conn.execute(
+                    "UPDATE users SET is_pro = ?, subscription_status = ? WHERE stripe_customer_id = ?",
+                    (active, status, cust_id),
+                )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"received": True}
+
+
 @app.get("/api/settings")
-def get_settings(wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
-    user = _current_user(wg_session)
+def get_settings(session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
     return _get_settings(user["id"] if user else "anon")
 
 
 @app.put("/api/settings")
-def update_settings(payload: SettingsPayload, wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
-    user = _current_user(wg_session)
+def update_settings(payload: SettingsPayload, session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
     uid = user["id"] if user else "anon"
     current = _get_settings(uid)
     merged = {
@@ -394,7 +559,7 @@ def update_settings(payload: SettingsPayload, wg_session: str | None = Cookie(de
         "show_share": payload.show_share if payload.show_share is not None else current["show_share"],
         "highlight_threshold": payload.highlight_threshold if payload.highlight_threshold is not None else current["highlight_threshold"],
         "theme": payload.theme if payload.theme is not None else current["theme"],
-        "pro_preview": payload.pro_preview if payload.pro_preview is not None else current["pro_preview"],
+        "pro_preview": (payload.pro_preview if (is_dev_mode() and payload.pro_preview is not None) else current["pro_preview"]),
         "visible_tabs": payload.visible_tabs if payload.visible_tabs is not None else current["visible_tabs"],
     }
     conn = get_conn()
@@ -426,8 +591,8 @@ def update_settings(payload: SettingsPayload, wg_session: str | None = Cookie(de
 
 
 @app.get("/api/feeds")
-def list_feeds(wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
-    user = _current_user(wg_session)
+def list_feeds(session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
     if not user:
         return {"items": []}
     conn = get_conn()
@@ -444,8 +609,8 @@ def list_feeds(wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
 
 
 @app.post("/api/feeds")
-def create_feed(body: FeedPayload, wg_session: str | None = Cookie(default=None)) -> dict[str, Any]:
-    user = _current_user(wg_session)
+def create_feed(body: FeedPayload, session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Log in or sign up to create custom feeds")
     fid = "feed_" + secrets.token_hex(4)
@@ -463,13 +628,90 @@ def create_feed(body: FeedPayload, wg_session: str | None = Cookie(default=None)
 
 
 @app.delete("/api/feeds/{feed_id}")
-def delete_feed(feed_id: str, wg_session: str | None = Cookie(default=None)) -> dict[str, bool]:
-    user = _current_user(wg_session)
+def delete_feed(feed_id: str, session_token: str | None = Depends(_extract_token)) -> dict[str, bool]:
+    user = _current_user(session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
     conn = get_conn()
     try:
         conn.execute("DELETE FROM custom_feeds WHERE id = ? AND user_id = ?", (feed_id, user["id"]))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True}
+
+
+class WebhookPayload(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    kind: str = Field(default="discord", pattern="^(discord|slack|json)$")
+    url: str = Field(min_length=8, max_length=500)
+    query: str = Field(default="", max_length=200)
+    min_importance: int = Field(default=75, ge=0, le=100)
+
+
+@app.get("/api/webhooks")
+def list_webhooks(session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
+    if not user:
+        return {"items": []}
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT id, name, kind, url, query, min_importance, enabled, created_at FROM alert_webhooks WHERE user_id = ? ORDER BY created_at DESC",
+            (user["id"],),
+        ).fetchall()
+        items = [dict(r) for r in rows]
+        for item in items:
+            item["enabled"] = bool(item["enabled"])
+        return {"items": items}
+    finally:
+        conn.close()
+
+
+@app.post("/api/webhooks")
+def create_webhook(body: WebhookPayload, session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Log in or sign up to create alert webhooks")
+    settings = _get_settings(user["id"])
+    if not _is_user_pro(user, settings):
+        raise HTTPException(status_code=403, detail="Real-time Discord, Slack, and JSON alert webhooks require TapePulse Pro")
+    try:
+        safe_url = validate_webhook_url(body.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    wid = "wh_" + secrets.token_hex(4)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO alert_webhooks (id, user_id, name, kind, url, query, min_importance, enabled, created_at) VALUES (?,?,?,?,?,?,?,1,?)",
+            (wid, user["id"], body.name.strip(), body.kind, safe_url, body.query.strip(), body.min_importance, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "id": wid,
+        "name": body.name.strip(),
+        "kind": body.kind,
+        "url": safe_url,
+        "query": body.query.strip(),
+        "min_importance": body.min_importance,
+        "enabled": True,
+        "created_at": now_iso,
+    }
+
+
+@app.delete("/api/webhooks/{webhook_id}")
+def delete_webhook(webhook_id: str, session_token: str | None = Depends(_extract_token)) -> dict[str, bool]:
+    user = _current_user(session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM alert_webhooks WHERE id = ? AND user_id = ?", (webhook_id, user["id"]))
         conn.commit()
     finally:
         conn.close()
@@ -514,12 +756,12 @@ def list_alerts(
     feed_id: str | None = None,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    wg_session: str | None = Cookie(default=None),
+    session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
-    user = _current_user(wg_session)
+    user = _current_user(session_token)
     uid = user["id"] if user else "anon"
     settings = _get_settings(uid)
-    is_pro = bool((user and user.get("is_pro")) or settings.get("pro_preview"))
+    is_pro = _is_user_pro(user, settings)
 
     conn = get_conn()
     try:
@@ -847,13 +1089,24 @@ def get_bitcoin_halving() -> dict[str, Any]:
     }
 
 
+def _check_ai_rate(request: Request, session_token: str | None) -> None:
+    user = _current_user(session_token)
+    settings = _get_settings(user["id"] if user else "anon")
+    is_pro = _is_user_pro(user, settings)
+    key = f"ai:{user['id']}" if user else f"ai:ip:{client_ip(request)}"
+    rate_limiter.check(key, limit=60 if is_pro else 12, window_seconds=60)
+
+
 @app.get("/api/ai/brief")
 async def get_ai_brief(
+    request: Request,
     category: str = Query(default="All"),
     refresh: bool = Query(default=False),
     hours: int = Query(default=24, ge=1, le=168),
+    session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Return an AI-generated executive market brief for the selected category and window."""
+    _check_ai_rate(request, session_token)
     return await generate_market_brief(category, refresh=refresh, hours=hours)
 
 
@@ -936,20 +1189,36 @@ def export_feeds_opml() -> Response:
 
 
 @app.post("/api/ai/analyze/{alert_id}")
-async def post_ai_analyze_alert(alert_id: str) -> dict[str, Any]:
+async def post_ai_analyze_alert(
+    alert_id: str,
+    request: Request,
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
     """Return AI takeaways and market impact for a specific alert."""
+    _check_ai_rate(request, session_token)
     return await analyze_alert(alert_id)
 
 
 @app.post("/api/ai/perspective/{alert_id}")
-async def post_ai_perspective(alert_id: str) -> dict[str, Any]:
+async def post_ai_perspective(
+    alert_id: str,
+    request: Request,
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
     """Return Bull/Bear and blindspot counter-perspectives for an alert."""
+    _check_ai_rate(request, session_token)
     return await get_perspective(alert_id)
 
 
 @app.post("/api/ai/translate/{alert_id}")
-async def post_ai_translate(alert_id: str, lang: str = Query(default="Spanish", max_length=30)) -> dict[str, Any]:
+async def post_ai_translate(
+    alert_id: str,
+    request: Request,
+    lang: str = Query(default="Spanish", max_length=30),
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
     """Translate an alert's title and summary into the target language."""
+    _check_ai_rate(request, session_token)
     return await translate_alert(alert_id, lang=lang)
 
 
@@ -961,8 +1230,13 @@ class AiFollowupRequest(BaseModel):
 
 
 @app.post("/api/ai/followup")
-async def post_ai_followup(body: AiFollowupRequest) -> dict[str, Any]:
+async def post_ai_followup(
+    body: AiFollowupRequest,
+    request: Request,
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
     """Answer a concise follow-up question grounded in live TapePulse sources."""
+    _check_ai_rate(request, session_token)
     return await answer_followup(
         question=body.question,
         category=body.category,
@@ -1057,6 +1331,8 @@ def get_us_debt() -> dict[str, Any]:
         "below_ceiling_b": below_ceiling_b,
         "reports": reports,
         "history_series": history_series,
+        "data_source": "US Treasury Fiscal Data API" if kv_debt else "Baseline Anchor",
+        "methodology": "Base debt synced from Treasury Debt to the Penny; per-second counter is an intra-day estimate.",
     }
 
 

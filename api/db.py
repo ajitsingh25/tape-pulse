@@ -117,6 +117,20 @@ def init_db(conn: sqlite3.Connection) -> None:
             password_hash TEXT NOT NULL,
             salt TEXT NOT NULL,
             is_pro INTEGER NOT NULL DEFAULT 0,
+            stripe_customer_id TEXT NOT NULL DEFAULT '',
+            subscription_status TEXT NOT NULL DEFAULT 'free',
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS alert_webhooks (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'json',
+            url TEXT NOT NULL,
+            query TEXT NOT NULL DEFAULT '',
+            min_importance INTEGER NOT NULL DEFAULT 75,
+            enabled INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL
         );
 
@@ -159,4 +173,9 @@ def init_db(conn: sqlite3.Connection) -> None:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()}
     if "image_url" not in cols:
         conn.execute("ALTER TABLE alerts ADD COLUMN image_url TEXT NOT NULL DEFAULT ''")
+    user_cols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+    if "stripe_customer_id" not in user_cols:
+        conn.execute("ALTER TABLE users ADD COLUMN stripe_customer_id TEXT NOT NULL DEFAULT ''")
+    if "subscription_status" not in user_cols:
+        conn.execute("ALTER TABLE users ADD COLUMN subscription_status TEXT NOT NULL DEFAULT 'free'")
     conn.commit()

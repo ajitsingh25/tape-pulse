@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, X, Zap } from 'lucide-react'
+import { api } from '../api'
 import type { CustomFeed, User, UserSettings } from '../types'
 import { ModalDialog } from './ModalDialog'
 
@@ -336,15 +337,105 @@ export function AuthModal({
 export function ProModal({
   open,
   onClose,
+  user,
   isPro,
+  onOpenAuth,
   onTogglePro,
+  onNotify,
 }: {
   open: boolean
   onClose: () => void
+  user: User | null
   isPro: boolean
+  onOpenAuth: (mode: 'login' | 'signup') => void
   onTogglePro: (enabled: boolean) => Promise<void>
+  onNotify: (msg: string) => void
 }) {
   const [yearly, setYearly] = useState(true)
+  const [billing, setBilling] = useState<import('../types').BillingStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [webhooks, setWebhooks] = useState<import('../types').AlertWebhook[]>([])
+  const [whName, setWhName] = useState('')
+  const [whKind, setWhKind] = useState<'discord' | 'slack' | 'json'>('discord')
+  const [whUrl, setWhUrl] = useState('')
+  const [whQuery, setWhQuery] = useState('')
+  const [whMinImp, setWhMinImp] = useState(75)
+  const [whErr, setWhErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    api.billingStatus().then(setBilling).catch(() => {})
+    if (user && isPro) {
+      api.getWebhooks().then((r) => setWebhooks(r.items)).catch(() => {})
+    }
+  }, [open, user, isPro])
+
+  const handleCheckout = async () => {
+    if (!user) {
+      onOpenAuth('signup')
+      return
+    }
+    setBusy(true)
+    try {
+      const res = await api.createCheckout(yearly ? 'yearly' : 'monthly')
+      if (res.checkout_url) {
+        window.location.href = res.checkout_url
+      }
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : 'Unable to start checkout')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handlePortal = async () => {
+    setBusy(true)
+    try {
+      const res = await api.createBillingPortal()
+      if (res.portal_url) {
+        window.location.href = res.portal_url
+      }
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : 'Unable to open billing portal')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleAddWebhook = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setWhErr(null)
+    try {
+      const created = await api.createWebhook({
+        name: whName.trim(),
+        kind: whKind,
+        url: whUrl.trim(),
+        query: whQuery.trim(),
+        min_importance: whMinImp,
+      })
+      setWebhooks((prev) => [created, ...prev])
+      setWhName('')
+      setWhUrl('')
+      setWhQuery('')
+      onNotify('Pro alert webhook added')
+    } catch (err) {
+      setWhErr(err instanceof Error ? err.message : 'Failed to create webhook')
+    }
+  }
+
+  const handleDeleteWebhook = async (id: string) => {
+    try {
+      await api.deleteWebhook(id)
+      setWebhooks((prev) => prev.filter((w) => w.id !== id))
+      onNotify('Webhook removed')
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to remove webhook')
+    }
+  }
+
+  const stripeReady = Boolean(billing?.stripe_configured)
+  const devMode = Boolean(billing?.dev_mode)
+
   return (
     <ModalDialog open={open} onClose={onClose} labelledBy="pro-title" className="w-full max-w-lg">
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
@@ -356,7 +447,7 @@ export function ProModal({
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="space-y-4 p-5">
+      <div className="max-h-[80vh] space-y-4 overflow-y-auto p-5">
         <div className="flex items-center justify-center gap-1 rounded-full bg-[var(--bg-elevated)] p-1 text-xs">
           <button
             type="button"
@@ -386,9 +477,9 @@ export function ProModal({
           <ul className="mt-4 space-y-2 text-xs text-[var(--text-primary)]">
             {[
               'Zero-delay real-time breaking news stream (removes 5-min delay)',
-              'Unlock 1h, 4h, 24h, and 48h Top story windows',
+              'Real-time Discord, Slack & JSON push webhooks on boolean queries',
+              '60 AI market briefs & alert analyses per minute (5x free quota)',
               'Real-time Crypto Liquidations stream & custom threshold alerts',
-              'Importance highlight alerts above your configured score',
             ].map((feat) => (
               <li key={feat} className="flex items-center gap-2">
                 <Check className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
@@ -396,17 +487,120 @@ export function ProModal({
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            onClick={async () => {
-              await onTogglePro(!isPro)
-              onClose()
-            }}
-            className="mt-5 w-full rounded-full bg-[var(--accent)] py-2.5 text-sm font-bold text-[#09120d] hover:bg-[var(--accent-bright)] cursor-pointer"
-          >
-            {isPro ? 'Switch back to Free Tier (5 min delay)' : 'Activate Local Pro Demo Now'}
-          </button>
+
+          {isPro && stripeReady && user?.stripe_customer_id ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handlePortal}
+              className="mt-5 w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] py-2.5 text-sm font-bold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+            >
+              Manage Subscription in Stripe
+            </button>
+          ) : stripeReady ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleCheckout}
+              className="mt-5 w-full rounded-full bg-[var(--accent)] py-2.5 text-sm font-bold text-[#09120d] hover:bg-[var(--accent-bright)] cursor-pointer disabled:opacity-50"
+            >
+              {user ? `Subscribe (${yearly ? '$299.99/yr' : '$29/mo'})` : 'Sign Up & Subscribe'}
+            </button>
+          ) : devMode ? (
+            <button
+              type="button"
+              onClick={async () => {
+                await onTogglePro(!isPro)
+                onClose()
+              }}
+              className="mt-5 w-full rounded-full bg-[var(--accent)] py-2.5 text-sm font-bold text-[#09120d] hover:bg-[var(--accent-bright)] cursor-pointer"
+            >
+              {isPro ? 'Switch back to Free Tier (5 min delay)' : 'Activate Local Pro Demo (Dev Mode)'}
+            </button>
+          ) : (
+            <div className="mt-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-center text-xs text-[var(--text-muted)]">
+              Stripe Checkout is not configured yet on this server. Add Stripe keys in Render to enable live subscriptions.
+            </div>
+          )}
         </div>
+
+        {isPro && user && (
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <div className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              Pro Real-Time Alert Webhooks
+            </div>
+            <form onSubmit={handleAddWebhook} className="space-y-2 text-xs">
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  required
+                  value={whName}
+                  onChange={(e) => setWhName(e.target.value)}
+                  placeholder="Rule name"
+                  className="col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+                />
+                <select
+                  value={whKind}
+                  onChange={(e) => setWhKind(e.target.value as 'discord' | 'slack' | 'json')}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5"
+                >
+                  <option value="discord">Discord</option>
+                  <option value="slack">Slack</option>
+                  <option value="json">JSON</option>
+                </select>
+              </div>
+              <input
+                required
+                type="url"
+                value={whUrl}
+                onChange={(e) => setWhUrl(e.target.value)}
+                placeholder="https://discord.com/api/webhooks/..."
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+              />
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  value={whQuery}
+                  onChange={(e) => setWhQuery(e.target.value)}
+                  placeholder="Query (e.g. BTC AND ETF)"
+                  className="col-span-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={whMinImp}
+                  onChange={(e) => setWhMinImp(Number(e.target.value))}
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+                />
+              </div>
+              {whErr && <div className="text-[var(--accent-red)]">{whErr}</div>}
+              <button
+                type="submit"
+                className="w-full rounded-lg bg-[var(--accent)] py-1.5 font-semibold text-[#09120d] hover:bg-[var(--accent-bright)] cursor-pointer"
+              >
+                Add Webhook Rule
+              </button>
+            </form>
+            {webhooks.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                {webhooks.map((w) => (
+                  <div key={w.id} className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs">
+                    <div className="min-w-0 truncate">
+                      <span className="font-semibold">{w.name}</span>
+                      <span className="ml-2 text-[var(--text-muted)]">{w.kind} • ≥{w.min_importance}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteWebhook(w.id)}
+                      className="ml-2 text-[var(--accent-red)] hover:underline cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </ModalDialog>
   )

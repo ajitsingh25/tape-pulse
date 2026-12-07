@@ -24,3 +24,4 @@ make logs      # tail recent backend & frontend logs
 ## Guardrails
 - Zero-key public APIs only; keep secrets out of the repo.
 - Preserve accessibility semantics: native `<dialog>` for modals and mobile drawer, WCAG AA contrast in both dark and light themes.
+- Local deployment details (Vercel/Render IDs, URLs, and CLI commands) live in `docs/DEPLOY_LOCAL.md` (gitignored, local-only).

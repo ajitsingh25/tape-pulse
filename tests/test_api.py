@@ -53,17 +53,25 @@ def test_health_and_alerts_delay_vs_pro(client: TestClient) -> None:
     assert free_data["delayed_minutes"] == 5
     assert free_data["hidden_realtime_count"] >= 2
 
-    # Upgrade Pro preview unlocks real-time breaking alerts
-    up = client.post("/api/auth/upgrade-pro", json={"enabled": True})
-    assert up.status_code == 200
-    assert up.json()["is_pro"] is True
+    # Production mode blocks free Pro toggle
+    blocked = client.post("/api/auth/upgrade-pro", json={"enabled": True})
+    assert blocked.status_code == 403
 
-    pro_res = client.get("/api/alerts?limit=50")
-    assert pro_res.status_code == 200
-    pro_data = pro_res.json()
-    assert pro_data["delayed_minutes"] == 0
-    assert pro_data["hidden_realtime_count"] == 0
-    assert len(pro_data["items"]) > len(free_data["items"])
+    # Dev mode allows Pro preview toggle for local testing
+    os.environ["TAPE_PULSE_DEV_MODE"] = "1"
+    try:
+        up = client.post("/api/auth/upgrade-pro", json={"enabled": True})
+        assert up.status_code == 200
+        assert up.json()["is_pro"] is True
+
+        pro_res = client.get("/api/alerts?limit=50")
+        assert pro_res.status_code == 200
+        pro_data = pro_res.json()
+        assert pro_data["delayed_minutes"] == 0
+        assert pro_data["hidden_realtime_count"] == 0
+        assert len(pro_data["items"]) > len(free_data["items"])
+    finally:
+        os.environ.pop("TAPE_PULSE_DEV_MODE", None)
 
 
 def test_alert_detail_and_query_search(client: TestClient) -> None:
@@ -164,3 +172,74 @@ def test_websocket_stream(client: TestClient) -> None:
         ws.send_text("ping")
         pong = ws.receive_json()
         assert pong["type"] == "pong"
+
+
+def test_bearer_auth_webhooks_stripe_and_rate_limit(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+    import hmac
+    import json
+    import time
+    from api.rate_limit import rate_limiter
+
+    rate_limiter.reset()
+    su = client.post("/api/auth/signup", json={"email": "pro@watch.test", "password": "secret123", "name": "ProUser"})
+    assert su.status_code == 200
+    token = su.json()["token"]
+    uid = su.json()["user"]["id"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Clear cookies to prove Bearer token auth works standalone (cross-origin safe)
+    client.cookies.clear()
+    me = client.get("/api/auth/me", headers=headers)
+    assert me.status_code == 200
+    assert me.json()["user"]["id"] == uid
+    assert me.json()["is_pro"] is False
+
+    # Free user cannot create Pro alert webhooks
+    denied = client.post(
+        "/api/webhooks",
+        json={"name": "Discord", "kind": "discord", "url": "https://discord.com/api/webhooks/1/a", "query": "BTC"},
+        headers=headers,
+    )
+    assert denied.status_code == 403
+
+    # Stripe webhook activates Pro with valid HMAC signature
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test_secret")
+    event_bytes = json.dumps({
+        "type": "checkout.session.completed",
+        "data": {"object": {"client_reference_id": uid, "customer": "cus_test_123"}},
+    }).encode("utf-8")
+    ts = str(int(time.time()))
+    sig = hmac.new(b"whsec_test_secret", f"{ts}.".encode() + event_bytes, hashlib.sha256).hexdigest()
+    wh_res = client.post("/api/billing/webhook", content=event_bytes, headers={"stripe-signature": f"t={ts},v1={sig}"})
+    assert wh_res.status_code == 200
+
+    me_pro = client.get("/api/auth/me", headers=headers)
+    assert me_pro.json()["is_pro"] is True
+
+    # SSRF private IP blocked
+    ssrf = client.post(
+        "/api/webhooks",
+        json={"name": "Local", "kind": "json", "url": "http://127.0.0.1:8000/hook", "query": "BTC"},
+        headers=headers,
+    )
+    assert ssrf.status_code == 400
+
+    # Valid Pro webhook works
+    ok_wh = client.post(
+        "/api/webhooks",
+        json={"name": "Discord BTC", "kind": "discord", "url": "https://discord.com/api/webhooks/1/a", "query": "BTC"},
+        headers=headers,
+    )
+    assert ok_wh.status_code == 200
+    wid = ok_wh.json()["id"]
+    assert len(client.get("/api/webhooks", headers=headers).json()["items"]) == 1
+    assert client.delete(f"/api/webhooks/{wid}", headers=headers).status_code == 200
+
+    # Rate limiter blocks excessive auth attempts
+    for _ in range(25):
+        r = client.post("/api/auth/login", json={"email": "pro@watch.test", "password": "wrong"})
+        if r.status_code == 429:
+            break
+    else:
+        pytest.fail("Expected 429 rate limit on repeated login attempts")

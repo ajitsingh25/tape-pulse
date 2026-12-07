@@ -302,8 +302,14 @@ export function App() {
       <ProModal
         open={showPro}
         onClose={() => setShowPro(false)}
+        user={user}
         isPro={isPro}
+        onOpenAuth={(m) => {
+          setShowPro(false)
+          setAuthMode(m)
+        }}
         onTogglePro={togglePro}
+        onNotify={notify}
       />
 
       <QuerySyntaxModal open={showQueryHelp} onClose={() => setShowQueryHelp(false)} />

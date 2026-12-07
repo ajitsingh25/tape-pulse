@@ -9,3 +9,15 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_ID_MONTHLY
+        sync: false
+      - key: STRIPE_PRICE_ID_YEARLY
+        sync: false
+      - key: TAPE_PULSE_DB_PATH
+        sync: false
+      - key: TAPE_PULSE_DEV_MODE
+        value: "0"
