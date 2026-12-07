@@ -90,6 +90,30 @@ export interface AlertsResponse {
   hidden_realtime_count: number
 }
 
+export interface InShortItem {
+  id: string
+  title: string
+  short: string
+  mode: string
+  source_name: string
+  source_url: string
+  category: string
+  country: string
+  tickers: string[]
+  impact_asset: string
+  impact_direction: 'up' | 'down' | 'neutral'
+  importance_overall: number
+  image_url?: string
+  published_at: string
+}
+
+export interface InShortResponse {
+  items: InShortItem[]
+  updated_at: string
+  delayed_minutes: number
+  mode: string
+}
+
 export interface CalendarEvent {
   id: string
   title: string

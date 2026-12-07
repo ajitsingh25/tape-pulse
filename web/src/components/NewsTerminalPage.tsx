@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
+  AlignLeft,
   Bookmark,
   Compass,
   Database,
@@ -29,7 +30,7 @@ import { ModalDialog } from './ModalDialog'
 import { Pulse30dModal } from './Pulse30dModal'
 import { SourceCatalogModal } from './SourceCatalogModal'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
-import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
+import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, InShortItem, User, UserSettings, WorldSignalsResponse } from '../types'
 
 interface NewsTerminalPageProps {
   settings: UserSettings
@@ -129,7 +130,9 @@ export function NewsTerminalPage({
   const [loading, setLoading] = useState(true)
   const [limit, setLimit] = useState(20)
   const [popout] = useState(false)
-  const [viewMode, setViewMode] = useState<'wire' | 'magazine'>('magazine')
+  const [viewMode, setViewMode] = useState<'wire' | 'magazine' | 'short'>('magazine')
+  const [shorts, setShorts] = useState<InShortItem[]>([])
+  const [shortsLoading, setShortsLoading] = useState(false)
   const [showThreshold, setShowThreshold] = useState(false)
   const [squawkEnabled, setSquawkEnabled] = useState(false)
   const spokenIdsRef = useRef<Set<string>>(new Set())
@@ -223,6 +226,32 @@ export function NewsTerminalPage({
       window.clearTimeout(timer)
     }
   }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user, savedAlerts])
+
+  // In Short view: AI-shortened wire, fetched only while the mode is active.
+  useEffect(() => {
+    if (viewMode !== 'short') return
+    let cancelled = false
+    setShortsLoading(true)
+    api
+      .getInShort({
+        category: activeTab === 'Saved' ? 'All' : activeTab,
+        country: country !== 'All' ? country : undefined,
+        q: query.trim() || undefined,
+        limit: 20,
+      })
+      .then((res) => {
+        if (!cancelled) setShorts(res.items)
+      })
+      .catch(() => {
+        if (!cancelled) setShorts([])
+      })
+      .finally(() => {
+        if (!cancelled) setShortsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [viewMode, activeTab, country, query])
 
   useEffect(() => {
     if (!squawkEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return
@@ -707,6 +736,19 @@ export function NewsTerminalPage({
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('short')}
+                  aria-label="In Short view"
+                  title="In Short view"
+                  className={`rounded-full p-1 cursor-pointer ${
+                    viewMode === 'short'
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <AlignLeft className="h-3.5 w-3.5" />
+                </button>
               </div>
 
               <button
@@ -994,6 +1036,69 @@ export function NewsTerminalPage({
               >
                 Reset filters
               </button>
+            </div>
+          ) : viewMode === 'short' ? (
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {shortsLoading && shorts.length === 0 ? (
+                <div className="divide-y divide-[var(--border-subtle)]">
+                  {Array.from({ length: 6 }).map((_, idx) => (
+                    <div key={idx} className="animate-pulse space-y-2 px-4 py-4 sm:px-5">
+                      <div className="h-4 w-4/5 rounded bg-[var(--bg-elevated)]" />
+                      <div className="h-3 w-full rounded bg-[var(--bg-elevated)]" />
+                      <div className="h-3 w-2/3 rounded bg-[var(--bg-elevated)]" />
+                    </div>
+                  ))}
+                </div>
+              ) : shorts.length === 0 ? (
+                <div className="px-6 py-12 text-center text-sm text-[var(--text-secondary)]">
+                  No stories match this filter.
+                </div>
+              ) : (
+                shorts.map((item, idx) => (
+                  <article
+                    key={item.id}
+                    onClick={() => onSelectAlert(item.id)}
+                    className="group cursor-pointer px-4 py-4 transition-colors hover:bg-[var(--bg-hover)]/60 sm:px-5"
+                  >
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 w-6 shrink-0 font-mono text-[11px] font-bold tabular-nums text-[var(--text-muted)]">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-editorial text-[15px] font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)]">
+                          {item.title}
+                        </h3>
+                        <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">{item.short}</p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-[var(--text-muted)]">
+                          <span className="font-bold tracking-wide text-[var(--accent-bright)]">{item.source_name}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono-num tabular-nums">{formatAge(item.published_at, settings.clock_times)}</span>
+                          <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5">{item.category}</span>
+                          {item.tickers.slice(0, 3).map((t) => (
+                            <span key={t} className="rounded bg-[var(--accent-pill)] px-1.5 py-0.5 font-semibold text-[var(--accent-bright)]">
+                              #{t}
+                            </span>
+                          ))}
+                          {item.mode === 'nvidia-nim' && (
+                            <span title="AI-shortened by TapePulse" className="inline-flex items-center gap-0.5 rounded bg-[var(--accent-pill)] px-1.5 py-0.5 text-[var(--accent-bright)]">
+                              <Sparkles className="h-2.5 w-2.5" /> AI short
+                            </span>
+                          )}
+                          <a
+                            href={item.source_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="ml-auto hover:text-[var(--text-primary)]"
+                          >
+                            Read more ↗
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))
+              )}
             </div>
           ) : viewMode === 'magazine' ? (
             <div className="space-y-5 p-4 sm:p-5">

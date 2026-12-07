@@ -22,7 +22,7 @@ def _load_nvidia_key() -> str:
     return os.environ.get("NVIDIA_API_KEY", "").strip()
 
 
-async def _call_nim_json(prompt: str, system: str) -> dict[str, Any]:
+async def _call_nim_json(prompt: str, system: str, max_tokens: int = 500) -> dict[str, Any]:
     """Call NVIDIA NIM chat completions and parse JSON response."""
     api_key = _load_nvidia_key()
     if not api_key:
@@ -34,7 +34,7 @@ async def _call_nim_json(prompt: str, system: str) -> dict[str, Any]:
             {"role": "system", "content": system},
             {"role": "user", "content": prompt},
         ],
-        "max_tokens": 500,
+        "max_tokens": max_tokens,
         "temperature": 0.2,
     }
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
@@ -534,3 +534,65 @@ async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
         }
         _BRIEF_CACHE[cache_key] = (now, result)
         return result
+
+
+# --- In Short -----------------------------------------------------------------
+
+IN_SHORT_MAX_WORDS = 60
+IN_SHORT_MAX_CHARS = 240
+
+
+def _fallback_in_short(title: str, summary: str) -> str:
+    """Trim an RSS summary to a clean 1-3 sentence blurb when NIM is unavailable."""
+    text = " ".join((summary or "").split()).strip()
+    if not text or text == title:
+        return title
+    if len(text) <= IN_SHORT_MAX_CHARS:
+        return text
+    cut = text[:IN_SHORT_MAX_CHARS]
+    boundary = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    if boundary > 80:
+        return cut[: boundary + 1]
+    return cut.rstrip() + "…"
+
+
+async def generate_in_short(alerts: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """Summarize alerts into 2-3 neutral sentences for In Short cards.
+
+    Returns ``{alert_id: {"summary": str, "mode": "nvidia-nim"|"fallback"}}``.
+    The caller caches results, so a NIM failure only costs the fallback text.
+    """
+    fallback = {
+        str(a["id"]): {
+            "summary": _fallback_in_short(str(a["title"]), str(a["summary"] or "")),
+            "mode": "fallback",
+        }
+        for a in alerts
+    }
+    if not alerts:
+        return fallback
+
+    lines = [
+        f'- id: {a["id"]} | {a["title"]} | {" ".join(str(a["summary"] or "").split())[:300]}'
+        for a in alerts
+    ]
+    try:
+        parsed = await _call_nim_json(
+            prompt="Summarize each wire item:\n" + "\n".join(lines),
+            system=(
+                "You are a wire editor. For each item write a neutral 2-3 sentence summary "
+                f"(max {IN_SHORT_MAX_WORDS} words) that keeps names, numbers and market impact. "
+                'Return ONLY valid JSON: {"items":[{"id":"...","short":"..."}]}'
+            ),
+            max_tokens=1600,
+        )
+    except Exception:
+        return fallback
+
+    out = dict(fallback)
+    for row in parsed.get("items") or []:
+        aid = str(row.get("id", ""))
+        short = " ".join(str(row.get("short", "")).split())
+        if aid in out and short:
+            out[aid] = {"summary": short[:400], "mode": "nvidia-nim"}
+    return out

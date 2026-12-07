@@ -238,6 +238,13 @@ def init_db(conn: sqlite3.Connection) -> None:
             fetched_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_stock_images_category ON stock_images(category);
+
+        CREATE TABLE IF NOT EXISTS short_summaries (
+            alert_id TEXT PRIMARY KEY,
+            summary TEXT NOT NULL,
+            mode TEXT NOT NULL DEFAULT 'fallback',
+            created_at TEXT NOT NULL
+        );
         """
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()}

@@ -149,6 +149,13 @@ export const api = {
     })
     return req<AlertsResponse>(`/api/alerts?${sp.toString()}`)
   },
+  getInShort: (params: { category?: string; country?: string; q?: string; limit?: number }) => {
+    const sp = new URLSearchParams()
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') sp.set(k, String(v))
+    })
+    return req<import('./types').InShortResponse>(`/api/in-short?${sp.toString()}`)
+  },
   getAlertDetail: (id: string) => req<AlertDetailResponse>(`/api/alerts/${id}`),
   getCalendar: (params: Record<string, string | number | boolean | undefined>) => {
     const sp = new URLSearchParams()
