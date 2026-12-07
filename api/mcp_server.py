@@ -6,7 +6,7 @@ import json
 import os
 from typing import Any
 
-from api.ai_service import generate_market_brief
+from api.ai_service import generate_market_brief, generate_market_playbook
 from api.db import get_conn
 from api.query_parser import matches_query
 
@@ -63,6 +63,11 @@ MCP_TOOLS: list[dict[str, Any]] = [
                 "hours": {"type": "integer", "minimum": 1, "maximum": 168, "default": 24},
             },
         },
+    },
+    {
+        "name": "get_market_playbook",
+        "description": "Synthesize live prices, VIX, US10Y, Polymarket odds, calendar catalysts, and liquidations into a cross-signal Market Playbook.",
+        "inputSchema": {"type": "object", "properties": {}},
     },
 ]
 
@@ -185,5 +190,8 @@ async def execute_mcp_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         category = str(args.get("category", "All"))
         hours = int(args.get("hours", 24))
         return await generate_market_brief(category=category, hours=hours)
+
+    if name == "get_market_playbook":
+        return await generate_market_playbook()
 
     raise KeyError(f"Unknown MCP tool: {name}")

@@ -13,6 +13,7 @@ import { Shell } from './components/Shell'
 import type { AlertItem, CustomFeed, LiquidationRow, RouteKey, User, UserSettings } from './types'
 
 const EconomicCalendarPage = lazy(() => import('./components/EconomicCalendarPage').then((m) => ({ default: m.EconomicCalendarPage })))
+const PlaybookPage = lazy(() => import('./components/PlaybookPage').then((m) => ({ default: m.PlaybookPage })))
 const LiveReleasesPage = lazy(() => import('./components/LiveReleasesPage').then((m) => ({ default: m.LiveReleasesPage })))
 const LiquidationsPage = lazy(() => import('./components/LiquidationsPage').then((m) => ({ default: m.LiquidationsPage })))
 const BitcoinHalvingPage = lazy(() => import('./components/BitcoinHalvingPage').then((m) => ({ default: m.BitcoinHalvingPage })))
@@ -21,6 +22,7 @@ const DebtTrackerPage = lazy(() => import('./components/DebtTrackerPage').then((
 
 const ROUTE_TITLES: Record<RouteKey, string> = {
   terminal: 'TapePulse — Real-Time Market & Macro Wire',
+  playbook: 'Cross-Signal Market Playbook — TapePulse',
   'economic-calendar': 'Economic Calendar — TapePulse',
   releases: 'Live Macro Releases — TapePulse',
   liquidations: 'Crypto Liquidations Heatmap — TapePulse',
@@ -47,6 +49,7 @@ function parseLocation(): { route: RouteKey; alertId: string | null } {
     const id = path.slice('/alert/'.length).split('/')[0] || null
     return { route: 'terminal', alertId: id }
   }
+  if (path === '/playbook') return { route: 'playbook', alertId: null }
   if (path === '/economic-calendar') return { route: 'economic-calendar', alertId: null }
   if (path === '/releases') return { route: 'releases', alertId: null }
   if (path === '/liquidations') return { route: 'liquidations', alertId: null }
@@ -58,6 +61,7 @@ function parseLocation(): { route: RouteKey; alertId: string | null } {
 
 const ROUTE_PATHS: Record<RouteKey, string> = {
   terminal: '/',
+  playbook: '/playbook',
   'economic-calendar': '/economic-calendar',
   releases: '/releases',
   liquidations: '/liquidations',
@@ -244,6 +248,7 @@ export function App() {
         )}
         {route !== 'terminal' && (
           <Suspense fallback={<div className="p-8 text-center text-xs text-[var(--text-muted)]">Loading view…</div>}>
+            {route === 'playbook' && <PlaybookPage />}
             {route === 'economic-calendar' && <EconomicCalendarPage />}
             {route === 'releases' && <LiveReleasesPage isPro={isPro} onOpenPro={() => setShowPro(true)} />}
             {route === 'liquidations' && (

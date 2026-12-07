@@ -1,11 +1,50 @@
 export type RouteKey =
   | 'terminal'
+  | 'playbook'
   | 'economic-calendar'
   | 'releases'
   | 'liquidations'
   | 'bitcoin-halving'
   | 'us-debt'
   | 'debt-tracker'
+
+export interface PlaybookRow {
+  asset: string
+  bias: 'Bullish' | 'Bearish' | 'Neutral' | 'Hedge' | string
+  confidence: 'High' | 'Medium' | 'Low' | string
+  trigger: string
+  invalidation: string
+}
+
+export interface MarketPlaybookResponse {
+  regime: string
+  positioning_skew: string
+  headline_thesis: string
+  divergences: string[]
+  playbook_rows: PlaybookRow[]
+  next_catalyst: {
+    title: string
+    country: string
+    event_date: string
+    event_time: string
+    importance: number
+    forecast?: string
+    previous?: string
+  } | null
+  top_polymarket: { title: string; yes_pct: number; volume?: string } | null
+  snapshot: {
+    vix: number
+    us10y: number
+    spx_change_pct: number
+    btc_price: number
+    fear_greed: number
+    liq_24h_usd: number
+    longs_pct: number
+  }
+  risk_note: string
+  mode: string
+  updated_at: string
+}
 
 export interface AlertItem {
   id: string

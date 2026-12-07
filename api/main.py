@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from api.ai_service import analyze_alert, answer_followup, generate_market_brief, generate_shorts_script, get_perspective, translate_alert
+from api.ai_service import analyze_alert, answer_followup, generate_market_brief, generate_market_playbook, generate_shorts_script, get_perspective, translate_alert
 from api.billing import (
     create_checkout_session,
     create_portal_session,
@@ -1236,6 +1236,17 @@ async def get_ai_shorts_script(
     """Generate a 45-second vertical video script from live TapePulse catalysts."""
     _check_ai_rate(request, session_token)
     return await generate_shorts_script(category)
+
+
+@app.get("/api/ai/playbook")
+async def get_ai_playbook(
+    request: Request,
+    refresh: bool = Query(default=False),
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
+    """Synthesize prices, Polymarket odds, economic calendar, liquidations, and news into a Market Playbook."""
+    _check_ai_rate(request, session_token)
+    return await generate_market_playbook(refresh=refresh)
 
 
 @app.get("/mcp/tools")

@@ -171,6 +171,8 @@ export const api = {
     req<import('./types').AiBriefResponse>(`/api/ai/brief?category=${encodeURIComponent(category)}&refresh=${refresh}&hours=${hours}`),
   getShortsScript: (category = 'All') =>
     req<{ hook: string; body_points: string[]; cta: string; mode: string }>(`/api/ai/shorts-script?category=${encodeURIComponent(category)}`),
+  getPlaybook: (refresh = false) =>
+    req<import('./types').MarketPlaybookResponse>(`/api/ai/playbook?refresh=${refresh}`),
   analyzeAlert: (id: string) => req<import('./types').AiAnalyzeResponse>(`/api/ai/analyze/${id}`, { method: 'POST' }),
   getPerspective: (id: string) => req<import('./types').AiPerspectiveResponse>(`/api/ai/perspective/${id}`, { method: 'POST' }),
   translateAlert: (id: string, lang: string) =>

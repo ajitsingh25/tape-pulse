@@ -254,11 +254,11 @@ def test_api_keys_mcp_and_x402_gating(client: TestClient, monkeypatch: pytest.Mo
     # Free discovery on MCP works without auth
     tools_res = client.get("/mcp/tools")
     assert tools_res.status_code == 200
-    assert len(tools_res.json()["tools"]) == 5
+    assert len(tools_res.json()["tools"]) == 6
 
     list_rpc = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     assert list_rpc.status_code == 200
-    assert len(list_rpc.json()["result"]["tools"]) == 5
+    assert len(list_rpc.json()["result"]["tools"]) == 6
 
     # Calling MCP tool without Pro key returns HTTP 402 x402 PaymentRequirements
     call_unauth = client.post(
@@ -330,3 +330,11 @@ def test_api_keys_mcp_and_x402_gating(client: TestClient, monkeypatch: pytest.Mo
     assert shorts.status_code == 200
     sdata = shorts.json()
     assert "hook" in sdata and "cta" in sdata and len(sdata["body_points"]) >= 1
+
+    # Cross-signal Market Playbook endpoint works
+    pb = client.get("/api/ai/playbook", headers=auth_h)
+    assert pb.status_code == 200
+    pb_data = pb.json()
+    assert "regime" in pb_data and "headline_thesis" in pb_data
+    assert len(pb_data["playbook_rows"]) >= 4
+    assert "snapshot" in pb_data and "risk_note" in pb_data

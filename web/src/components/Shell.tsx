@@ -17,6 +17,8 @@ import {
   X,
   Shield,
   ChevronRight,
+  ChevronDown,
+  Compass,
   Zap,
 } from 'lucide-react'
 
@@ -49,6 +51,7 @@ export function Shell({
 }: ShellProps) {
   const [marketPulse, setMarketPulse] = useState<MarketPulseResponse | null>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [macroMenuOpen, setMacroMenuOpen] = useState(false)
   const mobileDialogRef = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -79,15 +82,20 @@ export function Shell({
     }
   }, [])
 
-  const navItems: { key: RouteKey; label: string; icon: any }[] = [
+  const primaryNavItems: { key: RouteKey; label: string; icon: any }[] = [
     { key: 'terminal', label: 'News', icon: Terminal },
+    { key: 'playbook', label: 'Playbook', icon: Compass },
     { key: 'economic-calendar', label: 'Calendar', icon: Calendar },
     { key: 'releases', label: 'Releases', icon: Radio },
     { key: 'liquidations', label: 'Liquidations', icon: Activity },
-    { key: 'bitcoin-halving', label: 'BTC Halving', icon: Cpu },
+  ]
+  const macroNavItems: { key: RouteKey; label: string; icon: any }[] = [
     { key: 'debt-tracker', label: 'Global Debt', icon: DollarSign },
     { key: 'us-debt', label: 'US Debt', icon: Landmark },
+    { key: 'bitcoin-halving', label: 'BTC Halving', icon: Cpu },
   ]
+  const navItems = [...primaryNavItems, ...macroNavItems]
+  const isMacroActive = macroNavItems.some((m) => m.key === route)
 
   const fg = marketPulse?.fear_greed
   const fgColor =
@@ -119,16 +127,19 @@ export function Shell({
             </span>
           </button>
 
-          {/* Center (Desktop): Clean single-row route tabs */}
-          <nav className="hidden lg:flex items-center gap-1 overflow-x-auto no-scrollbar">
-            {navItems.map((item) => {
+          {/* Center (Desktop): Focused finance nav + Macro Data dropdown */}
+          <nav className="hidden lg:flex items-center gap-1.5">
+            {primaryNavItems.map((item) => {
               const Icon = item.icon
               const active = route === item.key
               return (
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => onNavigate(item.key)}
+                  onClick={() => {
+                    setMacroMenuOpen(false)
+                    onNavigate(item.key)
+                  }}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
@@ -140,6 +151,47 @@ export function Shell({
                 </button>
               )
             })}
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={macroMenuOpen}
+                onClick={() => setMacroMenuOpen((v) => !v)}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
+                  isMacroActive
+                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                }`}
+              >
+                <span>Macro Data</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {macroMenuOpen && (
+                <div className="absolute right-0 mt-2 w-44 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-app)] p-1.5 shadow-2xl z-50">
+                  {macroNavItems.map((item) => {
+                    const Icon = item.icon
+                    const active = route === item.key
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setMacroMenuOpen(false)
+                          onNavigate(item.key)
+                        }}
+                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                          active
+                            ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{item.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           </nav>
 
           {/* Right: Actions, Pro, Theme, Auth */}

@@ -379,3 +379,166 @@ async def generate_shorts_script(category: str = "All") -> dict[str, Any]:
             "cta": "Get the live wire, liquidation heatmap, and webhook alerts on TapePulse.",
             "mode": "fallback",
         }
+
+
+async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
+    """Synthesize prices, Polymarket odds, economic calendar, liquidations, and news into an actionable market playbook."""
+    from datetime import datetime, timedelta, timezone
+
+    now = time.time()
+    cache_key = "playbook:global"
+    cached = _BRIEF_CACHE.get(cache_key)
+    if not refresh and cached and (now - cached[0] < CACHE_TTL):
+        return cached[1]
+
+    conn = get_conn()
+    try:
+        kv_rows = conn.execute(
+            "SELECT key, value_json FROM kv_state WHERE key IN ('market_tickers', 'fear_greed', 'world_signals')"
+        ).fetchall()
+        kv = {r["key"]: json.loads(r["value_json"]) for r in kv_rows}
+
+        cal_rows = conn.execute(
+            "SELECT title, country, event_date, event_time, importance, forecast, previous, status FROM economic_events WHERE importance >= 70 ORDER BY event_date ASC, event_time ASC LIMIT 5"
+        ).fetchall()
+
+        cutoff_24h = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+        liq_rows = conn.execute(
+            "SELECT symbol, side, usd_value FROM liquidations WHERE occurred_at >= ?",
+            (cutoff_24h,),
+        ).fetchall()
+
+        alert_rows = conn.execute(
+            "SELECT source_name, title, impact_asset, impact_direction, importance_overall FROM alerts ORDER BY importance_overall DESC, published_at DESC LIMIT 6"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    tickers = kv.get("market_tickers", [])
+    ticker_map = {t.get("symbol"): t for t in tickers if isinstance(t, dict)}
+    fg = kv.get("fear_greed", {"value": 50, "classification": "Neutral"})
+    world = kv.get("world_signals", {})
+    poly = (world.get("polymarket") or [])[:3]
+
+    total_liq = sum(float(r["usd_value"]) for r in liq_rows)
+    long_liq = sum(float(r["usd_value"]) for r in liq_rows if r["side"] == "Long")
+    short_liq = sum(float(r["usd_value"]) for r in liq_rows if r["side"] == "Short")
+    longs_pct = round((long_liq / total_liq) * 100, 1) if total_liq > 0 else 50.0
+    shorts_pct = round(100.0 - longs_pct, 1) if total_liq > 0 else 50.0
+
+    vix = float((ticker_map.get("VIX") or {}).get("price", 16.0))
+    us10y = float((ticker_map.get("US10Y") or {}).get("price", 4.2))
+    spx_chg = float((ticker_map.get("S&P500") or {}).get("change_pct", 0.0))
+    btc_px = float((ticker_map.get("BTC") or {}).get("price", 0.0))
+    fg_val = int(fg.get("value", 50))
+
+    if vix >= 20 or fg_val <= 35:
+        regime = "Risk-Off / Elevated Volatility"
+    elif spx_chg > 0 and fg_val >= 58:
+        regime = "Risk-On / Momentum"
+    else:
+        regime = "Range-Bound / Catalyst Wait"
+
+    if longs_pct >= 58:
+        positioning = f"Longs Crowded ({longs_pct}% of 24h liquidations)"
+    elif shorts_pct >= 58:
+        positioning = f"Shorts Crowded ({shorts_pct}% of 24h liquidations)"
+    else:
+        positioning = f"Balanced ({longs_pct}% Long / {shorts_pct}% Short)"
+
+    next_cal = dict(cal_rows[0]) if cal_rows else None
+    top_poly = poly[0] if poly else None
+
+    prompt_ctx = {
+        "regime": regime,
+        "vix": vix,
+        "us10y": us10y,
+        "spx_change_pct": spx_chg,
+        "btc_price": btc_px,
+        "fear_greed": fg,
+        "liquidations_24h": {"total_usd": round(total_liq, 2), "longs_pct": longs_pct, "shorts_pct": shorts_pct},
+        "polymarket_top": [{"title": p.get("title"), "yes_pct": p.get("yes_pct")} for p in poly],
+        "upcoming_calendar": [dict(c) for c in cal_rows[:3]],
+        "top_news": [dict(a) for a in alert_rows],
+    }
+
+    try:
+        parsed = await _call_nim_json(
+            prompt=json.dumps(prompt_ctx),
+            system=(
+                "You are a senior macro and crypto market strategist. Synthesize the live cross-market data into an educational, non-advisory Market Playbook. "
+                'Return ONLY valid JSON with keys: '
+                '"headline_thesis" (string, max 220 chars connecting prices, Polymarket odds, calendar, and liquidations), '
+                '"divergences" (array of 2 concise strings highlighting cross-market divergences or crowding), '
+                '"playbook_rows" (array of 5 objects for SPY, QQQ, BTC, GLD, US10Y, each with keys: "asset", "bias" ("Bullish"|"Bearish"|"Neutral"|"Hedge"), "confidence" ("High"|"Medium"|"Low"), "trigger", "invalidation").'
+            ),
+        )
+        result = {
+            "regime": regime,
+            "positioning_skew": positioning,
+            "headline_thesis": str(parsed.get("headline_thesis") or ""),
+            "divergences": list(parsed.get("divergences") or [])[:3],
+            "playbook_rows": list(parsed.get("playbook_rows") or [])[:6],
+            "next_catalyst": next_cal,
+            "top_polymarket": top_poly,
+            "snapshot": {
+                "vix": vix,
+                "us10y": us10y,
+                "spx_change_pct": spx_chg,
+                "btc_price": btc_px,
+                "fear_greed": fg_val,
+                "liq_24h_usd": round(total_liq, 2),
+                "longs_pct": longs_pct,
+            },
+            "risk_note": "Educational cross-signal synthesis for scenario planning only. Not personalized investment advice.",
+            "mode": "nvidia-nim",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        _BRIEF_CACHE[cache_key] = (now, result)
+        return result
+    except Exception:
+        cal_text = (
+            f"{next_cal['country']} {next_cal['title']} ({next_cal['event_date']} {next_cal['event_time']})"
+            if next_cal
+            else "upcoming macro prints"
+        )
+        poly_text = (
+            f"Polymarket '{top_poly.get('title', 'Macro odds')}' at {top_poly.get('yes_pct', 50)}% Yes"
+            if top_poly
+            else "Polymarket event pricing"
+        )
+        result = {
+            "regime": regime,
+            "positioning_skew": positioning,
+            "headline_thesis": (
+                f"Market is in {regime} with VIX at {vix:.2f} and US10Y at {us10y:.2f}%. "
+                f"Watch {cal_text} alongside {poly_text}."
+            ),
+            "divergences": [
+                f"Derivatives skew: {positioning} across ${total_liq:,.0f} in 24h liquidations.",
+                f"Sentiment vs Rates: Fear & Greed is {fg_val}/100 ({fg.get('classification', 'Neutral')}) while US10Y sits at {us10y:.2f}%.",
+            ],
+            "playbook_rows": [
+                {"asset": "SPY", "bias": "Bullish" if spx_chg >= 0 and vix < 20 else "Neutral", "confidence": "Medium", "trigger": f"Hold above prior session low into {cal_text}", "invalidation": "VIX spike above 22"},
+                {"asset": "QQQ", "bias": "Neutral" if us10y >= 4.25 else "Bullish", "confidence": "Medium", "trigger": "US10Y pullback below 4.15%", "invalidation": "US10Y breakout above 4.40%"},
+                {"asset": "BTC", "bias": "Bearish" if longs_pct >= 62 else "Bullish" if shorts_pct >= 62 else "Neutral", "confidence": "Medium", "trigger": "Funding reset + spot bid above liquidation cluster", "invalidation": "Cascade below 24h support"},
+                {"asset": "GLD", "bias": "Hedge", "confidence": "High" if vix >= 20 else "Medium", "trigger": "Geopolitical / OSINT stress or real-yield drop", "invalidation": "Sharp DXY & real-rate rally"},
+                {"asset": "US10Y", "bias": "Neutral", "confidence": "Medium", "trigger": f"Reaction to {cal_text}", "invalidation": "Break outside 4.00%–4.50% range"},
+            ],
+            "next_catalyst": next_cal,
+            "top_polymarket": top_poly,
+            "snapshot": {
+                "vix": vix,
+                "us10y": us10y,
+                "spx_change_pct": spx_chg,
+                "btc_price": btc_px,
+                "fear_greed": fg_val,
+                "liq_24h_usd": round(total_liq, 2),
+                "longs_pct": longs_pct,
+            },
+            "risk_note": "Educational cross-signal synthesis for scenario planning only. Not personalized investment advice.",
+            "mode": "fallback",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        _BRIEF_CACHE[cache_key] = (now, result)
+        return result
