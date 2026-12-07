@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, ExternalLink, EyeOff, Globe, Minus, Scale, Share2, Sparkles, Volume2, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Bell, ChevronLeft, ChevronRight, ExternalLink, EyeOff, Globe, Minus, Scale, Share2, Sparkles, Volume2, X } from 'lucide-react'
 import { api, formatAge } from '../api'
 import { loadMutedSources, saveMutedSources } from '../lib/forYou'
-import type { AiAnalyzeResponse, AiPerspectiveResponse, AiTranslateResponse, AlertDetailResponse } from '../types'
+import type {
+  AiAnalyzeResponse,
+  AiPerspectiveResponse,
+  AiTranslateResponse,
+  AlertDetailResponse,
+} from '../types'
 import { AiFollowupBox } from './AiFollowupBox'
 import { ModalDialog } from './ModalDialog'
 
 interface AlertModalProps {
   alertId: string | null
+  isPro: boolean
   onClose: () => void
   onSelectAlert: (id: string) => void
+  onOpenPro: () => void
   onPrev?: () => void
   onNext?: () => void
   onFilterTopic: (query: string) => void
@@ -18,8 +25,10 @@ interface AlertModalProps {
 
 export function AlertModal({
   alertId,
+  isPro,
   onClose,
   onSelectAlert,
+  onOpenPro,
   onPrev,
   onNext,
   onFilterTopic,
@@ -195,6 +204,37 @@ export function AlertModal({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Push alert CTA */}
+              <div className="mt-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3">
+                <div className="flex items-center gap-2 mb-1">
+                  <Bell className="h-4 w-4 text-[var(--accent-bright)]" />
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">
+                    Get push alerts for stories like this
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenPro()
+                    onClose()
+                  }}
+                  className={`w-full rounded-lg py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                    isPro
+                      ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)] border border-[var(--accent-border)] hover:bg-[var(--accent-pill)]/80'
+                      : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-transparent hover:bg-[var(--bg-hover)]'
+                  }`}
+                >
+                  {isPro
+                    ? 'Open Webhooks in Pro Settings'
+                    : `Upgrade to Pro for push alerts`}
+                </button>
+                <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+                  {isPro
+                    ? 'Set up Discord, Slack, Telegram, or JSON webhooks for breaking stories matching this ticker or topic.'
+                    : 'Pro subscribers get real-time push webhooks on boolean queries — no 5-minute delay.'}
+                </p>
               </div>
 
               {/* Source Card */}

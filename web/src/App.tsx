@@ -88,6 +88,8 @@ export function App() {
   const [showNewFeed, setShowNewFeed] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [externalFilter, setExternalFilter] = useState<string>('')
+  const [notifyEnabled, setNotifyEnabled] = useState(false)
+  const [notifiedIds, setNotifiedIds] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     document.title = ROUTE_TITLES[route]
@@ -138,6 +140,18 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
+  // Request notification permission for breaking alerts
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return
+    if (Notification.permission === 'default') {
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') setNotifyEnabled(true)
+      })
+    } else if (Notification.permission === 'granted') {
+      setNotifyEnabled(true)
+    }
+  }, [])
+
   // WebSocket live stream
   useEffect(() => {
     const wsUrl = getWsUrl()
@@ -158,7 +172,25 @@ export function App() {
         try {
           const msg = JSON.parse(evt.data)
           if (msg.type === 'alert' && msg.data) {
-            setLiveAlerts((prev) => [msg.data as AlertItem, ...prev].slice(0, 20))
+            const alert = msg.data as AlertItem
+            setLiveAlerts((prev) => [alert, ...prev].slice(0, 20))
+            // Desktop notification for breaking alerts
+            if (
+              notifyEnabled &&
+              alert.importance_overall >= 70 &&
+              !notifiedIds.has(alert.id)
+            ) {
+              setNotifiedIds((prev) => {
+                const next = new Set(prev)
+                next.add(alert.id)
+                return next
+              })
+              new Notification(`${alert.source_name} — ${alert.importance_overall}/100`, {
+                body: alert.title,
+                icon: '/favicon.svg',
+                tag: alert.id,
+              })
+            }
           } else if (msg.type === 'liquidation' && msg.data) {
             setLiveLiqs((prev) => [msg.data as LiquidationRow, ...prev].slice(0, 30))
           }
@@ -277,8 +309,10 @@ export function App() {
 
       <AlertModal
         alertId={selectedAlertId}
+        isPro={isPro}
         onClose={closeAlert}
         onSelectAlert={openAlert}
+        onOpenPro={() => setShowPro(true)}
         onPrev={(() => {
           const idx = selectedAlertId ? visibleAlertIds.indexOf(selectedAlertId) : -1
           return idx > 0 ? () => openAlert(visibleAlertIds[idx - 1]) : undefined

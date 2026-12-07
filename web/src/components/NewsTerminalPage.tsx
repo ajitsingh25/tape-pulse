@@ -1109,14 +1109,34 @@ export function NewsTerminalPage({
                         <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
                       </button>
                       {settings.show_share && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleShare(e, item)}
-                          aria-label={`Share ${item.title}`}
-                          className="rounded-lg p-1.5 text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
-                        >
-                          <Share2 className="h-3.5 w-3.5" />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => handleShare(e, item)}
+                            aria-label={`Share ${item.title}`}
+                            className="rounded-lg p-1.5 text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              e.preventDefault()
+                              const url = `${window.location.origin}/alert/${item.id}`
+                              navigator.clipboard.writeText(url).then(() => {
+                                onNotify('Alert link copied')
+                              })
+                            }}
+                            aria-label={`Copy link to ${item.title}`}
+                            className="rounded-lg p-1.5 text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
+                            title="Copy alert link"
+                          >
+                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2m0 0h2a2 2 0 012 2v3a2 2 0 01-2 2H8a2 2 0 01-2-2V7a2 2 0 012-2z" />
+                            </svg>
+                          </button>
+                        </>
                       )}
                     </div>
                   </article>
