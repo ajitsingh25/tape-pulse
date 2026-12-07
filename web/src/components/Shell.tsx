@@ -109,7 +109,7 @@ export function Shell({
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-app)] text-[var(--text-primary)]">
       {/* Top Horizontal Command Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-[var(--bg-sidebar)]/95 backdrop-blur border-b border-[var(--border-subtle)]">
+      <header className="sticky top-0 z-30 bg-[var(--bg-sidebar)]/80 backdrop-blur-xl border-b border-[var(--border-subtle)]">
         <div className="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-4">
           
           {/* Left: Clean Editorial Logo & Wordmark */}
@@ -141,10 +141,10 @@ export function Shell({
                     setMacroMenuOpen(false)
                     onNavigate(item.key)
                   }}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                      ? 'bg-white/10 text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -157,10 +157,10 @@ export function Shell({
                 type="button"
                 aria-expanded={macroMenuOpen}
                 onClick={() => setMacroMenuOpen((v) => !v)}
-                className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition whitespace-nowrap cursor-pointer ${
                   isMacroActive
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    ? 'bg-white/10 text-[var(--text-primary)] font-medium'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
                 <span>Macro Data</span>

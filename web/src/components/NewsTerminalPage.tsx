@@ -470,105 +470,111 @@ export function NewsTerminalPage({
 
       {/* Center Pane: Real-Time Market Wire */}
       <section className="min-w-0 space-y-3">
-        {/* Row 1: Category Tabs + Compact Search */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div
-            role="tablist"
-            aria-label="Wire categories"
-            className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1"
-          >
-            {tabsList.map((tab) => {
-              const selected = !activeFeedId && activeTab === tab
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => {
-                    setActiveFeedId(undefined)
-                    setActiveTab(tab)
-                    setLimit(20)
-                  }}
-                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                    selected
-                      ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {tab === 'Saved' && savedAlerts.length > 0 ? `Saved (${savedAlerts.length})` : tab}
-                </button>
-              )
-            })}
-            {customFeeds.map((cf) => {
-              const selected = activeFeedId === cf.id
-              return (
-                <button
-                  key={cf.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => {
-                    setActiveFeedId(cf.id)
-                    setLimit(20)
-                  }}
-                  className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                    selected
-                      ? 'bg-[var(--accent)] text-[#07111a]'
-                      : 'text-[var(--accent-bright)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  {cf.name}
-                </button>
-              )
-            })}
-            <button
-              type="button"
-              onClick={onOpenNewFeed}
-              aria-label="Create custom feed"
-              title="New feed"
-              className="shrink-0 rounded-full p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+        {/* Row 1: Category Tabs + Compact Search (merged borderless row) */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+            <div
+              role="tablist"
+              aria-label="Wire categories"
+              className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto"
             >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 lg:w-72">
-            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => {
-                const nextVal = e.target.value
-                setQuery(nextVal)
-                if (!nextVal && onClearExternalFilter) onClearExternalFilter()
-              }}
-              placeholder="Search wire…"
-              aria-label="Search the wire"
-              className="min-w-0 flex-1 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-            />
-            {query && (
+              {tabsList.map((tab) => {
+                const selected = !activeFeedId && activeTab === tab
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => {
+                      setActiveFeedId(undefined)
+                      setActiveTab(tab)
+                      setLimit(20)
+                    }}
+                    className={`shrink-0 px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[var(--text-primary)] text-[var(--bg-app)] font-medium'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {tab === 'Saved' && savedAlerts.length > 0 ? `Saved (${savedAlerts.length})` : tab}
+                  </button>
+                )
+              })}
+              {customFeeds.map((cf) => {
+                const selected = activeFeedId === cf.id
+                return (
+                  <button
+                    key={cf.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => {
+                      setActiveFeedId(cf.id)
+                      setLimit(20)
+                    }}
+                    className={`shrink-0 px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[var(--accent)] text-[#07111a]'
+                        : 'text-[var(--accent-bright)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    {cf.name}
+                  </button>
+                )
+              })}
               <button
                 type="button"
-                onClick={() => {
-                  setQuery('')
-                  if (onClearExternalFilter) onClearExternalFilter()
-                }}
-                aria-label="Clear search"
-                className="rounded-full p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                onClick={onOpenNewFeed}
+                aria-label="Create custom feed"
+                title="New feed"
+                className="shrink-0 p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
               >
-                <X className="h-3 w-3" />
+                <Plus className="h-3.5 w-3.5" />
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onOpenQueryHelp}
-              aria-label="Query syntax help"
-              title="Query syntax"
-              className="rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-            </button>
+            </div>
+
+            {/* Search bar (Linear/Raycast style) */}
+            <div className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 lg:w-72">
+              <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  const nextVal = e.target.value
+                  setQuery(nextVal)
+                  if (!nextVal && onClearExternalFilter) onClearExternalFilter()
+                }}
+                placeholder="Search wire…"
+                aria-label="Search the wire"
+                className="min-w-0 flex-1 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('')
+                    if (onClearExternalFilter) onClearExternalFilter()
+                  }}
+                  aria-label="Clear search"
+                  className="rounded-full p-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenQueryHelp}
+                aria-label="Query syntax help"
+                title="Query syntax"
+                className="rounded-full p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+              </button>
+              <kbd className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+                ⌘K
+              </kbd>
+            </div>
           </div>
         </div>
 
