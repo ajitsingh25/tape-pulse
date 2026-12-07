@@ -19,6 +19,14 @@ _META_PATTERNS = [
 ]
 
 
+def normalize_image_url(url: str) -> str:
+    """Unescape entities and force https so the HTTPS terminal never hits mixed content."""
+    url = html.unescape(url or "").strip()
+    if url.startswith("http://"):
+        return "https://" + url[len("http://") :]
+    return url
+
+
 def is_default_image(conn, url: str) -> bool:
     """True when a URL is a known placeholder or already reused across alerts."""
     low = url.lower()
@@ -71,7 +79,7 @@ async def enrich_missing_images(limit: int = 50) -> int:
         updated = 0
         batch_counts = Counter(u for u in urls if u)
         for (aid, _), img_url in zip(targets, urls):
-            img_url = html.unescape(img_url or "").strip()
+            img_url = normalize_image_url(img_url or "")
             if not img_url:
                 continue
             # Reject publisher defaults: repeated within this batch or already reused in the DB.

@@ -41,6 +41,23 @@ def test_extract_rss_image_unescapes_entities() -> None:
     assert _extract_rss_image(item, None) == "https://img.test/a.jpg?w=1&h=2"
 
 
+def test_extract_rss_image_upgrades_insecure_scheme() -> None:
+    item = ET.fromstring(
+        '<item xmlns:media="http://search.yahoo.com/mrss/">'
+        '<media:content url="http://img.test/a.jpg" type="image/jpeg"/>'
+        "</item>"
+    )
+    assert _extract_rss_image(item, None) == "https://img.test/a.jpg"
+
+
+def test_normalize_image_url_unescapes_and_upgrades() -> None:
+    from api.image_enrichment import normalize_image_url
+
+    assert normalize_image_url("http://img.test/a.jpg?w=1&amp;h=2") == "https://img.test/a.jpg?w=1&h=2"
+    assert normalize_image_url("https://img.test/a.jpg") == "https://img.test/a.jpg"
+    assert normalize_image_url("") == ""
+
+
 def test_is_default_image_flags_blocklist_and_repeats(temp_db: None) -> None:
     conn = get_conn()
     try:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import html
 import json
 import os
 import random
@@ -31,7 +30,7 @@ from api.billing import (
 )
 from api.db import get_conn, get_db_path, init_db
 from api.dedupe import deduplicate_alerts
-from api.image_enrichment import DEFAULT_IMAGE_REPEAT
+from api.image_enrichment import DEFAULT_IMAGE_REPEAT, normalize_image_url
 from api.mcp_server import MCP_TOOLS, execute_mcp_tool, x402_payment_requirements
 from api.notifier import send_test_webhook, validate_webhook_url
 from api.pulse_30d import fetch_pulse_30d
@@ -287,7 +286,7 @@ def _format_alert(row: Any) -> dict[str, Any]:
     d["topics"] = json.loads(d.pop("topics_json", "[]"))
     d["is_breaking"] = bool(d["is_breaking"])
     # Some feeds double-encode ampersands in image URLs; normalize on read.
-    d["image_url"] = html.unescape(d.get("image_url") or "")
+    d["image_url"] = normalize_image_url(d.get("image_url") or "")
     return d
 
 
@@ -1035,7 +1034,7 @@ def list_alerts(
     hidden_realtime_count = 0
     filtered: list[dict[str, Any]] = []
     # Publisher default images repeat across many articles; blank them so cards fall back.
-    image_counts = Counter(html.unescape(r["image_url"] or "") for r in rows if r["image_url"])
+    image_counts = Counter(normalize_image_url(r["image_url"] or "") for r in rows if r["image_url"])
 
     for r in rows:
         item = _format_alert(r)
