@@ -1,7 +1,6 @@
 import json
 import os
 import time
-from pathlib import Path
 from typing import Any
 import httpx
 from api.db import get_conn
@@ -14,20 +13,12 @@ TIMEOUT = 15.0
 
 
 def _load_nvidia_key() -> str:
-    """Load NVIDIA API key from env or workspace .env without printing it."""
-    key = os.environ.get("NVIDIA_API_KEY", "").strip()
-    if key:
-        return key
-    env_path = Path("/Users/ajitsingh/stories/.env")
-    if env_path.exists():
-        try:
-            for line in env_path.read_text().splitlines():
-                s = line.strip()
-                if s.startswith("NVIDIA_API_KEY="):
-                    return s.split("=", 1)[1].strip().strip('"').strip("'")
-        except Exception:
-            pass
-    return ""
+    """Load NVIDIA API key from environment only.
+
+    The key must be set in the deployment environment (e.g. Render env vars).
+    No local .env file is read, so nothing secret can leak into the repo.
+    """
+    return os.environ.get("NVIDIA_API_KEY", "").strip()
 
 
 async def _call_nim_json(prompt: str, system: str) -> dict[str, Any]:

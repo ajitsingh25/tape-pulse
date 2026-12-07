@@ -217,6 +217,17 @@ def test_bearer_auth_webhooks_stripe_and_rate_limit(client: TestClient, monkeypa
     me_pro = client.get("/api/auth/me", headers=headers)
     assert me_pro.json()["is_pro"] is True
 
+    # Stripe webhook idempotency: replaying the same event id must not reprocess
+    wh_dup = client.post(
+        "/api/billing/webhook",
+        content=event_bytes,
+        headers={"stripe-signature": f"t={ts},v1={sig}"},
+    )
+    assert wh_dup.status_code == 200
+    assert wh_dup.json()["received"] is True
+    me_still_pro = client.get("/api/auth/me", headers=headers)
+    assert me_still_pro.json()["is_pro"] is True
+
     # SSRF private IP blocked
     ssrf = client.post(
         "/api/webhooks",

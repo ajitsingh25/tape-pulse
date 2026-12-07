@@ -589,9 +589,17 @@ async def billing_webhook(request: Request) -> dict[str, bool]:
         raise HTTPException(status_code=400, detail="Invalid Stripe signature")
     event = json.loads(payload.decode("utf-8"))
     etype = event.get("type", "")
+    event_id = event.get("id")
     obj = event.get("data", {}).get("object", {})
     conn = get_conn()
     try:
+        # Idempotency: ignore duplicate Stripe webhook deliveries for the same event id.
+        if event_id:
+            already = conn.execute(
+                "SELECT 1 FROM stripe_events WHERE id = ?", (event_id,)
+            ).fetchone()
+            if already:
+                return {"received": True}
         if etype == "checkout.session.completed":
             uid = obj.get("client_reference_id") or obj.get("metadata", {}).get("user_id")
             cust_id = obj.get("customer") or ""
@@ -609,6 +617,12 @@ async def billing_webhook(request: Request) -> dict[str, bool]:
                     "UPDATE users SET is_pro = ?, subscription_status = ? WHERE stripe_customer_id = ?",
                     (active, status, cust_id),
                 )
+        if event_id:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            conn.execute(
+                "INSERT OR IGNORE INTO stripe_events (id, type, created_at) VALUES (?,?,?)",
+                (event_id, etype, now_iso),
+            )
         conn.commit()
     finally:
         conn.close()

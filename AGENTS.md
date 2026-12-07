@@ -21,7 +21,36 @@ make status    # process & health check
 make logs      # tail recent backend & frontend logs
 ```
 
+## Deployment (Render backend + Vercel/Cloudflare frontend)
+
+### Backend — Render (free web service)
+1. Create a **Web Service** on Render, connect the `ajitsingh25/tape-pulse` repo, root directory `/`.
+2. Build command: `uv sync`
+3. Start command: `uv run uvicorn api.main:app --host 0.0.0.0 --port $PORT`
+4. Set environment variables in Render dashboard:
+   - `NVIDIA_API_KEY` — required for AI brief/playbook/shorts/perspective/translate/followup
+   - `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` and `STRIPE_PRICE_ID_MONTHLY` — required for live Pro subscriptions (omit for dev-mode)
+   - `TAPE_PULSE_DB_PATH` — optional; defaults to `tape-pulse.db` next to the app (ephemeral disk on Render free tier resets on redeploy)
+   - `TAPE_PULSE_DISABLE_BG=1` — optional; disables background ingestion if you only want on-demand endpoints
+5. Add the Stripe webhook endpoint `https://<your-render-url>/api/billing/webhook` in the Stripe dashboard, listening to `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`.
+
+### Frontend — Vercel or Cloudflare Pages
+1. Connect the `web/` directory to Vercel (or Cloudflare Pages).
+2. Build command: `npm ci && npm run build` (Vercel) or `npm run build` (Pages)
+3. Output directory: `web/dist`
+4. Set `VITE_API_BASE` if you need to point `/api` at a non-default backend; otherwise the Vite proxy routes `/api` and `/ws` to the local backend in dev.
+
+### Environment variables summary
+| Var | Required | Purpose |
+|-----|----------|---------|
+| `NVIDIA_API_KEY` | Yes (for AI) | NVIDIA NIM API key for Nemotron model |
+| `STRIPE_SECRET_KEY` | Yes (for billing) | Stripe secret key |
+| `STRIPE_WEBHOOK_SECRET` | Yes (for billing) | Stripe webhook signing secret |
+| `STRIPE_PRICE_ID_MONTHLY` | Yes (for billing) | Stripe monthly price ID |
+| `TAPE_PULSE_DB_PATH` | No | SQLite file location |
+| `TAPE_PULSE_DISABLE_BG` | No | Set `1` to disable background ingestion |
+
 ## Guardrails
-- Zero-key public APIs only; keep secrets out of the repo.
+- Zero-key public APIs only; keep secrets out of the repo. The NVIDIA key is read from `NVIDIA_API_KEY` env only — no local `.env` fallback.
 - Preserve accessibility semantics: native `<dialog>` for modals and mobile drawer, WCAG AA contrast in both dark and light themes.
-- Local deployment details (Vercel/Render IDs, URLs, and CLI commands) live in `docs/DEPLOY_LOCAL.md` (gitignored, local-only).
+- Webhook URLs are SSRF-checked (`api/notifier.py`); localhost/private IPs are rejected.
