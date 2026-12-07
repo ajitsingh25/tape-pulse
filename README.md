@@ -46,3 +46,8 @@ Open `http://127.0.0.1:5177/`.
 uv run pytest -v tests/
 npm --prefix web run build
 ```
+
+## Free Split Deployment (Cloudflare Pages / Vercel + Render / Koyeb)
+1. **Backend (Render or Koyeb Free Tier):** Deploy repo root using `Dockerfile` (or `render.yaml` on Render). Set `NVIDIA_API_KEY` (optional, for AI features) and `CORS_ORIGINS` (your frontend URL).
+2. **Frontend (Cloudflare Pages / Vercel / Netlify):** Build `web/` (`npm install && npm run build`, output `web/dist`), set `VITE_API_BASE` to your backend URL (e.g. `https://tapepulse-api.onrender.com`). SPA routing is preconfigured via `web/public/_redirects` and `web/vercel.json`.
+

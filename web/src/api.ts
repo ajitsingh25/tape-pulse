@@ -14,8 +14,19 @@ import type {
   WorldSignalsResponse,
 } from './types'
 
+export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
+
+export function getWsUrl(): string {
+  if (API_BASE) {
+    return API_BASE.replace(/^http/, 'ws') + '/ws/stream'
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${proto}//${window.location.host}/ws/stream`
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const target = url.startsWith('http') ? url : `${API_BASE}${url}`
+  const res = await fetch(target, {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     ...init,

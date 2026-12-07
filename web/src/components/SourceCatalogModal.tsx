@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, ExternalLink, Plus, Search, X } from 'lucide-react'
-import { api } from '../api'
+import { API_BASE, api } from '../api'
 import type { CatalogResponse, CustomFeed } from '../types'
 import { ModalDialog } from './ModalDialog'
 
@@ -78,7 +78,7 @@ export function SourceCatalogModal({
           </div>
           <div className="flex items-center gap-2">
             <a
-              href="/api/feeds/opml"
+              href={`${API_BASE}/api/feeds/opml`}
               download="tapepulse-feeds.opml"
               className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1 text-[11px] font-semibold text-[var(--accent-bright)] hover:bg-[var(--bg-hover)]"
             >

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
-import { api } from './api'
+import { api, getWsUrl } from './api'
 import { AlertModal } from './components/AlertModal'
 import {
   AuthModal,
@@ -136,8 +136,7 @@ export function App() {
 
   // WebSocket live stream
   useEffect(() => {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const wsUrl = `${proto}//${window.location.host}/ws/stream`
+    const wsUrl = getWsUrl()
     let ws: WebSocket | null = null
     let closed = false
 
