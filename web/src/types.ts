@@ -1,6 +1,7 @@
 export type RouteKey =
   | 'terminal'
   | 'playbook'
+  | 'conviction'
   | 'economic-calendar'
   | 'releases'
   | 'liquidations'
@@ -183,6 +184,38 @@ export interface DebtTrackerCountry {
   yoy_change: number | null
   data_year: string | null
   risk: string
+}
+
+export interface ConvictionComponent {
+  news: number
+  polymarket: number
+  price: number
+  liquidation: number
+}
+
+export interface ConvictionTheme {
+  theme_key: string
+  display_name: string
+  conviction_score: number
+  direction: 'bullish' | 'bearish' | 'neutral'
+  confidence: 'high' | 'medium' | 'low'
+  components: ConvictionComponent
+  divergences: { type: string; description: string }[]
+  updated_at: string
+}
+
+export interface ConvictionDivergence {
+  theme_key: string
+  theme_name: string
+  type: string
+  description: string
+  conviction_score: number
+}
+
+export interface ConvictionResponse {
+  themes: ConvictionTheme[]
+  divergence_alerts: ConvictionDivergence[]
+  updated_at: string
 }
 
 export interface DebtResponse {

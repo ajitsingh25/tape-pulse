@@ -57,6 +57,12 @@ def format_webhook_payload(kind: str, event_type: str, data: dict[str, Any]) -> 
         side = data.get("side", "Long")
         ex = data.get("exchange", "Exchange")
         summary_line = f"[TapePulse Liquidation Signal] {symbol} {side} ${usd:,.0f} on {ex}"
+    elif event_type == "conviction_shift":
+        theme = data.get("theme_name", "Market")
+        old_score = data.get("old_score", 0)
+        new_score = data.get("new_score", 0)
+        direction = data.get("direction", "neutral")
+        summary_line = f"[TapePulse Conviction Shift] {theme}: {old_score} → {new_score} ({direction})"
     else:
         score = data.get("score", 0)
         label = data.get("label", "Elevated")

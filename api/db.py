@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -155,6 +157,31 @@ def init_db(conn: sqlite3.Connection) -> None:
             created_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS theme_definitions (
+            theme_key TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            news_keywords TEXT NOT NULL DEFAULT '[]',
+            polymarket_keywords TEXT NOT NULL DEFAULT '[]',
+            ticker_keywords TEXT NOT NULL DEFAULT '[]',
+            polarity_map TEXT NOT NULL DEFAULT '{}',
+            price_sign_map TEXT NOT NULL DEFAULT '{}',
+            weight_news REAL NOT NULL DEFAULT 0.25,
+            weight_polymarket REAL NOT NULL DEFAULT 0.25,
+            weight_price REAL NOT NULL DEFAULT 0.25,
+            weight_liquidation REAL NOT NULL DEFAULT 0.25,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS theme_snapshots (
+            theme_key TEXT PRIMARY KEY,
+            conviction_score INTEGER NOT NULL,
+            direction TEXT NOT NULL,
+            confidence TEXT NOT NULL,
+            components_json TEXT NOT NULL,
+            divergences_json TEXT NOT NULL DEFAULT '[]',
+            updated_at TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS stripe_events (
             id TEXT PRIMARY KEY,
             type TEXT NOT NULL,
@@ -208,4 +235,97 @@ def init_db(conn: sqlite3.Connection) -> None:
     wh_cols = {r[1] for r in conn.execute("PRAGMA table_info(alert_webhooks)").fetchall()}
     if "event_type" not in wh_cols:
         conn.execute("ALTER TABLE alert_webhooks ADD COLUMN event_type TEXT NOT NULL DEFAULT 'news'")
+
+    # Seed default theme definitions (computed at query time; no theme_key column on alerts)
+    existing_themes = {
+        r["theme_key"] for r in conn.execute("SELECT theme_key FROM theme_definitions").fetchall()
+    }
+    default_themes = [
+        {
+            "theme_key": "fed_rates",
+            "display_name": "Fed & Rates",
+            "news_keywords": json.dumps(["fed", "fomc", "powell", "cpi", "inflation", "treasury", "yield", "rate"]),
+            "polymarket_keywords": json.dumps(["rate decision", "fed funds", "fomc"]),
+            "ticker_keywords": json.dumps(["US10Y", "DXY", "NASDAQ"]),
+            "polarity_map": json.dumps({"Will Federal Reserve cut rates?": -1, "Will Fed cut rates?": -1}),
+            "price_sign_map": json.dumps({"US10Y": -1, "DXY": -1, "NASDAQ": 1}),
+            "weight_news": 0.25,
+            "weight_polymarket": 0.25,
+            "weight_price": 0.25,
+            "weight_liquidation": 0.25,
+        },
+        {
+            "theme_key": "btc_crypto",
+            "display_name": "Bitcoin & Crypto",
+            "news_keywords": json.dumps(["bitcoin", "btc", "ethereum", "etf", "crypto", "spot etf"]),
+            "polymarket_keywords": json.dumps(["bitcoin price", "btc", "ethereum"]),
+            "ticker_keywords": json.dumps(["BTC", "ETH"]),
+            "polarity_map": json.dumps({}),
+            "price_sign_map": json.dumps({"BTC": 1, "ETH": 1}),
+            "weight_news": 0.25,
+            "weight_polymarket": 0.25,
+            "weight_price": 0.25,
+            "weight_liquidation": 0.25,
+        },
+        {
+            "theme_key": "geopolitics",
+            "display_name": "Geopolitics",
+            "news_keywords": json.dumps(["ukraine", "gaza", "iran", "china", "taiwan", "nato", "sanctions", "war"]),
+            "polymarket_keywords": json.dumps(["ukraine", "gaza", "iran", "israel", "taiwan"]),
+            "ticker_keywords": json.dumps(["GOLD", "WTI OIL"]),
+            "polarity_map": json.dumps({}),
+            "price_sign_map": json.dumps({"GOLD": 1, "WTI OIL": 1}),
+            "weight_news": 0.25,
+            "weight_polymarket": 0.25,
+            "weight_price": 0.25,
+            "weight_liquidation": 0.25,
+        },
+        {
+            "theme_key": "ai_tech",
+            "display_name": "AI & Tech",
+            "news_keywords": json.dumps(["nvidia", "chip", "ai", "openai", "semiconductor", "tech"]),
+            "polymarket_keywords": json.dumps(["nvidia", "ai bubble", "chip"]),
+            "ticker_keywords": json.dumps(["NVDA"]),
+            "polarity_map": json.dumps({}),
+            "price_sign_map": json.dumps({"NVDA": 1}),
+            "weight_news": 0.25,
+            "weight_polymarket": 0.25,
+            "weight_price": 0.25,
+            "weight_liquidation": 0.25,
+        },
+        {
+            "theme_key": "energy",
+            "display_name": "Energy",
+            "news_keywords": json.dumps(["oil", "opec", "lng", "crude", "natural gas", "petroleum"]),
+            "polymarket_keywords": json.dumps(["oil price", "opec", "crude"]),
+            "ticker_keywords": json.dumps(["WTI OIL"]),
+            "polarity_map": json.dumps({}),
+            "price_sign_map": json.dumps({"WTI OIL": 1}),
+            "weight_news": 0.25,
+            "weight_polymarket": 0.25,
+            "weight_price": 0.25,
+            "weight_liquidation": 0.25,
+        },
+    ]
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for theme in default_themes:
+        if theme["theme_key"] not in existing_themes:
+            conn.execute(
+                """
+                INSERT INTO theme_definitions (
+                    theme_key, display_name, news_keywords, polymarket_keywords,
+                    ticker_keywords, polarity_map, price_sign_map,
+                    weight_news, weight_polymarket, weight_price, weight_liquidation,
+                    created_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    theme["theme_key"], theme["display_name"], theme["news_keywords"],
+                    theme["polymarket_keywords"], theme["ticker_keywords"],
+                    theme["polarity_map"], theme["price_sign_map"],
+                    theme["weight_news"], theme["weight_polymarket"],
+                    theme["weight_price"], theme["weight_liquidation"],
+                    now_iso,
+                ),
+            )
     conn.commit()

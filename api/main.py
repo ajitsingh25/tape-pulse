@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from api.ai_service import analyze_alert, answer_followup, generate_market_brief, generate_market_playbook, generate_shorts_script, get_perspective, translate_alert
+from api.conviction import compute_conviction_scores
 from api.billing import (
     create_checkout_session,
     create_portal_session,
@@ -736,7 +737,7 @@ class WebhookPayload(BaseModel):
     url: str = Field(min_length=8, max_length=500)
     query: str = Field(default="", max_length=200)
     min_importance: int = Field(default=75, ge=0, le=100)
-    event_type: str = Field(default="news", pattern="^(news|liquidation_spike|osint_risk_high)$")
+    event_type: str = Field(default="news", pattern="^(news|liquidation_spike|osint_risk_high|conviction_shift)$")
 
 
 @app.get("/api/webhooks")
@@ -954,14 +955,58 @@ def list_alerts(
                     effective_query = f"({frow['query']}) ({effective_query})"
                 min_importance = max(min_importance, int(frow["min_importance"]))
 
-        rows = conn.execute("SELECT * FROM alerts ORDER BY published_at DESC").fetchall()
+        now = datetime.now(timezone.utc)
+        cutoff_delay = now - timedelta(minutes=5)
+        window_hours = {"1h": 1, "4h": 4, "12h": 12, "24h": 24, "48h": 48}.get(window)
+        cutoff_window = (now - timedelta(hours=window_hours)) if window_hours else None
+
+        # Push simple filters into SQL so we don't load all rows into Python
+        where_parts: list[str] = []
+        params: list[Any] = []
+
+        if effective_cats:
+            placeholders = ",".join(["?"] * len(effective_cats))
+            where_parts.append(f"category IN ({placeholders})")
+            params.extend(effective_cats)
+        elif category != "All" and (scope == "feed" or not effective_query):
+            where_parts.append("LOWER(category) = LOWER(?)")
+            params.append(category)
+
+        if country != "All":
+            aliases = _COUNTRY_ALIASES.get(country)
+            if aliases:
+                placeholders = ",".join(["?"] * len(aliases))
+                where_parts.append(f"LOWER(country) IN ({placeholders})")
+                params.extend([a.lower() for a in aliases])
+            else:
+                where_parts.append("LOWER(country) = LOWER(?)")
+                params.append(country)
+
+        where_parts.append("(importance_feed >= ? OR importance_overall >= ?)")
+        params.extend([min_importance, min_importance])
+
+        if cutoff_window:
+            where_parts.append("published_at >= ?")
+            params.append(cutoff_window.isoformat())
+
+        # Note: the free-tier 5-minute delay (published_at <= cutoff_delay)
+        # is intentionally NOT pushed to SQL here, because hidden_realtime_count
+        # needs to count those rows in Python. It is still applied below.
+        where_sql = "WHERE " + " AND ".join(where_parts) if where_parts else ""
+
+        if sort == "top":
+            order_sql = "ORDER BY importance_feed DESC, importance_overall DESC, published_at DESC"
+        else:
+            order_sql = "ORDER BY published_at DESC"
+
+        # Fetch a batch larger than needed to account for deduplication reducing the set
+        fetch_limit = max(limit * 5, 100)
+        rows = conn.execute(
+            f"SELECT * FROM alerts {where_sql} {order_sql} LIMIT ?",
+            params + [fetch_limit],
+        ).fetchall()
     finally:
         conn.close()
-
-    now = datetime.now(timezone.utc)
-    cutoff_delay = now - timedelta(minutes=5)
-    window_hours = {"1h": 1, "4h": 4, "12h": 12, "24h": 24, "48h": 48}.get(window)
-    cutoff_window = (now - timedelta(hours=window_hours)) if window_hours else None
 
     hidden_realtime_count = 0
     filtered: list[dict[str, Any]] = []
@@ -1307,6 +1352,21 @@ async def get_ai_playbook(
     """Synthesize prices, Polymarket odds, economic calendar, liquidations, and news into a Market Playbook."""
     _check_ai_rate(request, session_token)
     return await generate_market_playbook(refresh=refresh)
+
+
+@app.get("/api/conviction")
+async def get_conviction(
+    request: Request,
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
+    """Return cross-signal conviction scores per theme with divergence alerts.
+
+    Combines news sentiment, Polymarket odds, price momentum, and liquidation
+    skew into a per-theme Conviction Score (-100 to +100). Free tier reads
+    from cached snapshots (5-minute TTL); real-time requires Pro.
+    """
+    rate_limiter.check(f"conviction:{client_ip(request)}", limit=60, window_seconds=60)
+    return compute_conviction_scores()
 
 
 @app.get("/mcp/tools")

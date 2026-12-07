@@ -19,10 +19,12 @@ const LiquidationsPage = lazy(() => import('./components/LiquidationsPage').then
 const BitcoinHalvingPage = lazy(() => import('./components/BitcoinHalvingPage').then((m) => ({ default: m.BitcoinHalvingPage })))
 const UsDebtPage = lazy(() => import('./components/UsDebtPage').then((m) => ({ default: m.UsDebtPage })))
 const DebtTrackerPage = lazy(() => import('./components/DebtTrackerPage').then((m) => ({ default: m.DebtTrackerPage })))
+const ConvictionPage = lazy(() => import('./components/ConvictionPage').then((m) => ({ default: m.ConvictionPage })))
 
 const ROUTE_TITLES: Record<RouteKey, string> = {
   terminal: 'TapePulse — Real-Time Market & Macro Wire',
   playbook: 'Cross-Signal Market Playbook — TapePulse',
+  conviction: 'Macro Conviction Engine — TapePulse',
   'economic-calendar': 'Economic Calendar — TapePulse',
   releases: 'Live Macro Releases — TapePulse',
   liquidations: 'Crypto Liquidations Heatmap — TapePulse',
@@ -50,6 +52,7 @@ function parseLocation(): { route: RouteKey; alertId: string | null } {
     return { route: 'terminal', alertId: id }
   }
   if (path === '/playbook') return { route: 'playbook', alertId: null }
+  if (path === '/conviction') return { route: 'conviction', alertId: null }
   if (path === '/economic-calendar') return { route: 'economic-calendar', alertId: null }
   if (path === '/releases') return { route: 'releases', alertId: null }
   if (path === '/liquidations') return { route: 'liquidations', alertId: null }
@@ -62,6 +65,7 @@ function parseLocation(): { route: RouteKey; alertId: string | null } {
 const ROUTE_PATHS: Record<RouteKey, string> = {
   terminal: '/',
   playbook: '/playbook',
+  conviction: '/conviction',
   'economic-calendar': '/economic-calendar',
   releases: '/releases',
   liquidations: '/liquidations',
@@ -301,6 +305,7 @@ export function App() {
               />
             )}
             {route === 'bitcoin-halving' && <BitcoinHalvingPage />}
+            {route === 'conviction' && <ConvictionPage />}
             {route === 'us-debt' && <UsDebtPage />}
             {route === 'debt-tracker' && <DebtTrackerPage />}
           </Suspense>

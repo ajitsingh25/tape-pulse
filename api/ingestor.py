@@ -615,8 +615,6 @@ async def listen_okx_liquidations(
                             await broadcast({"type": "liquidation", "data": row})
                         if usd >= 250_000:
                             asyncio.create_task(dispatch_signal_webhooks("liquidation_spike", row, min_score=80))
-                            if usd >= 250_000:
-                                asyncio.create_task(dispatch_signal_webhooks("liquidation_spike", row, min_score=80))
         except Exception:
             if not stop_event.is_set():
                 await asyncio.sleep(5)

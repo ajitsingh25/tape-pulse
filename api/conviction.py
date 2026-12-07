@@ -1,0 +1,374 @@
+"""Macro Conviction Engine — deterministic signal alignment scoring.
+
+Computes a per-theme conviction score (-100 to +100) by fusing four components:
+
+* News sentiment  — RSS alerts matched by keyword to a theme
+* Polymarket bias — yes_pct from Gamma API outcome prices
+* Price momentum  — change_pct of theme-relevant tickers from market_tickers
+* Liquidation skew — longs vs shorts USD from the liquidations table
+
+Each component is normalized to [-1, 1], weighted, and summed. Missing components
+have their weights redistributed to the remaining ones. The final score is
+clamped to [-100, +100].
+
+Sign conventions:
+  * News:     impact_direction maps up/down/neutral to +1/0/-1 per theme asset
+  * Polymarket: (yes_pct - 50) / 50, multiplied by theme polarity (-1 = bearish yes)
+  * Price:      per-ticker sign map (e.g., VIX up = bearish), averaged
+  * Liquidation: (shorts - longs) / (shorts + longs) — crowded longs = bearish
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from api.db import get_conn
+
+
+def _load_theme_definitions() -> list[dict[str, Any]]:
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT * FROM theme_definitions").fetchall()
+    finally:
+        conn.close()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["news_keywords"] = json.loads(d["news_keywords"])
+        d["polymarket_keywords"] = json.loads(d["polymarket_keywords"])
+        d["ticker_keywords"] = json.loads(d["ticker_keywords"])
+        d["polarity_map"] = json.loads(d["polarity_map"])
+        d["price_sign_map"] = json.loads(d["price_sign_map"])
+        out.append(d)
+    return out
+
+
+def _load_market_tickers() -> list[dict[str, Any]]:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT value_json FROM kv_state WHERE key = 'market_tickers'"
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return []
+    try:
+        return json.loads(row["value_json"])
+    except Exception:
+        return []
+
+
+def _load_world_signals() -> dict[str, Any]:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT value_json FROM kv_state WHERE key = 'world_signals'"
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {}
+    try:
+        return json.loads(row["value_json"])
+    except Exception:
+        return {}
+
+
+def _load_liquidations(window_hours: int = 24) -> list[dict[str, Any]]:
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=window_hours)).isoformat()
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT symbol, side, usd_value FROM liquidations WHERE occurred_at >= ?",
+            (cutoff,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def _tokenize(text: str) -> set[str]:
+    """Word-boundary tokenization to avoid substring false positives."""
+    return set(re.findall(r"[a-z0-9]{2,}", text.lower()))
+
+
+def _matches_any(text: str, keywords: list[str]) -> bool:
+    tokens = _tokenize(text)
+    return any(k.lower() in tokens for k in keywords)
+
+
+def compute_news_score(keywords: list[str], lookback_hours: int = 24) -> float | None:
+    """Aggregate alert impact_direction into a theme sentiment score.
+
+    Returns None when no matching alerts exist (so weight can be redistributed).
+    """
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=lookback_hours)).isoformat()
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT title, summary, impact_direction, importance_overall FROM alerts WHERE published_at >= ?",
+            (cutoff,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    matched = []
+    for r in rows:
+        text = f"{r['title']} {r['summary']}"
+        if _matches_any(text, keywords):
+            matched.append(dict(r))
+
+    if not matched:
+        return None
+
+    direction_map = {"up": 1.0, "neutral": 0.0, "down": -1.0}
+    total_imp = sum(float(r["importance_overall"]) for r in matched)
+    if total_imp == 0:
+        return 0.0
+
+    weighted = sum(
+        direction_map.get(r["impact_direction"], 0.0) * float(r["importance_overall"])
+        for r in matched
+    )
+    return round(weighted / total_imp, 4)
+
+
+def compute_polymarket_score(
+    keywords: list[str], polarity_map: dict[str, int]
+) -> float | None:
+    """Aggregate Polymarket yes_pct into a theme bias score.
+
+    polarity_map maps market titles to polarity multipliers (-1 = yes is bearish).
+    Markets whose title contains any keyword are included.
+    """
+    signals = _load_world_signals()
+    markets = signals.get("polymarket", [])
+    if not markets:
+        return None
+
+    matched = []
+    for m in markets:
+        title = str(m.get("title", ""))
+        if _matches_any(title, keywords):
+            yes_pct = float(m.get("yes_pct", 50.0) or 50.0)
+            polarity = polarity_map.get(title, 1)
+            matched.append((yes_pct, polarity))
+
+    if not matched:
+        return None
+
+    total = sum(((y - 50.0) / 50.0) * p for y, p in matched)
+    return round(total / len(matched), 4)
+
+
+def compute_price_score(
+    tickers: list[str], price_sign_map: dict[str, int]
+) -> float | None:
+    """Average change_pct of theme-relevant tickers, normalized to [-1, 1]."""
+    all_tickers = _load_market_tickers()
+    if not all_tickers:
+        return None
+
+    symbol_set = {t["symbol"].upper() for t in all_tickers}
+    relevant = [
+        t for t in all_tickers if t["symbol"].upper() in {tk.upper() for tk in tickers}
+    ]
+    if not relevant:
+        return None
+
+    total_weighted = 0.0
+    total_weight = 0.0
+    for t in relevant:
+        change = float(t.get("change_pct", 0.0) or 0.0)
+        sign = price_sign_map.get(t["symbol"], 1)
+        # Normalize: 10% move = full signal
+        score = max(-1.0, min(1.0, change / 10.0)) * sign
+        total_weighted += score
+        total_weight += 1.0
+
+    return round(total_weighted / total_weight, 4)
+
+
+def compute_liquidation_score(
+    tickers: list[str], lookback_hours: int = 24
+) -> float | None:
+    """Longs vs shorts skew, inverted (crowded longs = bearish contrarian)."""
+    rows = _load_liquidations(lookback_hours)
+    if not rows:
+        return None
+
+    symbol_set = {tk.upper() for tk in tickers}
+    longs = 0.0
+    shorts = 0.0
+    for r in rows:
+        if r["symbol"].upper() in symbol_set:
+            val = float(r["usd_value"] or 0.0)
+            if r["side"] == "Long":
+                longs += val
+            else:
+                shorts += val
+
+    total = longs + shorts
+    if total == 0:
+        return None
+
+    # Inverted: longs > shorts means bearish pressure (liquidations on price drops)
+    return round((shorts - longs) / total, 4)
+
+
+def _renormalize_weights(
+    weights: dict[str, float], available: dict[str, bool]
+) -> dict[str, float]:
+    """Redistribute missing component weights proportionally."""
+    present = {k: v for k, v in weights.items() if available.get(k, False)}
+    total = sum(present.values())
+    if total == 0:
+        return {k: 0.0 for k in weights}
+    return {k: v / total for k, v in present.items()}
+
+
+def classify_direction(score: int) -> str:
+    if score > 20:
+        return "bullish"
+    if score < -20:
+        return "bearish"
+    return "neutral"
+
+
+def classify_confidence(score: int, components: list[float | None]) -> str:
+    present = [c for c in components if c is not None]
+    abs_score = abs(score)
+    if abs_score >= 60 and len(present) >= 3:
+        return "high"
+    if abs_score >= 30 and len(present) >= 2:
+        return "medium"
+    return "low"
+
+
+def detect_divergences(components: dict[str, float]) -> list[dict[str, str]]:
+    """Flag when present components have opposite signs with magnitude > 0.1."""
+    pos = [c for c in components.values() if c is not None and c > 0.1]
+    neg = [c for c in components.values() if c is not None and c < -0.1]
+    if pos and neg:
+        return [
+            {
+                "type": "contrarian",
+                "description": f"{len(pos)} bullish vs {len(neg)} bearish signals",
+            }
+        ]
+    return []
+
+
+def compute_conviction_scores() -> dict[str, Any]:
+    """Main entry point. Returns conviction scores for all themes."""
+    themes = _load_theme_definitions()
+    now = datetime.now(timezone.utc).isoformat()
+    results: list[dict[str, Any]] = []
+    divergence_alerts: list[dict[str, str]] = []
+
+    for theme in themes:
+        theme_key = theme["theme_key"]
+        keywords = theme["news_keywords"]
+        poly_keywords = theme["polymarket_keywords"]
+        ticker_keywords = theme["ticker_keywords"]
+        polarity_map = theme.get("polarity_map", {})
+        price_sign_map = theme.get("price_sign_map", {})
+
+        news_score = compute_news_score(keywords)
+        poly_score = compute_polymarket_score(poly_keywords, polarity_map)
+        price_score = compute_price_score(ticker_keywords, price_sign_map)
+        liq_score = compute_liquidation_score(ticker_keywords)
+
+        available = {
+            "news": news_score is not None,
+            "polymarket": poly_score is not None,
+            "price": price_score is not None,
+            "liquidation": liq_score is not None,
+        }
+
+        base_weights = {
+            "news": theme["weight_news"],
+            "polymarket": theme["weight_polymarket"],
+            "price": theme["weight_price"],
+            "liquidation": theme["weight_liquidation"],
+        }
+        weights = _renormalize_weights(base_weights, available)
+
+        comp_values = {
+            "news": news_score,
+            "polymarket": poly_score,
+            "price": price_score,
+            "liquidation": liq_score,
+        }
+
+        raw = sum(
+            (comp_values[k] or 0.0) * weights.get(k, 0.0) for k in comp_values
+        )
+        score = int(max(-100, min(100, round(raw * 100))))
+        direction = classify_direction(score)
+        confidence = classify_confidence(score, list(comp_values.values()))
+        divergences = detect_divergences(comp_values)
+
+        if divergences:
+            divergence_alerts.append(
+                {
+                    "theme_key": theme_key,
+                    "theme_name": theme["display_name"],
+                    "type": divergences[0]["type"],
+                    "description": divergences[0]["description"],
+                    "conviction_score": score,
+                }
+            )
+
+        results.append(
+            {
+                "theme_key": theme_key,
+                "display_name": theme["display_name"],
+                "conviction_score": score,
+                "direction": direction,
+                "confidence": confidence,
+                "components": {
+                    "news": round(news_score or 0.0, 2),
+                    "polymarket": round(poly_score or 0.0, 2),
+                    "price": round(price_score or 0.0, 2),
+                    "liquidation": round(liq_score or 0.0, 2),
+                },
+                "divergences": divergences,
+                "updated_at": now,
+            }
+        )
+
+    # Persist snapshots
+    conn = get_conn()
+    try:
+        for r in results:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO theme_snapshots (
+                    theme_key, conviction_score, direction, confidence,
+                    components_json, divergences_json, updated_at
+                ) VALUES (?,?,?,?,?,?,?)
+                """,
+                (
+                    r["theme_key"],
+                    r["conviction_score"],
+                    r["direction"],
+                    r["confidence"],
+                    json.dumps(r["components"]),
+                    json.dumps(r["divergences"]),
+                    r["updated_at"],
+                ),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "themes": results,
+        "divergence_alerts": divergence_alerts,
+        "updated_at": now,
+    }

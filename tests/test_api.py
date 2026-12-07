@@ -265,11 +265,11 @@ def test_api_keys_mcp_and_x402_gating(client: TestClient, monkeypatch: pytest.Mo
     # Free discovery on MCP works without auth
     tools_res = client.get("/mcp/tools")
     assert tools_res.status_code == 200
-    assert len(tools_res.json()["tools"]) == 6
+    assert len(tools_res.json()["tools"]) == 7
 
     list_rpc = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     assert list_rpc.status_code == 200
-    assert len(list_rpc.json()["result"]["tools"]) == 6
+    assert len(list_rpc.json()["result"]["tools"]) == 7
 
     # Calling MCP tool without Pro key returns HTTP 402 x402 PaymentRequirements
     call_unauth = client.post(
@@ -357,3 +357,31 @@ def test_api_keys_mcp_and_x402_gating(client: TestClient, monkeypatch: pytest.Mo
     assert sum_res.status_code == 200
     assert sum_res.json()["total"] >= 1
     assert any(e["event"] == "playbook_open" for e in sum_res.json()["events"])
+
+    # Conviction endpoint works
+    conv_res = client.get("/api/conviction")
+    assert conv_res.status_code == 200
+    conv_data = conv_res.json()
+    assert "themes" in conv_data
+    assert "divergence_alerts" in conv_data
+    assert "updated_at" in conv_data
+    assert isinstance(conv_data["themes"], list)
+    assert len(conv_data["themes"]) <= 5
+
+    for theme in conv_data["themes"]:
+        assert "theme_key" in theme
+        assert "display_name" in theme
+        assert "conviction_score" in theme
+        assert theme["conviction_score"] >= -100 and theme["conviction_score"] <= 100
+        assert theme["direction"] in ("bullish", "bearish", "neutral")
+        assert theme["confidence"] in ("high", "medium", "low")
+        assert "components" in theme
+        assert "divergences" in theme
+
+    # MCP tool get_macro_conviction returns 402 for unauthenticated
+    call_unauth = client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_macro_conviction", "arguments": {}}},
+    )
+    assert call_unauth.status_code == 402
+    assert call_unauth.json()["x402Version"] == 1

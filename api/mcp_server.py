@@ -7,6 +7,7 @@ import os
 from typing import Any
 
 from api.ai_service import generate_market_brief, generate_market_playbook
+from api.conviction import compute_conviction_scores
 from api.db import get_conn
 from api.query_parser import matches_query
 
@@ -67,6 +68,11 @@ MCP_TOOLS: list[dict[str, Any]] = [
     {
         "name": "get_market_playbook",
         "description": "Synthesize live prices, VIX, US10Y, Polymarket odds, calendar catalysts, and liquidations into a cross-signal Market Playbook.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "get_macro_conviction",
+        "description": "Get real-time macro conviction scores per theme with divergence alerts.",
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
@@ -193,5 +199,8 @@ async def execute_mcp_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     if name == "get_market_playbook":
         return await generate_market_playbook()
+
+    if name == "get_macro_conviction":
+        return compute_conviction_scores()
 
     raise KeyError(f"Unknown MCP tool: {name}")

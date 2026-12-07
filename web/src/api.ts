@@ -2,6 +2,7 @@ import type {
   AlertDetailResponse,
   AlertsResponse,
   CalendarEvent,
+  ConvictionResponse,
   CustomFeed,
   DebtResponse,
   DebtTrackerCountry,
@@ -167,6 +168,7 @@ export const api = {
   getDebtTracker: () => req<DebtTrackerCountry[]>('/api/debt-tracker'),
   getMarketPulse: () => req<MarketPulseResponse>('/api/market-pulse'),
   getWorldSignals: () => req<WorldSignalsResponse>('/api/world-signals'),
+  getConviction: () => req<ConvictionResponse>('/api/conviction'),
   getAiBrief: (category = 'All', refresh = false, hours = 24) =>
     req<import('./types').AiBriefResponse>(`/api/ai/brief?category=${encodeURIComponent(category)}&refresh=${refresh}&hours=${hours}`),
   getShortsScript: (category = 'All') =>
