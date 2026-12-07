@@ -9,7 +9,6 @@ import os
 import random
 import secrets
 import sqlite3
-from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -1027,9 +1026,11 @@ def list_alerts(
             where_parts.append("published_at >= ?")
             params.append(cutoff_window.isoformat())
 
-        # Note: the free-tier 5-minute delay (published_at <= cutoff_delay)
-        # is intentionally NOT pushed to SQL here, because hidden_realtime_count
-        # needs to count those rows in Python. It is still applied below.
+        if not is_pro:
+            # Free tier delay is applied in SQL so pagination stays correct.
+            where_parts.append("published_at <= ?")
+            params.append(cutoff_delay.isoformat())
+
         where_sql = "WHERE " + " AND ".join(where_parts) if where_parts else ""
 
         if sort == "top":
@@ -1037,60 +1038,59 @@ def list_alerts(
         else:
             order_sql = "ORDER BY published_at DESC"
 
-        # No SQL LIMIT: the Python-side delay, boolean query and dedupe filters
-        # need every matching row for correct totals and for later pages to be
-        # reachable. SQL still narrows by category/country/importance/window.
-        rows = conn.execute(
-            f"SELECT * FROM alerts {where_sql} {order_sql}",
-            params,
-        ).fetchall()
+        hidden_realtime_count = (
+            0
+            if is_pro
+            else conn.execute(
+                "SELECT COUNT(*) FROM alerts WHERE published_at > ?", (cutoff_delay.isoformat(),)
+            ).fetchone()[0]
+        )
+        sql_total = conn.execute(f"SELECT COUNT(*) FROM alerts {where_sql}", params).fetchone()[0]
+
+        # Publisher default images repeat across many articles; blank them so cards fall back.
+        repeated_images = {
+            row[0]
+            for row in conn.execute(
+                "SELECT image_url FROM alerts WHERE image_url != '' GROUP BY image_url HAVING COUNT(*) >= ?",
+                (DEFAULT_IMAGE_REPEAT,),
+            ).fetchall()
+        }
+
+        # Batched scan with early stop: boolean parsing and dedupe stay in Python,
+        # but a 20-item page never loads the whole table (an 11k-row scan took ~14s).
+        collected: list[dict[str, Any]] = []
+        scan_offset = 0
+        batch_size = 500
+        while len(collected) < offset + limit:
+            batch_rows = conn.execute(
+                f"SELECT * FROM alerts {where_sql} {order_sql} LIMIT ? OFFSET ?",
+                params + [batch_size, scan_offset],
+            ).fetchall()
+            if not batch_rows:
+                break
+            scan_offset += len(batch_rows)
+            for r in batch_rows:
+                item = _format_alert(r)
+                if item["image_url"] in repeated_images:
+                    item["image_url"] = ""
+                if effective_query and not matches_query(effective_query, item):
+                    continue
+                collected.append(item)
+            if settings.get("grouped_alerts", True):
+                collected = deduplicate_alerts(collected)
+            if len(batch_rows) < batch_size:
+                break
     finally:
         conn.close()
 
-    hidden_realtime_count = 0
-    filtered: list[dict[str, Any]] = []
-    # Publisher default images repeat across many articles; blank them so cards fall back.
-    image_counts = Counter(normalize_image_url(r["image_url"] or "") for r in rows if r["image_url"])
-
-    for r in rows:
-        item = _format_alert(r)
-        if item["image_url"] and image_counts[item["image_url"]] >= DEFAULT_IMAGE_REPEAT:
-            item["image_url"] = ""
-        pub_dt = datetime.fromisoformat(item["published_at"].replace("Z", "+00:00"))
-        if not is_pro and pub_dt > cutoff_delay:
-            hidden_realtime_count += 1
-            continue
-        if cutoff_window and pub_dt < cutoff_window:
-            continue
-        if effective_cats:
-            if item["category"] not in effective_cats:
-                continue
-        elif category != "All" and (scope == "feed" or not effective_query):
-            if item["category"].lower() != category.lower():
-                continue
-        if not _matches_country(item["country"], country):
-            continue
-        if item["importance_feed"] < min_importance and item["importance_overall"] < min_importance:
-            continue
-        if effective_query and not matches_query(effective_query, item):
-            continue
-        filtered.append(item)
-
-    if sort == "top":
-        filtered.sort(key=lambda x: (x["importance_feed"], x["importance_overall"], x["published_at"]), reverse=True)
-    else:
-        filtered.sort(key=lambda x: x["published_at"], reverse=True)
-
-    if settings.get("grouped_alerts", True):
-        filtered = deduplicate_alerts(filtered)
-
-    # Free anonymous cap at 20 unless signed in
-    effective_total = len(filtered)
+    # Exact total when there is no free-text query (SQL filters cover it);
+    # otherwise the count of matches found while filling the page.
+    effective_total = sql_total if not effective_query else len(collected)
     anon_gated = False
     if not user and offset + limit > 20:
         anon_gated = effective_total > 20
 
-    page_slice = filtered[offset : offset + limit]
+    page_slice = collected[offset : offset + limit]
     if not user and offset >= 20:
         page_slice = []
 

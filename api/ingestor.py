@@ -284,6 +284,11 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                             pub_dt = datetime.now(timezone.utc)
                     except Exception:
                         pub_dt = datetime.now(timezone.utc)
+                    # Never trust a feed clock far in the future: future-dated items
+                    # jump the queue and stay hidden behind the free-tier delay.
+                    now_utc = datetime.now(timezone.utc)
+                    if pub_dt > now_utc + timedelta(minutes=10):
+                        pub_dt = now_utc
 
                     summary = raw_title
                     if desc_el is not None and desc_el.text:
@@ -390,6 +395,12 @@ async def fetch_live_calendar() -> int:
                         (eid, title, cat, country, ev_date, ev_time, imp_score, fcst, prev, "", 1 if imp_score >= 75 else 0, "upcoming"),
                     )
                     inserted += 1
+                # This-week feed: drop stale rows so the calendar/dock stay current.
+                stale_cutoff = (datetime.now(timezone.utc).date() - timedelta(days=7)).isoformat()
+                conn.execute(
+                    "DELETE FROM economic_events WHERE id LIKE 'ff_%' AND event_date < ?",
+                    (stale_cutoff,),
+                )
                 conn.commit()
             finally:
                 conn.close()
