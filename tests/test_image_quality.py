@@ -87,3 +87,17 @@ def test_alerts_blank_repeated_images(client: TestClient) -> None:
     for i in range(3):
         assert items[f"zz{i}"]["image_url"] == ""
     assert items["zzuniq"]["image_url"] == "https://img.test/one-off.jpg"
+
+
+def test_stock_fallback_never_overrides_article_image() -> None:
+    from api.main import _attach_stock_fallback
+
+    pool = {"Finance": [{"url": "https://img/stock.jpg", "avg_color": "#000", "photographer": "P"}]}
+
+    with_image = {"id": "a1", "category": "Finance", "image_url": "https://img/real.jpg"}
+    _attach_stock_fallback(with_image, pool)
+    assert "fallback_image_url" not in with_image
+
+    missing_image = {"id": "a2", "category": "Finance", "image_url": ""}
+    _attach_stock_fallback(missing_image, pool)
+    assert missing_image["fallback_image_url"] == "https://img/stock.jpg"
