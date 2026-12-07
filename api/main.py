@@ -14,9 +14,10 @@ from typing import Any
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from api.ai_service import analyze_alert, answer_followup, generate_market_brief, get_perspective, translate_alert
+from api.ai_service import analyze_alert, answer_followup, generate_market_brief, generate_shorts_script, get_perspective, translate_alert
 from api.billing import (
     create_checkout_session,
     create_portal_session,
@@ -27,7 +28,8 @@ from api.billing import (
 )
 from api.db import get_conn, get_db_path, init_db
 from api.dedupe import deduplicate_alerts
-from api.notifier import validate_webhook_url
+from api.mcp_server import MCP_TOOLS, execute_mcp_tool, x402_payment_requirements
+from api.notifier import send_test_webhook, validate_webhook_url
 from api.pulse_30d import fetch_pulse_30d
 from api.rate_limit import client_ip, rate_limiter
 from api.ingestor import (
@@ -154,6 +156,9 @@ def _hash_password(password: str, salt: str) -> str:
 
 
 def _extract_token(request: Request, wg_session: str | None = Cookie(default=None)) -> str | None:
+    api_key = request.headers.get("x-api-key", "").strip()
+    if api_key:
+        return f"apikey:{api_key}"
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("bearer "):
         tok = auth[7:].strip()
@@ -192,6 +197,30 @@ def _current_user(session_token: str | None) -> dict[str, Any] | None:
         return None
     conn = get_conn()
     try:
+        if session_token.startswith("apikey:"):
+            raw_key = session_token[7:]
+            key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+            row = conn.execute(
+                """
+                SELECT u.id, u.email, u.name, u.is_pro, u.stripe_customer_id, u.subscription_status, u.created_at, k.id AS api_key_id
+                FROM api_keys k
+                JOIN users u ON u.id = k.user_id
+                WHERE k.key_hash = ?
+                """,
+                (key_hash,),
+            ).fetchone()
+            if not row:
+                return None
+            conn.execute(
+                "UPDATE api_keys SET calls_count = calls_count + 1, last_used_at = ? WHERE id = ?",
+                (datetime.now(timezone.utc).isoformat(), row["api_key_id"]),
+            )
+            conn.commit()
+            d = dict(row)
+            d.pop("api_key_id", None)
+            d["is_pro"] = bool(d["is_pro"])
+            return d
+
         row = conn.execute(
             """
             SELECT u.id, u.email, u.name, u.is_pro, u.stripe_customer_id, u.subscription_status, u.created_at
@@ -643,10 +672,11 @@ def delete_feed(feed_id: str, session_token: str | None = Depends(_extract_token
 
 class WebhookPayload(BaseModel):
     name: str = Field(min_length=1, max_length=40)
-    kind: str = Field(default="discord", pattern="^(discord|slack|json)$")
+    kind: str = Field(default="discord", pattern="^(discord|slack|telegram|json)$")
     url: str = Field(min_length=8, max_length=500)
     query: str = Field(default="", max_length=200)
     min_importance: int = Field(default=75, ge=0, le=100)
+    event_type: str = Field(default="news", pattern="^(news|liquidation_spike|osint_risk_high)$")
 
 
 @app.get("/api/webhooks")
@@ -657,7 +687,7 @@ def list_webhooks(session_token: str | None = Depends(_extract_token)) -> dict[s
     conn = get_conn()
     try:
         rows = conn.execute(
-            "SELECT id, name, kind, url, query, min_importance, enabled, created_at FROM alert_webhooks WHERE user_id = ? ORDER BY created_at DESC",
+            "SELECT id, name, kind, url, query, min_importance, event_type, enabled, created_at FROM alert_webhooks WHERE user_id = ? ORDER BY created_at DESC",
             (user["id"],),
         ).fetchall()
         items = [dict(r) for r in rows]
@@ -675,7 +705,7 @@ def create_webhook(body: WebhookPayload, session_token: str | None = Depends(_ex
         raise HTTPException(status_code=401, detail="Log in or sign up to create alert webhooks")
     settings = _get_settings(user["id"])
     if not _is_user_pro(user, settings):
-        raise HTTPException(status_code=403, detail="Real-time Discord, Slack, and JSON alert webhooks require TapePulse Pro")
+        raise HTTPException(status_code=403, detail="Real-time Discord, Slack, Telegram, and JSON alert webhooks require TapePulse Pro")
     try:
         safe_url = validate_webhook_url(body.url)
     except ValueError as exc:
@@ -686,8 +716,8 @@ def create_webhook(body: WebhookPayload, session_token: str | None = Depends(_ex
     conn = get_conn()
     try:
         conn.execute(
-            "INSERT INTO alert_webhooks (id, user_id, name, kind, url, query, min_importance, enabled, created_at) VALUES (?,?,?,?,?,?,?,1,?)",
-            (wid, user["id"], body.name.strip(), body.kind, safe_url, body.query.strip(), body.min_importance, now_iso),
+            "INSERT INTO alert_webhooks (id, user_id, name, kind, url, query, min_importance, event_type, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,1,?)",
+            (wid, user["id"], body.name.strip(), body.kind, safe_url, body.query.strip(), body.min_importance, body.event_type, now_iso),
         )
         conn.commit()
     finally:
@@ -699,9 +729,29 @@ def create_webhook(body: WebhookPayload, session_token: str | None = Depends(_ex
         "url": safe_url,
         "query": body.query.strip(),
         "min_importance": body.min_importance,
+        "event_type": body.event_type,
         "enabled": True,
         "created_at": now_iso,
     }
+
+
+@app.post("/api/webhooks/{webhook_id}/test")
+async def test_webhook(webhook_id: str, session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id, kind, url FROM alert_webhooks WHERE id = ? AND user_id = ?",
+            (webhook_id, user["id"]),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Webhook not found")
+    ok, status_code = await send_test_webhook(dict(row))
+    return {"ok": ok, "status_code": status_code}
 
 
 @app.delete("/api/webhooks/{webhook_id}")
@@ -712,6 +762,73 @@ def delete_webhook(webhook_id: str, session_token: str | None = Depends(_extract
     conn = get_conn()
     try:
         conn.execute("DELETE FROM alert_webhooks WHERE id = ? AND user_id = ?", (webhook_id, user["id"]))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True}
+
+
+class ApiKeyPayload(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
+@app.get("/api/keys")
+def list_api_keys(session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
+    if not user:
+        return {"items": []}
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT id, name, key_prefix, calls_count, last_used_at, created_at FROM api_keys WHERE user_id = ? ORDER BY created_at DESC",
+            (user["id"],),
+        ).fetchall()
+        return {"items": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/keys")
+def create_api_key(body: ApiKeyPayload, session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    user = _current_user(session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Log in or sign up to create API keys")
+    settings = _get_settings(user["id"])
+    if not _is_user_pro(user, settings):
+        raise HTTPException(status_code=403, detail="Developer & Agent API keys require TapePulse Pro")
+    raw_key = "tp_live_" + secrets.token_urlsafe(24)
+    key_prefix = raw_key[:14] + "..."
+    key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+    kid = "key_" + secrets.token_hex(4)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO api_keys (id, user_id, name, key_prefix, key_hash, created_at) VALUES (?,?,?,?,?,?)",
+            (kid, user["id"], body.name.strip(), key_prefix, key_hash, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "id": kid,
+        "name": body.name.strip(),
+        "key_prefix": key_prefix,
+        "api_key": raw_key,
+        "calls_count": 0,
+        "last_used_at": "",
+        "created_at": now_iso,
+    }
+
+
+@app.delete("/api/keys/{key_id}")
+def delete_api_key(key_id: str, session_token: str | None = Depends(_extract_token)) -> dict[str, bool]:
+    user = _current_user(session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM api_keys WHERE id = ? AND user_id = ?", (key_id, user["id"]))
         conn.commit()
     finally:
         conn.close()
@@ -1110,6 +1227,82 @@ async def get_ai_brief(
     return await generate_market_brief(category, refresh=refresh, hours=hours)
 
 
+@app.get("/api/ai/shorts-script")
+async def get_ai_shorts_script(
+    request: Request,
+    category: str = Query(default="All"),
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
+    """Generate a 45-second vertical video script from live TapePulse catalysts."""
+    _check_ai_rate(request, session_token)
+    return await generate_shorts_script(category)
+
+
+@app.get("/mcp/tools")
+def mcp_list_tools() -> dict[str, Any]:
+    """Free discovery endpoint listing all TapePulse MCP tools for AI agents."""
+    return {"tools": MCP_TOOLS}
+
+
+@app.post("/mcp")
+async def mcp_endpoint(request: Request, session_token: str | None = Depends(_extract_token)) -> Response:
+    """Streamable HTTP MCP JSON-RPC 2.0 endpoint with Pro X-API-Key and x402 HTTP 402 gating."""
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
+
+    req_id = body.get("id")
+    method = body.get("method", "")
+    params = body.get("params") or {}
+
+    if method == "initialize":
+        return JSONResponse(
+            content={
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "protocolVersion": "2024-11-05",
+                    "serverInfo": {"name": "tapepulse-mcp", "version": "1.0.0"},
+                    "capabilities": {"tools": {}},
+                },
+            }
+        )
+
+    if method == "tools/list":
+        return JSONResponse(content={"jsonrpc": "2.0", "id": req_id, "result": {"tools": MCP_TOOLS}})
+
+    if method == "tools/call":
+        user = _current_user(session_token)
+        settings = _get_settings(user["id"] if user else "anon")
+        if not _is_user_pro(user, settings):
+            return JSONResponse(
+                status_code=402,
+                content=x402_payment_requirements(str(request.url)),
+            )
+        tool_name = str(params.get("name", ""))
+        tool_args = params.get("arguments") or {}
+        try:
+            data = await execute_mcp_tool(tool_name, tool_args)
+        except KeyError as exc:
+            return JSONResponse(
+                status_code=404,
+                content={"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": str(exc)}},
+            )
+        return JSONResponse(
+            content={
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"content": [{"type": "text", "text": json.dumps(data)}]},
+            }
+        )
+
+    return JSONResponse(
+        status_code=400,
+        content={"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {method}"}},
+    )
+
+
 @app.get("/llms.txt")
 def get_llms_txt() -> Response:
     """Machine-readable API & feed guide for AI agents (Kiwi News / llms.txt convention)."""
@@ -1117,6 +1310,10 @@ def get_llms_txt() -> Response:
         "# TapePulse — Real-Time Market & Macro Wire\n\n"
         "> Real-time financial news terminal, economic calendar, live macro releases, "
         "crypto liquidations, Bitcoin halving, global sovereign debt tracker, and OSINT risk signals.\n\n"
+        "## Agentic MCP & Pro API Access\n"
+        "- `GET /mcp/tools` — Free discovery of all TapePulse MCP tools\n"
+        "- `POST /mcp` — Streamable HTTP MCP JSON-RPC 2.0 endpoint (`initialize`, `tools/list` free; `tools/call` requires Pro `X-API-Key` header or HTTP 402 x402 payment)\n"
+        "- Pass `X-API-Key: tp_live_...` on any `/api/*` or `/mcp` endpoint for zero-delay wire access and 60 req/min AI quota\n\n"
         "## Public Read Endpoints (Zero-Key)\n"
         "- `GET /api/alerts?category=All&country=All&q=&sort=latest|top&limit=20` — Filtered & deduplicated news wire\n"
         "- `GET /api/alerts/{id}` — Full alert detail + related stories\n"

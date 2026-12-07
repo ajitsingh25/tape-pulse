@@ -327,3 +327,55 @@ async def translate_alert(alert_id: str, lang: str = "Spanish") -> dict[str, Any
         }
     except Exception:
         return {"title": row["title"], "summary": row["summary"], "lang": lang, "mode": "fallback"}
+
+
+async def generate_shorts_script(category: str = "All") -> dict[str, Any]:
+    """Generate a 45-second vertical video script for YouTube Shorts, TikTok, or X."""
+    conn = get_conn()
+    try:
+        if category == "All":
+            alerts = conn.execute("SELECT source_name, title, impact_asset FROM alerts ORDER BY importance_overall DESC, published_at DESC LIMIT 5").fetchall()
+        else:
+            alerts = conn.execute(
+                "SELECT source_name, title, impact_asset FROM alerts WHERE category = ? ORDER BY importance_overall DESC, published_at DESC LIMIT 5",
+                (category,),
+            ).fetchall()
+        top_liq = conn.execute("SELECT symbol, exchange, side, usd_value FROM liquidations ORDER BY usd_value DESC LIMIT 1").fetchone()
+    finally:
+        conn.close()
+
+    headlines = [f"- [{a['source_name']}] {a['title']}" for a in alerts]
+    liq_note = (
+        f"Top liquidation: {top_liq['symbol']} {top_liq['side']} ${top_liq['usd_value']:,.0f} on {top_liq['exchange']}."
+        if top_liq
+        else "Liquidations stream active."
+    )
+    context = "\n".join(headlines) + "\n" + liq_note
+
+    try:
+        parsed = await _call_nim_json(
+            prompt=f"Category: {category}\nLive TapePulse Data:\n{context}",
+            system=(
+                "Write a punchy 45-second vertical video script for traders (YouTube Shorts / TikTok / X). "
+                'Return ONLY valid JSON with keys: "hook" (1 sentence under 15 words), '
+                '"body_points" (array of 3 short spoken lines), "cta" (1 sentence directing viewers to TapePulse).'
+            ),
+        )
+        return {
+            "hook": str(parsed.get("hook") or "Markets just shifted—here are the 3 catalysts moving money right now."),
+            "body_points": list(parsed.get("body_points") or [])[:3],
+            "cta": str(parsed.get("cta") or "Track live liquidations and real-time catalyst alerts free on TapePulse."),
+            "mode": "nvidia-nim",
+        }
+    except Exception:
+        top_title = alerts[0]["title"] if alerts else "Macro and crypto volatility is picking up across major venues."
+        return {
+            "hook": "Three market catalysts traders are watching right now.",
+            "body_points": [
+                f"First: {top_title}",
+                f"Second: {liq_note}",
+                "Third: Watch macro releases and order-book shifts in real time before the next candle closes.",
+            ],
+            "cta": "Get the live wire, liquidation heatmap, and webhook alerts on TapePulse.",
+            "mode": "fallback",
+        }

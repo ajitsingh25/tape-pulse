@@ -356,17 +356,25 @@ export function ProModal({
   const [busy, setBusy] = useState(false)
   const [webhooks, setWebhooks] = useState<import('../types').AlertWebhook[]>([])
   const [whName, setWhName] = useState('')
-  const [whKind, setWhKind] = useState<'discord' | 'slack' | 'json'>('discord')
+  const [whKind, setWhKind] = useState<'discord' | 'slack' | 'telegram' | 'json'>('discord')
+  const [whEventType, setWhEventType] = useState<'news' | 'liquidation_spike' | 'osint_risk_high'>('news')
   const [whUrl, setWhUrl] = useState('')
   const [whQuery, setWhQuery] = useState('')
   const [whMinImp, setWhMinImp] = useState(75)
   const [whErr, setWhErr] = useState<string | null>(null)
+  const [apiKeys, setApiKeys] = useState<import('../types').ApiKeyItem[]>([])
+  const [keyName, setKeyName] = useState('')
+  const [newRawKey, setNewRawKey] = useState<string | null>(null)
+  const [proTab, setProTab] = useState<'plan' | 'webhooks' | 'agent'>('plan')
+  const [shortsScript, setShortsScript] = useState<{ hook: string; body_points: string[]; cta: string } | null>(null)
+  const [shortsBusy, setShortsBusy] = useState(false)
 
   useEffect(() => {
     if (!open) return
     api.billingStatus().then(setBilling).catch(() => {})
     if (user && isPro) {
       api.getWebhooks().then((r) => setWebhooks(r.items)).catch(() => {})
+      api.getApiKeys().then((r) => setApiKeys(r.items)).catch(() => {})
     }
   }, [open, user, isPro])
 
@@ -412,6 +420,7 @@ export function ProModal({
         url: whUrl.trim(),
         query: whQuery.trim(),
         min_importance: whMinImp,
+        event_type: whEventType,
       })
       setWebhooks((prev) => [created, ...prev])
       setWhName('')
@@ -433,6 +442,51 @@ export function ProModal({
     }
   }
 
+  const handleTestWebhook = async (id: string) => {
+    try {
+      const res = await api.testWebhook(id)
+      onNotify(res.ok ? `Test delivered (HTTP ${res.status_code})` : `Webhook returned HTTP ${res.status_code}`)
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Webhook test failed')
+    }
+  }
+
+  const handleCreateKey = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!keyName.trim()) return
+    try {
+      const created = await api.createApiKey(keyName.trim())
+      setApiKeys((prev) => [created, ...prev])
+      setNewRawKey(created.api_key || null)
+      setKeyName('')
+      onNotify('API key created')
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to create API key')
+    }
+  }
+
+  const handleDeleteKey = async (id: string) => {
+    try {
+      await api.deleteApiKey(id)
+      setApiKeys((prev) => prev.filter((k) => k.id !== id))
+      onNotify('API key revoked')
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to revoke API key')
+    }
+  }
+
+  const handleGenerateShorts = async () => {
+    setShortsBusy(true)
+    try {
+      const res = await api.getShortsScript('All')
+      setShortsScript(res)
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to generate script')
+    } finally {
+      setShortsBusy(false)
+    }
+  }
+
   const stripeReady = Boolean(billing?.stripe_configured)
   const devMode = Boolean(billing?.dev_mode)
 
@@ -441,14 +495,40 @@ export function ProModal({
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
         <div className="flex items-center gap-2">
           <Zap className="h-4 w-4 text-[var(--accent-amber)]" />
-          <h1 id="pro-title" className="text-base font-bold">TapePulse Pro — Real-Time Market Access</h1>
+          <h1 id="pro-title" className="text-base font-bold text-[var(--text-primary)]">TapePulse Pro — Real-Time & Agent Access</h1>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="p-1 text-[var(--text-muted)] cursor-pointer">
+        <button type="button" onClick={onClose} aria-label="Close" className="p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">
           <X className="h-4 w-4" />
         </button>
       </div>
-      <div className="max-h-[80vh] space-y-4 overflow-y-auto p-5">
-        <div className="flex items-center justify-center gap-1 rounded-full bg-[var(--bg-elevated)] p-1 text-xs">
+      <div className="border-b border-[var(--border-subtle)] px-5 py-2.5">
+        <div role="tablist" aria-label="Pro sections" className="flex items-center gap-2 text-xs">
+          {[
+            { id: 'plan' as const, label: 'Plan & Billing' },
+            { id: 'webhooks' as const, label: 'Webhooks & Signals' },
+            { id: 'agent' as const, label: 'Agent API & Growth' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={proTab === t.id}
+              type="button"
+              onClick={() => setProTab(t.id)}
+              className={`rounded-lg px-3 py-1.5 font-semibold transition-colors cursor-pointer ${
+                proTab === t.id
+                  ? 'bg-[var(--text-primary)] text-[var(--bg-app)]'
+                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5 leading-relaxed">
+        {proTab === 'plan' && (
+          <>
+        <div className="flex items-center justify-center gap-2 rounded-full bg-[var(--bg-elevated)] p-1 text-xs">
           <button
             type="button"
             onClick={() => setYearly(false)}
@@ -518,13 +598,20 @@ export function ProModal({
               {isPro ? 'Switch back to Free Tier (5 min delay)' : 'Activate Local Pro Demo (Dev Mode)'}
             </button>
           ) : (
-            <div className="mt-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-center text-xs text-[var(--text-muted)]">
+            <div className="mt-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-center text-xs text-[var(--text-secondary)]">
               Stripe Checkout is not configured yet on this server. Add Stripe keys in Render to enable live subscriptions.
             </div>
           )}
         </div>
+          </>
+        )}
 
-        {isPro && user && (
+        {proTab === 'webhooks' && (
+          !isPro || !user ? (
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--text-secondary)]">
+              Real-time Discord, Slack, Telegram, and JSON push webhooks require an active Pro account. Switch to the Plan & Billing tab to upgrade.
+            </div>
+          ) : (
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
             <div className="mb-2 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
               Pro Real-Time Alert Webhooks
@@ -540,14 +627,24 @@ export function ProModal({
                 />
                 <select
                   value={whKind}
-                  onChange={(e) => setWhKind(e.target.value as 'discord' | 'slack' | 'json')}
+                  onChange={(e) => setWhKind(e.target.value as 'discord' | 'slack' | 'telegram' | 'json')}
                   className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1.5"
                 >
                   <option value="discord">Discord</option>
                   <option value="slack">Slack</option>
+                  <option value="telegram">Telegram</option>
                   <option value="json">JSON</option>
                 </select>
               </div>
+              <select
+                value={whEventType}
+                onChange={(e) => setWhEventType(e.target.value as 'news' | 'liquidation_spike' | 'osint_risk_high')}
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+              >
+                <option value="news">Event: Breaking News Catalyst</option>
+                <option value="liquidation_spike">Event: Liquidation Spike (≥$250K)</option>
+                <option value="osint_risk_high">Event: OSINT Risk Index Alert</option>
+              </select>
               <input
                 required
                 type="url"
@@ -586,17 +683,154 @@ export function ProModal({
                   <div key={w.id} className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs">
                     <div className="min-w-0 truncate">
                       <span className="font-semibold">{w.name}</span>
-                      <span className="ml-2 text-[var(--text-muted)]">{w.kind} • ≥{w.min_importance}</span>
+                      <span className="ml-2 text-[var(--text-muted)]">{w.kind} • {w.event_type || 'news'} • ≥{w.min_importance}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleTestWebhook(w.id)}
+                        className="text-[var(--accent-bright)] hover:underline cursor-pointer"
+                      >
+                        Test
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteWebhook(w.id)}
+                        className="text-[var(--accent-red)] hover:underline cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          )
+        )}
+
+        {proTab === 'agent' && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <div className="mb-1 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                Daily 45s Shorts Script (Organic Growth)
+              </div>
+              <p className="mb-3 text-xs text-[var(--text-secondary)]">
+                Turn live TapePulse catalysts and top liquidations into a ready-to-record YouTube Shorts, TikTok, or X script.
+              </p>
+              <button
+                type="button"
+                disabled={shortsBusy}
+                onClick={handleGenerateShorts}
+                className="w-full rounded-lg bg-[var(--accent)] py-2 text-xs font-semibold text-[#09120d] hover:bg-[var(--accent-bright)] cursor-pointer disabled:opacity-50"
+              >
+                {shortsBusy ? 'Generating Script...' : 'Generate Daily Shorts Script'}
+              </button>
+              {shortsScript && (
+                <div className="mt-3 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs text-[var(--text-primary)]">
+                  <div><span className="font-bold text-[var(--accent-bright)]">Hook:</span> {shortsScript.hook}</div>
+                  {shortsScript.body_points.map((pt, i) => (
+                    <div key={i}><span className="font-bold">{i + 1}.</span> {pt}</div>
+                  ))}
+                  <div><span className="font-bold text-[var(--accent-amber)]">CTA:</span> {shortsScript.cta}</div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const text = [shortsScript.hook, ...shortsScript.body_points, shortsScript.cta].join('\n\n')
+                      navigator.clipboard?.writeText(text)
+                      onNotify('Shorts script copied to clipboard')
+                    }}
+                    className="mt-1 rounded-lg border border-[var(--border-strong)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--bg-hover)] cursor-pointer"
+                  >
+                    Copy Full Script
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <div className="mb-1 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                n8n / Make Quick-Connect
+              </div>
+              <p className="mb-2 text-xs text-[var(--text-secondary)]">
+                Use a JSON webhook in the Webhooks tab or call <code className="text-[var(--text-primary)]">POST /mcp</code> with your Pro API key.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const snippet = JSON.stringify(
+                    {
+                      name: 'TapePulse MCP Call',
+                      method: 'POST',
+                      url: 'https://tapepulse-api.onrender.com/mcp',
+                      headers: { 'X-API-Key': 'YOUR_TP_LIVE_KEY' },
+                      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_realtime_wire', arguments: { min_importance: 75, limit: 10 } } },
+                    },
+                    null,
+                    2,
+                  )
+                  navigator.clipboard?.writeText(snippet)
+                  onNotify('n8n HTTP Request config copied')
+                }}
+                className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                Copy n8n HTTP Request JSON
+              </button>
+            </div>
+
+            {isPro && user ? (
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+            <div className="mb-1 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              Agent & Developer API Keys (MCP / REST)
+            </div>
+            <div className="mb-2 text-[11px] text-[var(--text-muted)]">
+              Use <code className="text-[var(--text-primary)]">X-API-Key</code> on <code className="text-[var(--text-primary)]">/mcp</code> or <code className="text-[var(--text-primary)]">/api/*</code> for zero-delay agent feeds.
+            </div>
+            <form onSubmit={handleCreateKey} className="flex gap-2 text-xs">
+              <input
+                required
+                value={keyName}
+                onChange={(e) => setKeyName(e.target.value)}
+                placeholder="Key label (e.g. Trading Bot)"
+                className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-[var(--accent)] px-3 py-1.5 font-semibold text-[#09120d] hover:bg-[var(--accent-bright)] cursor-pointer"
+              >
+                Create Key
+              </button>
+            </form>
+            {newRawKey && (
+              <div className="mt-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-pill)]/50 p-2 text-[11px]">
+                <div className="font-semibold text-[var(--accent-bright)]">Copy your key now (shown once):</div>
+                <div className="mt-1 break-all font-mono">{newRawKey}</div>
+              </div>
+            )}
+            {apiKeys.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                {apiKeys.map((k) => (
+                  <div key={k.id} className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs">
+                    <div className="min-w-0 truncate">
+                      <span className="font-semibold">{k.name}</span>
+                      <span className="ml-2 font-mono text-[var(--text-muted)]">{k.key_prefix}</span>
+                      <span className="ml-2 text-[var(--text-muted)]">({k.calls_count} calls)</span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleDeleteWebhook(w.id)}
+                      onClick={() => handleDeleteKey(k.id)}
                       className="ml-2 text-[var(--accent-red)] hover:underline cursor-pointer"
                     >
-                      Remove
+                      Revoke
                     </button>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+            ) : (
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-xs text-[var(--text-secondary)]">
+                Sign in with a Pro account to generate <code className="text-[var(--text-primary)]">tp_live_</code> API keys for MCP and n8n automation.
               </div>
             )}
           </div>

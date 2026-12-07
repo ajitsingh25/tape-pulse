@@ -467,6 +467,36 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
           </div>
         </aside>
       </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
+        <span>Trade or hedge these liquidation flows on partner venues (affiliate links):</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={import.meta.env.VITE_AFFILIATE_BYBIT || 'https://www.bybit.com/'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-semibold text-[var(--text-primary)] hover:border-[var(--accent-border)]"
+          >
+            Bybit Perps
+          </a>
+          <a
+            href={import.meta.env.VITE_AFFILIATE_OKX || 'https://www.okx.com/'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-semibold text-[var(--text-primary)] hover:border-[var(--accent-border)]"
+          >
+            OKX Futures
+          </a>
+          <a
+            href={import.meta.env.VITE_AFFILIATE_POLYMARKET || 'https://polymarket.com/'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-semibold text-[var(--text-primary)] hover:border-[var(--accent-border)]"
+          >
+            Polymarket Odds
+          </a>
+        </div>
+      </div>
     </div>
   )
 }

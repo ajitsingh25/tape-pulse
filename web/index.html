@@ -19,14 +19,57 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": "TapePulse",
-        "description": "Real-time financial news terminal and macro/crypto market intelligence platform.",
-        "potentialAction": {
-          "@type": "SearchAction",
-          "target": "/?q={search_term_string}",
-          "query-input": "required name=search_term_string"
-        }
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "TapePulse",
+            "url": "https://tape-pulse.vercel.app",
+            "description": "Real-time financial news terminal and macro/crypto market intelligence platform.",
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://tape-pulse.vercel.app/?q={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "TapePulse Market Terminal",
+            "applicationCategory": "FinanceApplication",
+            "operatingSystem": "Web",
+            "offers": [
+              { "@type": "Offer", "price": "0", "priceCurrency": "USD", "name": "Free Tier" },
+              { "@type": "Offer", "price": "29.00", "priceCurrency": "USD", "name": "TapePulse Pro" }
+            ]
+          },
+          {
+            "@type": "Dataset",
+            "name": "TapePulse Live Macro, Debt & Crypto Liquidations Feed",
+            "description": "Real-time 12-exchange crypto futures liquidations, US Treasury national debt clock, IMF/World Bank debt-to-GDP rankings, and 84 financial RSS feeds.",
+            "isAccessibleForFree": true,
+            "creator": { "@type": "Organization", "name": "TapePulse" }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is TapePulse?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "TapePulse is a real-time financial news terminal combining 84 verified RSS feeds, live crypto futures liquidations, an economic calendar, US national debt tracking, and AI market briefs."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How can AI agents and trading bots connect to TapePulse?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "AI agents can discover tools via /llms.txt or GET /mcp/tools and execute real-time market queries via POST /mcp using a Pro X-API-Key or x402 payment."
+                }
+              }
+            ]
+          }
+        ]
       }
     </script>
   </head>

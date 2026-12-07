@@ -18,7 +18,7 @@ import websockets
 from api.db import get_conn
 from api.dedupe import is_similar_headline, title_tokens
 from api.image_enrichment import enrich_missing_images
-from api.notifier import dispatch_alert_webhooks
+from api.notifier import dispatch_alert_webhooks, dispatch_signal_webhooks
 from api.world_sources import (
     WORLDMONITOR_RSS_FEEDS,
     fetch_world_signals_payload,
@@ -613,6 +613,10 @@ async def listen_okx_liquidations(
                             finally:
                                 conn.close()
                             await broadcast({"type": "liquidation", "data": row})
+                        if usd >= 250_000:
+                            asyncio.create_task(dispatch_signal_webhooks("liquidation_spike", row, min_score=80))
+                            if usd >= 250_000:
+                                asyncio.create_task(dispatch_signal_webhooks("liquidation_spike", row, min_score=80))
         except Exception:
             if not stop_event.is_set():
                 await asyncio.sleep(5)
@@ -654,6 +658,8 @@ async def listen_bybit_liquidations(
                         finally:
                             conn.close()
                         await broadcast({"type": "liquidation", "data": row})
+                        if usd >= 250_000:
+                            asyncio.create_task(dispatch_signal_webhooks("liquidation_spike", row, min_score=80))
         except Exception:
             if not stop_event.is_set():
                 await asyncio.sleep(5)

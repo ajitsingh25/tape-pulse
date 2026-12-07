@@ -108,12 +108,27 @@ export const api = {
   createBillingPortal: () =>
     req<{ portal_url: string }>('/api/billing/portal', { method: 'POST' }),
   getWebhooks: () => req<{ items: import('./types').AlertWebhook[] }>('/api/webhooks'),
-  createWebhook: (payload: { name: string; kind: 'discord' | 'slack' | 'json'; url: string; query: string; min_importance: number }) =>
+  createWebhook: (payload: {
+    name: string
+    kind: 'discord' | 'slack' | 'telegram' | 'json'
+    url: string
+    query: string
+    min_importance: number
+    event_type?: 'news' | 'liquidation_spike' | 'osint_risk_high'
+  }) =>
     req<import('./types').AlertWebhook>('/api/webhooks', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  testWebhook: (id: string) => req<{ ok: boolean; status_code: number }>(`/api/webhooks/${id}/test`, { method: 'POST' }),
   deleteWebhook: (id: string) => req<{ ok: boolean }>(`/api/webhooks/${id}`, { method: 'DELETE' }),
+  getApiKeys: () => req<{ items: import('./types').ApiKeyItem[] }>('/api/keys'),
+  createApiKey: (name: string) =>
+    req<import('./types').ApiKeyItem>('/api/keys', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  deleteApiKey: (id: string) => req<{ ok: boolean }>(`/api/keys/${id}`, { method: 'DELETE' }),
   updateSettings: (patch: Partial<UserSettings>) =>
     req<UserSettings>('/api/settings', {
       method: 'PUT',
@@ -154,6 +169,8 @@ export const api = {
   getWorldSignals: () => req<WorldSignalsResponse>('/api/world-signals'),
   getAiBrief: (category = 'All', refresh = false, hours = 24) =>
     req<import('./types').AiBriefResponse>(`/api/ai/brief?category=${encodeURIComponent(category)}&refresh=${refresh}&hours=${hours}`),
+  getShortsScript: (category = 'All') =>
+    req<{ hook: string; body_points: string[]; cta: string; mode: string }>(`/api/ai/shorts-script?category=${encodeURIComponent(category)}`),
   analyzeAlert: (id: string) => req<import('./types').AiAnalyzeResponse>(`/api/ai/analyze/${id}`, { method: 'POST' }),
   getPerspective: (id: string) => req<import('./types').AiPerspectiveResponse>(`/api/ai/perspective/${id}`, { method: 'POST' }),
   translateAlert: (id: string, lang: string) =>

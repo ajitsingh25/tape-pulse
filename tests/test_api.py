@@ -243,3 +243,90 @@ def test_bearer_auth_webhooks_stripe_and_rate_limit(client: TestClient, monkeypa
             break
     else:
         pytest.fail("Expected 429 rate limit on repeated login attempts")
+
+
+def test_api_keys_mcp_and_x402_gating(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import hashlib
+    import hmac
+    import json
+    import time
+
+    # Free discovery on MCP works without auth
+    tools_res = client.get("/mcp/tools")
+    assert tools_res.status_code == 200
+    assert len(tools_res.json()["tools"]) == 5
+
+    list_rpc = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert list_rpc.status_code == 200
+    assert len(list_rpc.json()["result"]["tools"]) == 5
+
+    # Calling MCP tool without Pro key returns HTTP 402 x402 PaymentRequirements
+    call_unauth = client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "get_realtime_wire", "arguments": {"limit": 5}}},
+    )
+    assert call_unauth.status_code == 402
+    assert call_unauth.json()["x402Version"] == 1
+    assert len(call_unauth.json()["accepts"]) == 1
+
+    # Sign up and upgrade user via Stripe webhook
+    su = client.post("/api/auth/signup", json={"email": "agent@watch.test", "password": "secret123"})
+    uid = su.json()["user"]["id"]
+    token = su.json()["token"]
+    auth_h = {"Authorization": f"Bearer {token}"}
+
+    # Free user cannot create API key
+    assert client.post("/api/keys", json={"name": "Bot"}, headers=auth_h).status_code == 403
+
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_mcp_test")
+    ev = json.dumps({"type": "checkout.session.completed", "data": {"object": {"client_reference_id": uid, "customer": "cus_mcp"}}}).encode()
+    ts = str(int(time.time()))
+    sig = hmac.new(b"whsec_mcp_test", f"{ts}.".encode() + ev, hashlib.sha256).hexdigest()
+    assert client.post("/api/billing/webhook", content=ev, headers={"stripe-signature": f"t={ts},v1={sig}"}).status_code == 200
+
+    # Pro user creates API key and Telegram liquidation_spike webhook
+    kres = client.post("/api/keys", json={"name": "Claude Bot"}, headers=auth_h)
+    assert kres.status_code == 200
+    raw_key = kres.json()["api_key"]
+    key_id = kres.json()["id"]
+    assert raw_key.startswith("tp_live_")
+
+    tg_wh = client.post(
+        "/api/webhooks",
+        json={
+            "name": "TG Liqs",
+            "kind": "telegram",
+            "url": "https://api.telegram.org/bot123/sendMessage?chat_id=1",
+            "event_type": "liquidation_spike",
+            "min_importance": 80,
+        },
+        headers=auth_h,
+    )
+    assert tg_wh.status_code == 200
+    assert tg_wh.json()["event_type"] == "liquidation_spike"
+
+    # Using X-API-Key unlocks real-time wire & MCP tools/call
+    client.cookies.clear()
+    alerts_pro = client.get("/api/alerts?limit=5", headers={"X-API-Key": raw_key})
+    assert alerts_pro.status_code == 200
+    assert alerts_pro.json()["delayed_minutes"] == 0
+
+    call_pro = client.post(
+        "/mcp",
+        json={"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_liquidation_heatmap", "arguments": {"window": "24h"}}},
+        headers={"X-API-Key": raw_key},
+    )
+    assert call_pro.status_code == 200
+    payload_text = call_pro.json()["result"]["content"][0]["text"]
+    assert "total_usd" in json.loads(payload_text)
+
+    # Key usage count incremented & revocation works
+    keys_list = client.get("/api/keys", headers=auth_h).json()["items"]
+    assert keys_list[0]["calls_count"] >= 2
+    assert client.delete(f"/api/keys/{key_id}", headers=auth_h).status_code == 200
+
+    # Daily Shorts script endpoint works (either NVIDIA NIM or fallback)
+    shorts = client.get("/api/ai/shorts-script", headers={"X-API-Key": raw_key} if False else auth_h)
+    assert shorts.status_code == 200
+    sdata = shorts.json()
+    assert "hook" in sdata and "cta" in sdata and len(sdata["body_points"]) >= 1

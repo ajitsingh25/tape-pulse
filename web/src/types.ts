@@ -190,11 +190,22 @@ export interface BillingStatus {
 export interface AlertWebhook {
   id: string
   name: string
-  kind: 'discord' | 'slack' | 'json'
+  kind: 'discord' | 'slack' | 'telegram' | 'json'
   url: string
   query: string
   min_importance: number
+  event_type?: 'news' | 'liquidation_spike' | 'osint_risk_high'
   enabled: boolean
+  created_at: string
+}
+
+export interface ApiKeyItem {
+  id: string
+  name: string
+  key_prefix: string
+  api_key?: string
+  calls_count: number
+  last_used_at: string
   created_at: string
 }
 

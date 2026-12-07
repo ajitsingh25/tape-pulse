@@ -130,7 +130,19 @@ def init_db(conn: sqlite3.Connection) -> None:
             url TEXT NOT NULL,
             query TEXT NOT NULL DEFAULT '',
             min_importance INTEGER NOT NULL DEFAULT 75,
+            event_type TEXT NOT NULL DEFAULT 'news',
             enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS api_keys (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            key_prefix TEXT NOT NULL,
+            key_hash TEXT UNIQUE NOT NULL,
+            calls_count INTEGER NOT NULL DEFAULT 0,
+            last_used_at TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         );
 
@@ -178,4 +190,7 @@ def init_db(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE users ADD COLUMN stripe_customer_id TEXT NOT NULL DEFAULT ''")
     if "subscription_status" not in user_cols:
         conn.execute("ALTER TABLE users ADD COLUMN subscription_status TEXT NOT NULL DEFAULT 'free'")
+    wh_cols = {r[1] for r in conn.execute("PRAGMA table_info(alert_webhooks)").fetchall()}
+    if "event_type" not in wh_cols:
+        conn.execute("ALTER TABLE alert_webhooks ADD COLUMN event_type TEXT NOT NULL DEFAULT 'news'")
     conn.commit()
