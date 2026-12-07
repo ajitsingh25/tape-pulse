@@ -11,6 +11,15 @@ function biasBadge(bias: string) {
   return 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30'
 }
 
+/** Safe numeric formatting: API fields typed as number can still be missing at runtime. */
+function fmtNum(value: unknown, digits = 2): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : '--'
+}
+
+function fmtUsd(value: unknown): string {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString() : '--'
+}
+
 export function PlaybookPage() {
   const [data, setData] = useState<MarketPlaybookResponse | null>(null)
   const [conviction, setConviction] = useState<ConvictionResponse | null>(null)
@@ -25,7 +34,8 @@ export function PlaybookPage() {
     try {
       const [playbookRes, convictionRes] = await Promise.all([
         api.getPlaybook(refresh),
-        api.getConviction(),
+        // Conviction is an enhancement: never fail the whole page if its endpoint is unavailable.
+        api.getConviction().catch(() => null),
       ])
       setData(playbookRes)
       setConviction(convictionRes)
@@ -82,11 +92,11 @@ export function PlaybookPage() {
               <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Market Regime</div>
               <div className="mt-1.5 text-lg font-bold text-[var(--text-primary)]">{data.regime}</div>
               <div className="mt-2 flex flex-wrap gap-2 text-xs font-mono-num text-[var(--text-secondary)]">
-                <span>VIX {data.snapshot.vix.toFixed(2)}</span>
+                <span>VIX {fmtNum(data.snapshot.vix)}</span>
                 <span>•</span>
-                <span>US10Y {data.snapshot.us10y.toFixed(2)}%</span>
+                <span>US10Y {fmtNum(data.snapshot.us10y)}%</span>
                 <span>•</span>
-                <span>F&amp;G {data.snapshot.fear_greed}/100</span>
+                <span>F&G {data.snapshot.fear_greed}/100</span>
               </div>
             </div>
 
@@ -97,14 +107,14 @@ export function PlaybookPage() {
               </div>
               <div className="mt-1.5 text-lg font-bold text-[var(--text-primary)]">{data.positioning_skew}</div>
               <div className="mt-2 text-xs font-mono-num text-[var(--text-secondary)]">
-                24h Liquidations: ${data.snapshot.liq_24h_usd.toLocaleString()}
+                24h Liquidations: {fmtUsd(data.snapshot.liq_24h_usd)}
               </div>
             </div>
 
             <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                 <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-                <span>Next Catalyst &amp; Odds</span>
+                <span>Next Catalyst & Odds</span>
               </div>
               {data.next_catalyst ? (
                 <div className="mt-1.5 text-sm font-bold text-[var(--text-primary)]">
@@ -113,7 +123,7 @@ export function PlaybookPage() {
               ) : (
                 <div className="mt-1.5 text-sm font-bold text-[var(--text-primary)]">No imminent high-impact print</div>
               )}
-              <div className="mt-1.5 truncate text-xs text-[var(--text-secondary)]">
+              <div className="mt-1.5 truncate text-xs text-[var(--text-muted)]">
                 {data.top_polymarket
                   ? `Polymarket: ${data.top_polymarket.title} (${data.top_polymarket.yes_pct}% Yes)`
                   : 'Watching macro & rate expectations'}
@@ -128,7 +138,7 @@ export function PlaybookPage() {
               <div className="mt-4 grid gap-2.5 md:grid-cols-2">
                 {data.divergences.map((div, idx) => (
                   <div key={idx} className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 p-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-amber)]" />
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--accent-amber)]" />
                     <span>{div}</span>
                   </div>
                 ))}
@@ -153,7 +163,7 @@ export function PlaybookPage() {
                 >
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      {theme.theme_key.replace(/_/g, ' ')}
+                      {theme.display_name}
                     </span>
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded ${
@@ -178,16 +188,19 @@ export function PlaybookPage() {
                       { key: 'price', label: 'Price' },
                       { key: 'liquidation', label: 'Liq' },
                     ].map((k) => {
-                      const val = theme.components[k as unknown as keyof typeof theme.components]
+                      const val =
+                        theme.components[k.key as keyof typeof theme.components] ?? 0
                       return (
-                        <div key={String(k.key)} className="text-[9px]">
-                          <div className="text-[var(--text-muted)] uppercase tracking-wider">{k.label}</div>
+                        <div key={k.key} className="text-[9px]">
+                          <div className="text-[var(--text-muted)] uppercase tracking-wider">
+                            {k.label}
+                          </div>
                           <div className="font-mono text-[10px] font-bold">
-                            {val >= 0 ? '+' : ''}{val.toFixed(2)}
+                            {val >= 0 ? '+' : ''}{fmtNum(val)}
                           </div>
                         </div>
-                      )}
-                    )}
+                      )
+                    })}
                   </div>
                 </article>
               ))}
@@ -196,7 +209,7 @@ export function PlaybookPage() {
 
           <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
             <div className="border-b border-[var(--border-subtle)] px-5 py-3.5">
-              <h2 className="text-sm font-bold text-[var(--text-primary)]">Asset &amp; Macro Watchlist Scenarios</h2>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">Asset & Macro Watchlist Scenarios</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -229,7 +242,6 @@ export function PlaybookPage() {
               </table>
             </div>
           </div>
-
           <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 text-[11px] text-[var(--text-muted)]">
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
             <span>{data.risk_note}</span>

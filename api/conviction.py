@@ -91,14 +91,26 @@ def _load_liquidations(window_hours: int = 24) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def _tokenize(text: str) -> set[str]:
-    """Word-boundary tokenization to avoid substring false positives."""
-    return set(re.findall(r"[a-z0-9]{2,}", text.lower()))
-
-
 def _matches_any(text: str, keywords: list[str]) -> bool:
-    tokens = _tokenize(text)
-    return any(k.lower() in tokens for k in keywords)
+    """Word-boundary matching that also supports multi-word phrases.
+
+    A single-word keyword must equal a token; a phrase must appear as a
+    contiguous token sequence ("natural gas" matches, "gas natural" does not).
+    """
+    text_tokens = re.findall(r"[a-z0-9]{2,}", text.lower())
+    token_set = set(text_tokens)
+    for keyword in keywords:
+        kw_tokens = re.findall(r"[a-z0-9]{2,}", keyword.lower())
+        if not kw_tokens:
+            continue
+        if len(kw_tokens) == 1:
+            if kw_tokens[0] in token_set:
+                return True
+            continue
+        n = len(kw_tokens)
+        if any(text_tokens[i : i + n] == kw_tokens for i in range(len(text_tokens) - n + 1)):
+            return True
+    return False
 
 
 def compute_news_score(keywords: list[str], lookback_hours: int = 24) -> float | None:
@@ -155,7 +167,13 @@ def compute_polymarket_score(
         title = str(m.get("title", ""))
         if _matches_any(title, keywords):
             yes_pct = float(m.get("yes_pct", 50.0) or 50.0)
-            polarity = polarity_map.get(title, 1)
+            polarity = 1
+            for tag, tag_polarity in polarity_map.items():
+                # Titles drift daily; apply a tag when all of its words appear in the title.
+                tag_tokens = set(re.findall(r"[a-z0-9]{2,}", tag.lower()))
+                if tag_tokens and tag_tokens <= set(re.findall(r"[a-z0-9]{2,}", title.lower())):
+                    polarity = int(tag_polarity)
+                    break
             matched.append((yes_pct, polarity))
 
     if not matched:
