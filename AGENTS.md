@@ -23,6 +23,13 @@ make logs      # tail recent backend & frontend logs
 
 ## Deployment (Render backend + Vercel/Cloudflare frontend)
 
+### Quick Production Deploy (for AI Agents)
+1. Verify locally first: `uv run pytest -v tests/` and `npm --prefix web run build`.
+2. Check local-only deployment IDs and CLI commands in `docs/DEPLOY_LOCAL.md` (gitignored, do not push).
+3. Commit and `git push origin main` — Vercel automatically builds and deploys `web/` to production (`https://tape-pulse.vercel.app`). Do not run `vercel --prod` from inside `web/` because Vercel's Root Directory is already configured as `web`.
+4. Trigger backend deploy on Render via CLI (`render deploys create <service-id> --confirm --wait` using the service ID in `docs/DEPLOY_LOCAL.md`).
+5. Verify live health: check `https://tape-pulse.vercel.app` and `https://tapepulse-api.onrender.com/api/health`.
+
 ### Backend — Render (free web service)
 1. Create a **Web Service** on Render, connect the `ajitsingh25/tape-pulse` repo, root directory `/`.
 2. Build command: `uv sync`
