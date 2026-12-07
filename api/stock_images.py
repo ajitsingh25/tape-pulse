@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import hashlib
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
 
-from api.db import get_conn
+from api.db import get_conn, get_db_path
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/v1/search"
 STOCK_TTL = timedelta(days=7)
@@ -33,7 +34,7 @@ CATEGORY_QUERIES: dict[str, str] = {
     "Politics": "government capitol building",
 }
 
-_pool_cache: tuple[float, dict[str, list[dict[str, Any]]]] | None = None
+_pool_cache: dict[str, tuple[float, dict[str, list[dict[str, Any]]]]] = {}
 
 
 def _api_key() -> str:
@@ -125,18 +126,16 @@ async def refresh_stock_images(force: bool = False) -> int:
 
 
 def _invalidate_pool_cache() -> None:
-    global _pool_cache
-    _pool_cache = None
+    _pool_cache.clear()
 
 
 def get_stock_pool() -> dict[str, list[dict[str, Any]]]:
-    """Return the cached category -> photos map (re-read from SQLite every minute)."""
-    global _pool_cache
-    import time
-
+    """Return the cached category -> photos map, re-read from SQLite every minute."""
+    key = str(get_db_path())
     now = time.monotonic()
-    if _pool_cache and now - _pool_cache[0] < _POOL_CACHE_TTL:
-        return _pool_cache[1]
+    cached = _pool_cache.get(key)
+    if cached and now - cached[0] < _POOL_CACHE_TTL:
+        return cached[1]
 
     conn = get_conn()
     try:
@@ -150,7 +149,7 @@ def get_stock_pool() -> dict[str, list[dict[str, Any]]]:
     pool: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
         pool.setdefault(row["category"], []).append(dict(row))
-    _pool_cache = (now, pool)
+    _pool_cache[key] = (now, pool)
     return pool
 
 
