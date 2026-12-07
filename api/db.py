@@ -10,6 +10,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Bump when default theme definitions change so existing databases re-seed.
+THEME_SEED_VERSION = 1
+
 
 def get_db_path() -> Path:
     env_path = os.environ.get("TAPE_PULSE_DB_PATH")
@@ -258,7 +261,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             "theme_key": "fed_rates",
             "display_name": "Fed & Rates",
             "news_keywords": json.dumps(["fed", "fomc", "powell", "cpi", "inflation", "treasury", "yield", "rate"]),
-            "polymarket_keywords": json.dumps(["rate decision", "fed funds", "fomc"]),
+            "polymarket_keywords": json.dumps(["fed", "fomc", "rate", "recession", "inflation", "powell"]),
             "ticker_keywords": json.dumps(["US10Y", "DXY", "NASDAQ"]),
             "polarity_map": json.dumps({"Will Federal Reserve cut rates?": -1, "Will Fed cut rates?": -1}),
             "price_sign_map": json.dumps({"US10Y": -1, "DXY": -1, "NASDAQ": 1}),
@@ -271,7 +274,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             "theme_key": "btc_crypto",
             "display_name": "Bitcoin & Crypto",
             "news_keywords": json.dumps(["bitcoin", "btc", "ethereum", "etf", "crypto", "spot etf"]),
-            "polymarket_keywords": json.dumps(["bitcoin price", "btc", "ethereum"]),
+            "polymarket_keywords": json.dumps(["bitcoin", "btc", "ethereum", "crypto"]),
             "ticker_keywords": json.dumps(["BTC", "ETH"]),
             "polarity_map": json.dumps({}),
             "price_sign_map": json.dumps({"BTC": 1, "ETH": 1}),
@@ -284,7 +287,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             "theme_key": "geopolitics",
             "display_name": "Geopolitics",
             "news_keywords": json.dumps(["ukraine", "gaza", "iran", "china", "taiwan", "nato", "sanctions", "war"]),
-            "polymarket_keywords": json.dumps(["ukraine", "gaza", "iran", "israel", "taiwan"]),
+            "polymarket_keywords": json.dumps(["ukraine", "gaza", "iran", "israel", "taiwan", "russia", "china", "war"]),
             "ticker_keywords": json.dumps(["GOLD", "WTI OIL"]),
             "polarity_map": json.dumps({}),
             "price_sign_map": json.dumps({"GOLD": 1, "WTI OIL": 1}),
@@ -297,7 +300,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             "theme_key": "ai_tech",
             "display_name": "AI & Tech",
             "news_keywords": json.dumps(["nvidia", "chip", "ai", "openai", "semiconductor", "tech"]),
-            "polymarket_keywords": json.dumps(["nvidia", "ai bubble", "chip"]),
+            "polymarket_keywords": json.dumps(["nvidia", "ai", "openai", "chip", "semiconductor"]),
             "ticker_keywords": json.dumps(["NVDA"]),
             "polarity_map": json.dumps({}),
             "price_sign_map": json.dumps({"NVDA": 1}),
@@ -310,7 +313,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             "theme_key": "energy",
             "display_name": "Energy",
             "news_keywords": json.dumps(["oil", "opec", "lng", "crude", "natural gas", "petroleum"]),
-            "polymarket_keywords": json.dumps(["oil price", "opec", "crude"]),
+            "polymarket_keywords": json.dumps(["oil", "opec", "crude", "gas"]),
             "ticker_keywords": json.dumps(["WTI OIL"]),
             "polarity_map": json.dumps({}),
             "price_sign_map": json.dumps({"WTI OIL": 1}),
@@ -321,11 +324,20 @@ def init_db(conn: sqlite3.Connection) -> None:
         },
     ]
     now_iso = datetime.now(timezone.utc).isoformat()
+    version_row = conn.execute(
+        "SELECT value_json FROM kv_state WHERE key = 'theme_seed_version'"
+    ).fetchone()
+    try:
+        stored_version = int(json.loads(version_row["value_json"])) if version_row else 0
+    except (TypeError, ValueError):
+        stored_version = 0
+    # A version bump intentionally re-applies defaults to existing databases.
+    reseed = stored_version < THEME_SEED_VERSION
     for theme in default_themes:
-        if theme["theme_key"] not in existing_themes:
+        if reseed or theme["theme_key"] not in existing_themes:
             conn.execute(
                 """
-                INSERT INTO theme_definitions (
+                INSERT OR REPLACE INTO theme_definitions (
                     theme_key, display_name, news_keywords, polymarket_keywords,
                     ticker_keywords, polarity_map, price_sign_map,
                     weight_news, weight_polymarket, weight_price, weight_liquidation,
@@ -341,4 +353,9 @@ def init_db(conn: sqlite3.Connection) -> None:
                     now_iso,
                 ),
             )
+    if reseed:
+        conn.execute(
+            "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('theme_seed_version', ?, ?)",
+            (json.dumps(THEME_SEED_VERSION), now_iso),
+        )
     conn.commit()

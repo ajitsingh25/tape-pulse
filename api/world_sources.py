@@ -145,6 +145,65 @@ async def fetch_yahoo_macro_tickers(client: httpx.AsyncClient) -> list[dict[str,
     fetched = await asyncio.gather(*[_one(sym, label) for sym, label in YAHOO_MACROS], return_exceptions=True)
     return [item for item in fetched if isinstance(item, dict)]
 
+# Event tags that never carry market signal (keeps the dock and conviction input clean).
+_POLY_EXCLUDED_TAGS = {"sports", "games", "esports"}
+
+
+def _json_list(value: Any) -> list[Any]:
+    """Gamma returns list fields either as JSON strings or as real lists."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except Exception:
+            return []
+    return value if isinstance(value, list) else []
+
+
+def parse_polymarket_events(events: list[dict[str, Any]], max_items: int = 8) -> list[dict[str, Any]]:
+    """Normalize Gamma events into market-relevant rows with a real Yes price.
+
+    Drops sports/esports events and markets whose outcomes have no literal
+    "Yes" (team names, candidates, ...). The previous code used
+    ``outcomePrices[0]``, which mislabeled those markets as a Yes probability.
+    """
+    out: list[dict[str, Any]] = []
+    for ev in events:
+        if len(out) >= max_items:
+            break
+        tags = {
+            str(t.get("label") or t.get("slug") or "").strip().lower()
+            for t in (ev.get("tags") or [])
+        }
+        if tags & _POLY_EXCLUDED_TAGS:
+            continue
+        markets = ev.get("markets") or []
+        if not markets:
+            continue
+        m0 = markets[0]
+        outcomes = [str(o).strip().lower() for o in _json_list(m0.get("outcomes"))]
+        prices = _json_list(m0.get("outcomePrices"))
+        if "yes" not in outcomes:
+            continue
+        yes_idx = outcomes.index("yes")
+        if yes_idx >= len(prices):
+            continue
+        try:
+            yes_pct = float(prices[yes_idx]) * 100.0
+        except (TypeError, ValueError):
+            continue
+        slug = str(ev.get("slug") or "")
+        out.append(
+            {
+                "id": ev.get("id"),
+                "title": m0.get("question") or ev.get("title"),
+                "yes_pct": round(max(0.0, min(100.0, yes_pct)), 2),
+                "volume_24h": float(ev.get("volume24hr", 0.0) or 0.0),
+                "url": f"https://polymarket.com/event/{slug}" if slug else "https://polymarket.com",
+            }
+        )
+    return out
+
+
 async def fetch_world_signals_payload() -> dict[str, Any]:
     client_headers = {"User-Agent": "Mozilla/5.0 TapePulse/2.0"}
     async with httpx.AsyncClient(timeout=6.0, follow_redirects=True, headers=client_headers) as client:
@@ -165,37 +224,7 @@ async def fetch_world_signals_payload() -> dict[str, Any]:
     polymarket_markets = []
     if not isinstance(res[0], Exception) and res[0].status_code == 200:
         try:
-            poly_data = res[0].json()
-            count = 0
-            for ev in poly_data:
-                if count >= 8:
-                    break
-                markets = ev.get("markets", [])
-                if not markets:
-                    continue
-                m0 = markets[0]
-                outcome_prices = m0.get("outcomePrices")
-                yes_pct = 50.0
-                if outcome_prices:
-                    try:
-                        if isinstance(outcome_prices, str):
-                            op_list = json.loads(outcome_prices)
-                        else:
-                            op_list = outcome_prices
-                        if op_list and len(op_list) > 0:
-                            yes_pct = float(op_list[0]) * 100.0
-                    except Exception:
-                        pass
-                slug = ev.get("slug", "")
-                url = f"https://polymarket.com/event/{slug}" if slug else "https://polymarket.com"
-                polymarket_markets.append({
-                    "id": ev.get("id"),
-                    "title": ev.get("title"),
-                    "yes_pct": round(yes_pct, 2),
-                    "volume_24h": float(ev.get("volume24hr", 0.0) or 0.0),
-                    "url": url
-                })
-                count += 1
+            polymarket_markets = parse_polymarket_events(res[0].json())
         except Exception:
             pass
 

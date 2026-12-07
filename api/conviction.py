@@ -20,6 +20,7 @@ Sign conventions:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -27,9 +28,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from api.db import get_conn, get_db_path
+from api.notifier import dispatch_signal_webhooks
 
 # A liquidation window below this notional is noise (one tiny print could flip a theme).
 MIN_LIQUIDATION_USD = 100_000.0
+# A score move this large is worth a webhook; repeat events are cooldown-limited.
+CONVICTION_SHIFT_POINTS = 15
+_SHIFT_COOLDOWN = timedelta(minutes=30)
+_SHIFT_STATE_KEY = "conviction_shift_last"
 _CONVICTION_TTL = 60.0
 # Keyed by (delay_minutes, db_path) so separate databases/tests never share results.
 _CONVICTION_CACHE: dict[tuple[int, str], tuple[float, dict[str, Any]]] = {}
@@ -302,6 +308,85 @@ def detect_divergences(components: dict[str, float]) -> list[dict[str, str]]:
     return []
 
 
+def _load_shift_cooldowns() -> dict[str, str]:
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT value_json FROM kv_state WHERE key = ?", (_SHIFT_STATE_KEY,)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {}
+    try:
+        return json.loads(row["value_json"])
+    except Exception:
+        return {}
+
+
+def _save_shift_cooldowns(cooldowns: dict[str, str]) -> None:
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES (?,?,?)",
+            (_SHIFT_STATE_KEY, json.dumps(cooldowns), datetime.now(timezone.utc).isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _dispatch_conviction_shifts(results: list[dict[str, Any]], previous: dict[str, int]) -> None:
+    """Queue conviction_shift webhooks for themes that moved by >= 15 points.
+
+    The cooldown is persisted in kv_state so an oscillating score cannot spam
+    subscribers on every recompute.
+    """
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return  # sync context (e.g. a CLI call): nothing to dispatch on
+
+    cooldowns = _load_shift_cooldowns()
+    now = datetime.now(timezone.utc)
+    events: list[dict[str, Any]] = []
+    for r in results:
+        old_score = previous.get(r["theme_key"])
+        if old_score is None:
+            continue
+        delta = r["conviction_score"] - old_score
+        if abs(delta) < CONVICTION_SHIFT_POINTS:
+            continue
+        last = cooldowns.get(r["theme_key"])
+        if last:
+            try:
+                if now - datetime.fromisoformat(last) < _SHIFT_COOLDOWN:
+                    continue
+            except ValueError:
+                pass
+        cooldowns[r["theme_key"]] = now.isoformat()
+        events.append(
+            {
+                "theme_key": r["theme_key"],
+                "theme_name": r["display_name"],
+                "old_score": old_score,
+                "new_score": r["conviction_score"],
+                "direction": r["direction"],
+                "divergences": r["divergences"],
+                "updated_at": r["updated_at"],
+            }
+        )
+    if not events:
+        return
+    _save_shift_cooldowns(cooldowns)
+    for payload in events:
+        loop.create_task(
+            dispatch_signal_webhooks(
+                "conviction_shift",
+                payload,
+                min_score=abs(payload["new_score"] - payload["old_score"]),
+            )
+        )
+
+
 def compute_conviction_scores(delay_minutes: int = 0) -> dict[str, Any]:
     """Main entry point. Returns conviction scores for all themes.
 
@@ -313,6 +398,15 @@ def compute_conviction_scores(delay_minutes: int = 0) -> dict[str, Any]:
     cached = _CONVICTION_CACHE.get(cache_key)
     if cached and time.monotonic() - cached[0] < _CONVICTION_TTL:
         return cached[1]
+
+    conn = get_conn()
+    try:
+        previous = {
+            r["theme_key"]: int(r["conviction_score"])
+            for r in conn.execute("SELECT theme_key, conviction_score FROM theme_snapshots").fetchall()
+        }
+    finally:
+        conn.close()
 
     themes = _load_theme_definitions()
     now = datetime.now(timezone.utc).isoformat()
@@ -422,5 +516,6 @@ def compute_conviction_scores(delay_minutes: int = 0) -> dict[str, Any]:
         "divergence_alerts": divergence_alerts,
         "updated_at": now,
     }
+    _dispatch_conviction_shifts(results, previous)
     _CONVICTION_CACHE[cache_key] = (time.monotonic(), result)
     return result

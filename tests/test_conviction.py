@@ -83,3 +83,45 @@ def test_conviction_results_are_cached_per_delay(temp_db: None) -> None:
     delayed = conviction.compute_conviction_scores(delay_minutes=5)
     assert delayed is not real_time
     assert all(-100 <= t["conviction_score"] <= 100 for t in delayed["themes"])
+
+
+@pytest.mark.asyncio
+async def test_conviction_shift_dispatches_once_then_cools_down(temp_db: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    calls: list[tuple[str, dict, int]] = []
+
+    async def fake_dispatch(event_type: str, signal: dict, min_score: int = 0) -> int:
+        calls.append((event_type, signal, min_score))
+        return 0
+
+    monkeypatch.setattr(conviction, "dispatch_signal_webhooks", fake_dispatch)
+    conviction._CONVICTION_CACHE.clear()
+
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO theme_snapshots (theme_key, conviction_score, direction, confidence, components_json, divergences_json, updated_at)"
+            " VALUES ('fed_rates', -100, 'bearish', 'high', '{}', '[]', '2026-01-01T00:00:00+00:00')"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    conviction.compute_conviction_scores()
+    await asyncio.sleep(0)
+    assert len(calls) == 1
+    assert calls[0][0] == "conviction_shift"
+    assert calls[0][1]["theme_key"] == "fed_rates"
+
+    # Force the same big move again: the persisted cooldown suppresses a second dispatch.
+    conn = get_conn()
+    try:
+        conn.execute("UPDATE theme_snapshots SET conviction_score = -100 WHERE theme_key = 'fed_rates'")
+        conn.commit()
+    finally:
+        conn.close()
+    conviction._CONVICTION_CACHE.clear()
+    conviction.compute_conviction_scores()
+    await asyncio.sleep(0)
+    assert len(calls) == 1
