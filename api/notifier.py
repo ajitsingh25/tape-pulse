@@ -2,43 +2,18 @@
 
 from __future__ import annotations
 
-import ipaddress
-import socket
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
 
 from api.db import get_conn
+from api.net_safety import validate_public_url
 from api.query_parser import matches_query
 
 
 def validate_webhook_url(url: str) -> str:
-    """Validate that a webhook URL is public HTTPS (or HTTP for non-private hosts) and not SSRF."""
-    parsed = urlparse(url.strip())
-    if parsed.scheme not in {"https", "http"}:
-        raise ValueError("Webhook URL must use http or https")
-    if not parsed.hostname:
-        raise ValueError("Webhook URL is missing a hostname")
-    host = parsed.hostname.lower()
-    if host in {"localhost", "127.0.0.1", "0.0.0.0", "::1"} or host.endswith(".local"):
-        raise ValueError("Private or localhost webhook URLs are not allowed")
-    try:
-        ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
-            raise ValueError("Private IP webhook URLs are not allowed")
-    except ValueError as exc:
-        if "not allowed" in str(exc):
-            raise
-        try:
-            for info in socket.getaddrinfo(host, None):
-                addr = info[4][0]
-                ip = ipaddress.ip_address(addr)
-                if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-                    raise ValueError("Webhook hostname resolves to a private IP")
-        except socket.gaierror:
-            pass
-    return url.strip()
+    """Validate that a webhook URL targets a public host (not SSRF)."""
+    return validate_public_url(url)
 
 
 def format_webhook_payload(kind: str, event_type: str, data: dict[str, Any]) -> dict[str, Any]:

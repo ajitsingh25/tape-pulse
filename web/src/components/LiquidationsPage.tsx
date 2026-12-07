@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Maximize2, Minimize2, Zap } from 'lucide-react'
 import {
   Area,
@@ -102,8 +102,10 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
   const [showShorts, setShowShorts] = useState(true)
   const [fullscreenHeatmap, setFullscreenHeatmap] = useState(false)
   const [data, setData] = useState<LiquidationsResponse | null>(null)
+  const requestIdRef = useRef(0)
 
   useEffect(() => {
+    const requestId = ++requestIdRef.current
     api
       .getLiquidations({
         window: windowKey,
@@ -111,7 +113,10 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
         group_by: groupBy,
         minute_bucket: minuteBucket,
       })
-      .then(setData)
+      .then((res) => {
+        // Ignore a slow older response that resolves after a newer request.
+        if (requestId === requestIdRef.current) setData(res)
+      })
       .catch(() => {})
   }, [windowKey, minUsd, groupBy, minuteBucket])
 

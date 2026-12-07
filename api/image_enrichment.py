@@ -2,10 +2,12 @@ import asyncio
 import html
 import re
 from collections import Counter
+from urllib.parse import urljoin
 
 import httpx
 
 from api.db import get_conn
+from api.net_safety import validate_public_url
 
 # URLs that are publisher-wide placeholders, not article images.
 _DEFAULT_IMAGE_MARKERS = (
@@ -47,6 +49,23 @@ def extract_og_image(html_text: str) -> str:
     return ""
 
 
+async def _fetch_og_image(client: httpx.AsyncClient, url: str, max_hops: int = 3) -> str:
+    """Fetch a page whose URL is feed-controlled, validating every redirect hop."""
+    for _ in range(max_hops + 1):
+        try:
+            validate_public_url(url)
+        except ValueError:
+            return ""
+        resp = await client.get(url)
+        if resp.is_redirect:
+            url = urljoin(str(resp.url), resp.headers.get("location", ""))
+            continue
+        if resp.status_code != 200:
+            return ""
+        return extract_og_image(resp.text[:32768])
+    return ""
+
+
 async def enrich_missing_images(limit: int = 50) -> int:
     """Fetch og:image thumbnails for recent alerts that have no image_url."""
     conn = get_conn()
@@ -63,14 +82,11 @@ async def enrich_missing_images(limit: int = 50) -> int:
 
         sem = asyncio.Semaphore(10)
         headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) TapePulse/2.0"}
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True, headers=headers) as client:
+        async with httpx.AsyncClient(timeout=5.0, follow_redirects=False, headers=headers) as client:
             async def _one(url: str) -> str:
                 async with sem:
                     try:
-                        resp = await client.get(url)
-                        if resp.status_code != 200:
-                            return ""
-                        return extract_og_image(resp.text[:32768])
+                        return await _fetch_og_image(client, url)
                     except Exception:
                         return ""
 

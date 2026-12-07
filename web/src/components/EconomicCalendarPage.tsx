@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import {
   Search,
   ChevronLeft,
@@ -30,11 +30,20 @@ const CALENDAR_COUNTRIES = [
   'Global',
 ]
 
+/** Local YYYY-MM-DD (not UTC, so "Today" matches the user's clock). */
+function localIsoDate(date: Date = new Date()): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
 export function EconomicCalendarPage() {
   const [events, setEvents] = useState<CalendarEvent[]>([])
-  const [todayStr, setTodayStr] = useState<string>('2026-11-28')
+  const [todayStr, setTodayStr] = useState<string>(() => localIsoDate())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const requestIdRef = useRef(0)
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState('')
@@ -45,14 +54,15 @@ export function EconomicCalendarPage() {
   const [selectedDateFilter, setSelectedDateFilter] = useState<string | null>(null)
 
   // Calendar month navigation
-  const [currentYear, setCurrentYear] = useState(2026)
-  const [currentMonth, setCurrentMonth] = useState(10) // 0-indexed: 10 = November
+  const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear())
+  const [currentMonth, setCurrentMonth] = useState(() => new Date().getMonth()) // 0-indexed
 
   useEffect(() => {
     fetchEvents()
   }, [liveOnly, minImportance, selectedCountry])
 
   const fetchEvents = async () => {
+    const requestId = ++requestIdRef.current
     try {
       setLoading(true)
       const res = await api.getCalendar({
@@ -60,13 +70,16 @@ export function EconomicCalendarPage() {
         country: selectedCountry !== 'All' ? selectedCountry : undefined,
         live_only: liveOnly ? true : undefined,
       })
+      // Ignore a slow older response that resolves after a newer request.
+      if (requestId !== requestIdRef.current) return
       setEvents(res.items || [])
       if (res.today) setTodayStr(res.today)
       setError(null)
     } catch (err: any) {
+      if (requestId !== requestIdRef.current) return
       setError(err.message || 'Failed to load calendar')
     } finally {
-      setLoading(false)
+      if (requestId === requestIdRef.current) setLoading(false)
     }
   }
 
@@ -110,7 +123,7 @@ export function EconomicCalendarPage() {
   const groupedEvents = useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {}
     filteredEvents.forEach((ev) => {
-      const d = ev.event_date || '2026-11-28'
+      const d = ev.event_date || todayStr
       if (!map[d]) map[d] = []
       map[d].push(ev)
     })
@@ -181,7 +194,7 @@ export function EconomicCalendarPage() {
 
   const formatDateHeader = (dateStr: string) => {
     if (dateStr === todayStr) return 'Today'
-    const tomorrow = '2026-11-29' // or calculate
+    const tomorrow = localIsoDate(new Date(Date.now() + 86_400_000))
     if (dateStr === tomorrow) return 'Tomorrow'
     const dt = new Date(dateStr)
     return dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })

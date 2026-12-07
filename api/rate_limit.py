@@ -57,10 +57,16 @@ rate_limiter = SlidingWindowLimiter()
 
 
 def client_ip(request: Request) -> str:
-    """Extract best-effort client IP respecting reverse-proxy headers."""
+    """Extract best-effort client IP respecting reverse-proxy headers.
+
+    Uses the right-most X-Forwarded-For entry: trusted proxies append the
+    address they saw, while earlier entries are client-supplied and spoofable.
+    """
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if parts:
+            return parts[-1]
     if request.client and request.client.host:
         return request.client.host
     return "unknown"

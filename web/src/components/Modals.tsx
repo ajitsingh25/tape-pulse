@@ -26,6 +26,11 @@ export function SettingsModal({
   onTogglePro,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<'general' | 'account' | 'terminal' | 'liquidations'>('terminal')
+  // Slider is committed on release/blur instead of one PUT per pixel.
+  const [threshold, setThreshold] = useState(settings.highlight_threshold)
+  useEffect(() => {
+    setThreshold(settings.highlight_threshold)
+  }, [settings.highlight_threshold])
 
   const ToggleRow = ({
     label,
@@ -194,14 +199,16 @@ export function SettingsModal({
             <div className="pt-3">
               <div className="flex items-center justify-between text-sm font-semibold">
                 <span>Highlight threshold (Pro)</span>
-                <span className="font-mono-num text-[var(--accent-bright)]">{settings.highlight_threshold}</span>
+                <span className="font-mono-num text-[var(--accent-bright)]">{threshold}</span>
               </div>
               <input
                 type="range"
                 min={60}
                 max={98}
-                value={settings.highlight_threshold}
-                onChange={(e) => onSave({ highlight_threshold: Number(e.target.value) })}
+                value={threshold}
+                onChange={(e) => setThreshold(Number(e.target.value))}
+                onPointerUp={() => onSave({ highlight_threshold: threshold })}
+                onBlur={() => onSave({ highlight_threshold: threshold })}
                 className="wg-slider mt-2 w-full"
               />
             </div>
@@ -240,7 +247,11 @@ export function AuthModal({
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const activeMode = mode || curMode
+  // Keep the visible form in sync with the opener, while letting the switch below work.
+  useEffect(() => {
+    if (mode) setCurMode(mode)
+  }, [mode])
+  const activeMode = curMode
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()

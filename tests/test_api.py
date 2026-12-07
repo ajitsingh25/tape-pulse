@@ -207,7 +207,7 @@ def test_bearer_auth_webhooks_stripe_and_rate_limit(client: TestClient, monkeypa
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test_secret")
     event_bytes = json.dumps({
         "type": "checkout.session.completed",
-        "data": {"object": {"client_reference_id": uid, "customer": "cus_test_123"}},
+        "data": {"object": {"client_reference_id": uid, "customer": "cus_test_123", "payment_status": "paid"}},
     }).encode("utf-8")
     ts = str(int(time.time()))
     sig = hmac.new(b"whsec_test_secret", f"{ts}.".encode() + event_bytes, hashlib.sha256).hexdigest()
@@ -290,7 +290,7 @@ def test_api_keys_mcp_and_x402_gating(client: TestClient, monkeypatch: pytest.Mo
     assert client.post("/api/keys", json={"name": "Bot"}, headers=auth_h).status_code == 403
 
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_mcp_test")
-    ev = json.dumps({"type": "checkout.session.completed", "data": {"object": {"client_reference_id": uid, "customer": "cus_mcp"}}}).encode()
+    ev = json.dumps({"type": "checkout.session.completed", "data": {"object": {"client_reference_id": uid, "customer": "cus_mcp", "payment_status": "paid"}}}).encode()
     ts = str(int(time.time()))
     sig = hmac.new(b"whsec_mcp_test", f"{ts}.".encode() + ev, hashlib.sha256).hexdigest()
     assert client.post("/api/billing/webhook", content=ev, headers={"stripe-signature": f"t={ts},v1={sig}"}).status_code == 200

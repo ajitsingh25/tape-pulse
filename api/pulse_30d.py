@@ -6,6 +6,7 @@ from typing import Any
 import httpx
 from api.ai_service import _call_nim_json
 from api.db import get_conn
+from api.world_sources import yes_probability
 
 _MAX_Q = 80
 _TIMEOUT = 8.0
@@ -59,20 +60,16 @@ async def _fetch_polymarket(client: httpx.AsyncClient, query: str) -> list[dict[
         out = []
         for ev in events[:6]:
             markets = ev.get("markets") or []
-            yes_pct = 50.0
-            if markets:
-                op = markets[0].get("outcomePrices")
-                try:
-                    op_list = json.loads(op) if isinstance(op, str) else op
-                    if op_list:
-                        yes_pct = round(float(op_list[0]) * 100.0, 1)
-                except Exception:
-                    pass
+            if not markets:
+                continue
+            yes_pct = yes_probability(markets[0])
+            if yes_pct is None:
+                continue
             slug = ev.get("slug") or ""
             out.append({
                 "title": ev.get("title") or "",
                 "url": f"https://polymarket.com/event/{slug}" if slug else "https://polymarket.com",
-                "yes_pct": yes_pct,
+                "yes_pct": round(yes_pct, 1),
                 "volume_24h": float(ev.get("volume24hr") or 0.0),
             })
         return out

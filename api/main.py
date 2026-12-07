@@ -8,6 +8,7 @@ import json
 import os
 import random
 import secrets
+import sqlite3
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -55,25 +56,31 @@ SESSION_COOKIE = "wg_session"
 
 class ConnectionManager:
     def __init__(self) -> None:
-        self.active: set[WebSocket] = set()
+        # socket -> can see real-time alerts (Pro)
+        self.active: dict[WebSocket, bool] = {}
 
-    async def connect(self, ws: WebSocket) -> None:
+    async def connect(self, ws: WebSocket, is_pro: bool = False) -> None:
         await ws.accept()
-        self.active.add(ws)
+        self.active[ws] = is_pro
 
     def disconnect(self, ws: WebSocket) -> None:
-        self.active.discard(ws)
+        self.active.pop(ws, None)
 
     async def broadcast(self, message: dict[str, Any]) -> None:
         dead: list[WebSocket] = []
         payload = json.dumps(message)
-        for ws in list(self.active):
+        is_alert = message.get("type") == "alert"
+        for ws, is_pro in list(self.active.items()):
+            # Free tier must not see breaking alerts before the 5-minute delay;
+            # they still get liquidations and the REST wire.
+            if is_alert and not is_pro:
+                continue
             try:
                 await ws.send_text(payload)
             except Exception:
                 dead.append(ws)
         for ws in dead:
-            self.active.discard(ws)
+            self.active.pop(ws, None)
 
 
 ws_manager = ConnectionManager()
@@ -147,11 +154,15 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="TapePulse Market Intelligence API", version="2.0.0", lifespan=lifespan)
 _cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
+# Shared hosting subdomains (*.vercel.app, *.pages.dev, ...) are attacker-controlled,
+# so credentialed CORS is limited to explicit origins plus local development.
+if "https://tape-pulse.vercel.app" not in _cors_origins:
+    _cors_origins.append("https://tape-pulse.vercel.app")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
-    allow_origin_regex=r"https://.*\.(pages\.dev|vercel\.app|netlify\.app|onrender\.com|koyeb\.app)|http://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -466,6 +477,9 @@ def signup(body: AuthRequest, request: Request, response: Response) -> dict[str,
         token = secrets.token_urlsafe(32)
         conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)", (token, uid, now_iso))
         conn.commit()
+    except sqlite3.IntegrityError as exc:
+        # Lost the check-then-insert race to a concurrent signup.
+        raise HTTPException(status_code=409, detail="Email already registered") from exc
     finally:
         conn.close()
     _set_session_cookie(response, request, token)
@@ -627,7 +641,8 @@ async def billing_webhook(request: Request) -> dict[str, bool]:
         if etype == "checkout.session.completed":
             uid = obj.get("client_reference_id") or obj.get("metadata", {}).get("user_id")
             cust_id = obj.get("customer") or ""
-            if uid:
+            # Async payment methods can complete checkout before money settles.
+            if uid and obj.get("payment_status") in {"paid", "no_payment_required"}:
                 conn.execute(
                     "UPDATE users SET is_pro = 1, stripe_customer_id = ?, subscription_status = 'active' WHERE id = ?",
                     (cust_id, uid),
@@ -1022,11 +1037,12 @@ def list_alerts(
         else:
             order_sql = "ORDER BY published_at DESC"
 
-        # Fetch a batch larger than needed to account for deduplication reducing the set
-        fetch_limit = max(limit * 5, 100)
+        # No SQL LIMIT: the Python-side delay, boolean query and dedupe filters
+        # need every matching row for correct totals and for later pages to be
+        # reachable. SQL still narrows by category/country/importance/window.
         rows = conn.execute(
-            f"SELECT * FROM alerts {where_sql} {order_sql} LIMIT ?",
-            params + [fetch_limit],
+            f"SELECT * FROM alerts {where_sql} {order_sql}",
+            params,
         ).fetchall()
     finally:
         conn.close()
@@ -1094,13 +1110,22 @@ def list_alerts(
 
 
 @app.get("/api/alerts/{alert_id}")
-def get_alert_detail(alert_id: str) -> dict[str, Any]:
+def get_alert_detail(
+    alert_id: str,
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
     conn = get_conn()
     try:
         row = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Alert not found")
         item = _format_alert(row)
+        user = _current_user(session_token)
+        settings = _get_settings(user["id"] if user else "anon")
+        if not _is_user_pro(user, settings):
+            published = datetime.fromisoformat(item["published_at"].replace("Z", "+00:00"))
+            if published > datetime.now(timezone.utc) - timedelta(minutes=5):
+                raise HTTPException(status_code=403, detail="This alert is still inside the free-tier 5-minute delay")
         all_rows = conn.execute("SELECT * FROM alerts WHERE id != ? ORDER BY published_at DESC", (alert_id,)).fetchall()
     finally:
         conn.close()
@@ -1191,15 +1216,18 @@ def get_liquidations(
     group_by: str = Query(default="assets", pattern="^(assets|exchanges|exchange_asset)$"),
     minute_bucket: str = Query(default="5m", pattern="^(5m|15m|1h)$"),
 ) -> dict[str, Any]:
-    conn = get_conn()
-    try:
-        rows = conn.execute("SELECT * FROM liquidations ORDER BY occurred_at DESC").fetchall()
-    finally:
-        conn.close()
-
     now = datetime.now(timezone.utc)
     win_mins = {"30m": 30, "1h": 60, "4h": 240, "12h": 720, "24h": 1440}[window]
     cutoff = now - timedelta(minutes=win_mins)
+
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM liquidations WHERE occurred_at >= ? ORDER BY occurred_at DESC",
+            (cutoff.isoformat(),),
+        ).fetchall()
+    finally:
+        conn.close()
 
     in_window: list[dict[str, Any]] = []
     for r in rows:
@@ -1419,6 +1447,8 @@ async def mcp_endpoint(request: Request, session_token: str | None = Depends(_ex
         body = await request.json()
     except Exception:
         return JSONResponse(status_code=400, content={"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
+    if not isinstance(body, dict):
+        return JSONResponse(status_code=400, content={"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}})
 
     req_id = body.get("id")
     method = body.get("method", "")
@@ -1448,6 +1478,8 @@ async def mcp_endpoint(request: Request, session_token: str | None = Depends(_ex
                 status_code=402,
                 content=x402_payment_requirements(str(request.url)),
             )
+        # MCP tools can trigger paid NVIDIA calls; share a bounded quota.
+        rate_limiter.check(f"mcp:{user['id'] if user else client_ip(request)}", limit=60, window_seconds=60)
         tool_name = str(params.get("name", ""))
         tool_args = params.get("arguments") or {}
         try:
@@ -1519,7 +1551,11 @@ def get_sitemap_xml() -> Response:
     ]
     conn = get_conn()
     try:
-        rows = conn.execute("SELECT id, published_at FROM alerts ORDER BY published_at DESC LIMIT 100").fetchall()
+        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+        rows = conn.execute(
+            "SELECT id, published_at FROM alerts WHERE published_at <= ? ORDER BY published_at DESC LIMIT 100",
+            (cutoff,),
+        ).fetchall()
         for r in rows:
             lastmod = str(r["published_at"])[:10]
             urls.append(f"  <url><loc>/alert/{escape(r['id'])}</loc><lastmod>{escape(lastmod)}</lastmod><priority>0.6</priority></url>")
@@ -1703,7 +1739,10 @@ def get_us_debt() -> dict[str, Any]:
 
 @app.websocket("/ws/stream")
 async def websocket_stream(ws: WebSocket) -> None:
-    await ws_manager.connect(ws)
+    token = ws.cookies.get(SESSION_COOKIE)
+    user = _current_user(token) if token else None
+    settings = _get_settings(user["id"] if user else "anon")
+    await ws_manager.connect(ws, _is_user_pro(user, settings))
     try:
         await ws.send_text(json.dumps({"type": "connected", "ts": datetime.now(timezone.utc).isoformat()}))
         while True:

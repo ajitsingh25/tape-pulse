@@ -85,17 +85,35 @@ async def refresh_stock_images(force: bool = False) -> int:
     if not _api_key():
         return 0
     now = datetime.now(timezone.utc)
-    written = 0
     conn = get_conn()
     try:
-        for category, query in CATEGORY_QUERIES.items():
+        stale = []
+        for category in CATEGORY_QUERIES:
             latest = conn.execute(
                 "SELECT MAX(fetched_at) AS ts FROM stock_images WHERE category = ?",
                 (category,),
             ).fetchone()["ts"]
-            if not force and latest and datetime.fromisoformat(latest) > now - STOCK_TTL:
-                continue
-            photos = await search_photos(query)
+            if force or not latest or datetime.fromisoformat(latest) <= now - STOCK_TTL:
+                stale.append(category)
+    finally:
+        conn.close()
+    if not stale:
+        return 0
+
+    # Network work happens before the write transaction: SQLite must never be
+    # locked across awaits (it would block every other writer until timeout).
+    fetched: dict[str, list[dict[str, Any]]] = {}
+    for category in stale:
+        photos = await search_photos(CATEGORY_QUERIES[category])
+        if photos:
+            fetched[category] = photos
+    if not fetched:
+        return 0
+
+    written = 0
+    conn = get_conn()
+    try:
+        for category, photos in fetched.items():
             for photo in photos:
                 conn.execute(
                     """
@@ -120,8 +138,7 @@ async def refresh_stock_images(force: bool = False) -> int:
         conn.commit()
     finally:
         conn.close()
-    if written:
-        _invalidate_pool_cache()
+    _invalidate_pool_cache()
     return written
 
 

@@ -273,11 +273,15 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                         continue
                     recent_clusters.append((aid, cand_tokens))
                     try:
-                        pub_dt = (
-                            parsedate_to_datetime(pub_el.text).astimezone(timezone.utc)
-                            if pub_el is not None and pub_el.text
-                            else datetime.now(timezone.utc)
-                        )
+                        if pub_el is not None and pub_el.text:
+                            pub_text = pub_el.text.strip()
+                            # Atom feeds use ISO-8601, RSS uses RFC-2822; feed both correctly.
+                            if "T" in pub_text:
+                                pub_dt = datetime.fromisoformat(pub_text.replace("Z", "+00:00")).astimezone(timezone.utc)
+                            else:
+                                pub_dt = parsedate_to_datetime(pub_text).astimezone(timezone.utc)
+                        else:
+                            pub_dt = datetime.now(timezone.utc)
                     except Exception:
                         pub_dt = datetime.now(timezone.utc)
 
@@ -426,7 +430,12 @@ async def fetch_live_macro_bls() -> int:
                     diff = cur_v - prev_v
                     delta = f"{diff:+.2f}{unit} vs prior" if abs(diff) > 1e-6 else "Unchanged"
                     period_label = f"{cur.get('periodName', '')} {cur.get('year', '')}".strip()
-                    rel_iso = datetime.now(timezone.utc).isoformat()
+                    release_id = f"bls_{sid}"
+                    # Keep the original release time: refreshing data must not look like a new print.
+                    existing = conn.execute(
+                        "SELECT release_at FROM live_releases WHERE id = ?", (release_id,)
+                    ).fetchone()
+                    rel_iso = existing["release_at"] if existing else datetime.now(timezone.utc).isoformat()
                     conn.execute(
                         """
                         INSERT OR REPLACE INTO live_releases (
@@ -435,7 +444,7 @@ async def fetch_live_macro_bls() -> int:
                         ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
                         """,
                         (
-                            f"bls_{sid}",
+                            release_id,
                             f"{label} ({period_label})",
                             "US",
                             cat,
@@ -613,8 +622,8 @@ async def listen_okx_liquidations(
                             finally:
                                 conn.close()
                             await broadcast({"type": "liquidation", "data": row})
-                        if usd >= 250_000:
-                            asyncio.create_task(dispatch_signal_webhooks("liquidation_spike", row, min_score=80))
+                            if usd >= 250_000:
+                                asyncio.create_task(dispatch_signal_webhooks("liquidation_spike", row, min_score=80))
         except Exception:
             if not stop_event.is_set():
                 await asyncio.sleep(5)

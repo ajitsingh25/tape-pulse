@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, MessageSquare, Search, Sparkles, TrendingUp, X } from 'lucide-react'
 import { api, formatCompactUsd } from '../api'
 import type { Pulse30dResponse } from '../types'
@@ -24,18 +24,26 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
   const [data, setData] = useState<Pulse30dResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const requestIdRef = useRef(0)
 
   const runSearch = (q: string, d: number = days) => {
     const clean = q.trim()
     if (!clean) return
     const safeDays = Math.max(1, Math.min(90, d || 7))
+    const requestId = ++requestIdRef.current
     setLoading(true)
     setError(null)
     api
       .getPulse30d(clean, safeDays)
-      .then(setData)
-      .catch((e: Error) => setError(e.message || 'Failed to load topic pulse'))
-      .finally(() => setLoading(false))
+      .then((res) => {
+        if (requestId === requestIdRef.current) setData(res)
+      })
+      .catch((e: Error) => {
+        if (requestId === requestIdRef.current) setError(e.message || 'Failed to load topic pulse')
+      })
+      .finally(() => {
+        if (requestId === requestIdRef.current) setLoading(false)
+      })
   }
 
   useEffect(() => {

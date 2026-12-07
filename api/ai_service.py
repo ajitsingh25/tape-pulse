@@ -196,7 +196,8 @@ async def answer_followup(
                     matched_rows.append(r)
 
         cal_rows = conn.execute(
-            "SELECT title, country, event_date, forecast, previous, actual FROM economic_events ORDER BY event_date ASC LIMIT 5"
+            "SELECT title, country, event_date, forecast, previous, actual FROM economic_events WHERE event_date >= ? ORDER BY event_date ASC LIMIT 5",
+            (datetime.now(timezone.utc).date().isoformat(),),
         ).fetchall()
         kv_ws = conn.execute("SELECT value_json FROM kv_state WHERE key = 'world_signals'").fetchone()
     finally:
@@ -390,7 +391,8 @@ async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
         kv = {r["key"]: json.loads(r["value_json"]) for r in kv_rows}
 
         cal_rows = conn.execute(
-            "SELECT title, country, event_date, event_time, importance, forecast, previous, status FROM economic_events WHERE importance >= 70 ORDER BY event_date ASC, event_time ASC LIMIT 5"
+            "SELECT title, country, event_date, event_time, importance, forecast, previous, status FROM economic_events WHERE importance >= 70 AND event_date >= ? ORDER BY event_date ASC, event_time ASC LIMIT 5",
+            (datetime.now(timezone.utc).date().isoformat(),),
         ).fetchall()
 
         cutoff_24h = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
@@ -507,7 +509,7 @@ async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
             ),
             "divergences": [
                 f"Derivatives skew: {positioning} across ${total_liq:,.0f} in 24h liquidations.",
-                f"Sentiment vs Rates: Fear & Greed is {fg_val}/100 ({fg.get('classification', 'Neutral')}) while US10Y sits at {us10y:.2f}%.",
+                f"Sentiment vs Rates: Fear & Greed is {fg_val}/100 ({fg.get('label') or fg.get('classification') or 'Neutral'}) while US10Y sits at {us10y:.2f}%.",
             ],
             "playbook_rows": [
                 {"asset": "SPY", "bias": "Bullish" if spx_chg >= 0 and vix < 20 else "Neutral", "confidence": "Medium", "trigger": f"Hold above prior session low into {cal_text}", "invalidation": "VIX spike above 22"},

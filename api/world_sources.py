@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any
 import httpx
@@ -148,6 +149,18 @@ async def fetch_yahoo_macro_tickers(client: httpx.AsyncClient) -> list[dict[str,
 # Event tags that never carry market signal (keeps the dock and conviction input clean).
 _POLY_EXCLUDED_TAGS = {"sports", "games", "esports"}
 
+# Keywords that make a Polymarket title relevant to geopolitical stress.
+_GEO_MARKET_KEYWORDS = {
+    "war", "military", "strike", "conflict", "ceasefire", "nuclear", "sanction",
+    "ukraine", "russia", "israel", "gaza", "iran", "china", "taiwan", "nato",
+    "election", "recession",
+}
+
+
+def _is_geopolitical(title: str) -> bool:
+    tokens = set(re.findall(r"[a-z0-9]{3,}", title.lower()))
+    return bool(tokens & _GEO_MARKET_KEYWORDS)
+
 
 def _json_list(value: Any) -> list[Any]:
     """Gamma returns list fields either as JSON strings or as real lists."""
@@ -157,6 +170,25 @@ def _json_list(value: Any) -> list[Any]:
         except Exception:
             return []
     return value if isinstance(value, list) else []
+
+
+def yes_probability(market: dict[str, Any]) -> float | None:
+    """Return the Yes outcome probability (0-100), or None when unavailable.
+
+    ``outcomePrices[0]`` is wrong for markets whose first outcome is a team or
+    candidate name, so the outcome labeled "Yes" is matched explicitly.
+    """
+    outcomes = [str(o).strip().lower() for o in _json_list(market.get("outcomes"))]
+    prices = _json_list(market.get("outcomePrices"))
+    if "yes" not in outcomes:
+        return None
+    index = outcomes.index("yes")
+    if index >= len(prices):
+        return None
+    try:
+        return max(0.0, min(100.0, float(prices[index]) * 100.0))
+    except (TypeError, ValueError):
+        return None
 
 
 def parse_polymarket_events(events: list[dict[str, Any]], max_items: int = 8) -> list[dict[str, Any]]:
@@ -180,23 +212,15 @@ def parse_polymarket_events(events: list[dict[str, Any]], max_items: int = 8) ->
         if not markets:
             continue
         m0 = markets[0]
-        outcomes = [str(o).strip().lower() for o in _json_list(m0.get("outcomes"))]
-        prices = _json_list(m0.get("outcomePrices"))
-        if "yes" not in outcomes:
-            continue
-        yes_idx = outcomes.index("yes")
-        if yes_idx >= len(prices):
-            continue
-        try:
-            yes_pct = float(prices[yes_idx]) * 100.0
-        except (TypeError, ValueError):
+        yes_pct = yes_probability(m0)
+        if yes_pct is None:
             continue
         slug = str(ev.get("slug") or "")
         out.append(
             {
                 "id": ev.get("id"),
                 "title": m0.get("question") or ev.get("title"),
-                "yes_pct": round(max(0.0, min(100.0, yes_pct)), 2),
+                "yes_pct": round(yes_pct, 2),
                 "volume_24h": float(ev.get("volume24hr", 0.0) or 0.0),
                 "url": f"https://polymarket.com/event/{slug}" if slug else "https://polymarket.com",
             }
@@ -293,7 +317,10 @@ async def fetch_world_signals_payload() -> dict[str, Any]:
         })
 
     yahoo_tickers = res[7] if not isinstance(res[7], Exception) else []
-    osint_risk = compute_osint_stress_index(yahoo_tickers, polymarket_markets)
+    # Only geopolitical-ish markets feed the OSINT tension factor; general
+    # crypto/econ events made it meaningless.
+    geo_markets = [m for m in polymarket_markets if _is_geopolitical(str(m.get("title", "")))]
+    osint_risk = compute_osint_stress_index(yahoo_tickers, geo_markets)
 
     return {
         "polymarket": polymarket_markets,

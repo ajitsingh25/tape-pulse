@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { api, getWsUrl } from './api'
 import { AlertModal } from './components/AlertModal'
 import {
@@ -88,8 +88,10 @@ export function App() {
   const [showNewFeed, setShowNewFeed] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [externalFilter, setExternalFilter] = useState<string>('')
-  const [notifyEnabled, setNotifyEnabled] = useState(false)
-  const [notifiedIds, setNotifiedIds] = useState<Set<string>>(new Set())
+  // Refs so the long-lived WebSocket effect always reads current values.
+  const notifyEnabledRef = useRef(false)
+  const notifiedIdsRef = useRef<Set<string>>(new Set())
+  const settingsRequestRef = useRef(0)
 
   useEffect(() => {
     document.title = ROUTE_TITLES[route]
@@ -145,10 +147,10 @@ export function App() {
     if (typeof window === 'undefined' || !('Notification' in window)) return
     if (Notification.permission === 'default') {
       Notification.requestPermission().then((perm) => {
-        if (perm === 'granted') setNotifyEnabled(true)
+        if (perm === 'granted') notifyEnabledRef.current = true
       })
     } else if (Notification.permission === 'granted') {
-      setNotifyEnabled(true)
+      notifyEnabledRef.current = true
     }
   }, [])
 
@@ -176,15 +178,11 @@ export function App() {
             setLiveAlerts((prev) => [alert, ...prev].slice(0, 20))
             // Desktop notification for breaking alerts
             if (
-              notifyEnabled &&
+              notifyEnabledRef.current &&
               alert.importance_overall >= 70 &&
-              !notifiedIds.has(alert.id)
+              !notifiedIdsRef.current.has(alert.id)
             ) {
-              setNotifiedIds((prev) => {
-                const next = new Set(prev)
-                next.add(alert.id)
-                return next
-              })
+              notifiedIdsRef.current.add(alert.id)
               new Notification(`${alert.source_name} — ${alert.importance_overall}/100`, {
                 body: alert.title,
                 icon: '/favicon.svg',
@@ -224,8 +222,10 @@ export function App() {
   }
 
   const saveSettings = async (patch: Partial<UserSettings>) => {
+    const requestId = ++settingsRequestRef.current
     const next = await api.updateSettings(patch)
-    setSettings(next)
+    // Only the latest save may write state; older responses can resolve later.
+    if (requestId === settingsRequestRef.current) setSettings(next)
   }
 
   const togglePro = async (enabled: boolean) => {
