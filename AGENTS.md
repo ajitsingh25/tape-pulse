@@ -12,6 +12,7 @@ Full-stack financial news terminal, economic calendar, live macro releases, cryp
 uv sync
 npm --prefix web install
 uv run pytest -v tests/
+npm --prefix web run lint
 npm --prefix web run build
 
 make start     # start backend :8004 and frontend :5177
@@ -20,6 +21,28 @@ make restart   # stop then start both
 make status    # process & health check
 make logs      # tail recent backend & frontend logs
 ```
+
+## Feature Development & Testing (for AI Agents)
+
+### 1. Codebase Map for New Features
+- **Backend (`api/`):**
+  - `api/main.py` — FastAPI app, REST endpoints, WebSocket `/ws/stream`, Pydantic schemas.
+  - `api/db.py` — SQLite schema and query helpers (`tape-pulse.db`).
+  - `api/ingestor.py`, `api/world_sources.py`, `api/osint_risk.py`, `api/pulse_30d.py` — public data ingestion and monitors.
+  - `api/ai_service.py` — NVIDIA NIM integration (reads `NVIDIA_API_KEY` from env only).
+  - `api/billing.py`, `api/rate_limit.py`, `api/notifier.py` — Stripe billing, rate limiting, and SSRF-checked webhooks.
+- **Frontend (`web/src/`):**
+  - `web/src/types.ts` — TypeScript interfaces mirroring backend API payloads.
+  - `web/src/api.ts` — API client (uses `VITE_API_BASE` in production, `/api` Vite proxy in dev).
+  - `web/src/components/`, `web/src/lib/`, `web/src/App.tsx` — UI views and components.
+- **Workflow:** For non-trivial features, use the `product-engineer` skill (scope, falsifiable success/guardrail metrics, usage-first design, instrumentation, release gate). Always keep `web/src/types.ts` and `web/src/api.ts` aligned with `api/main.py`.
+
+### 2. Testing & Verification Gate
+Run all checks locally before committing or deploying:
+1. **Backend tests:** `uv run pytest -v tests/` (add new unit/API tests in `tests/test_api.py` or a new `tests/test_<feature>.py`; use `TAPE_PULSE_DISABLE_BG=1` or mocked/temp SQLite DBs so tests stay fast and deterministic).
+2. **Frontend lint & typecheck/build:** `npm --prefix web run lint` (`oxlint`) and `npm --prefix web run build` (`tsc -b && vite build`).
+3. **Local runtime smoke test:** `make restart && make status` and verify `/api/health` on `:8004` and UI rendering on `http://127.0.0.1:5177/`.
+4. **Live production deploy:** Follow Quick Production Deploy below; never commit secrets or `docs/DEPLOY_LOCAL.md`.
 
 ## Deployment (Render backend + Vercel/Cloudflare frontend)
 
