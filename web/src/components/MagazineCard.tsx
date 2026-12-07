@@ -18,41 +18,6 @@ interface CardProps {
   onShare: (e: MouseEvent, item: AlertItem) => void
 }
 
-const CATEGORY_GRADIENTS: Record<string, string> = {
-  Finance: 'from-[#0f2942] via-[#162844] to-[#111317]',
-  Stocks: 'from-[#102a43] via-[#1b365d] to-[#111317]',
-  Crypto: 'from-[#2d1b4e] via-[#1f1638] to-[#111317]',
-  Tech: 'from-[#0c2d3a] via-[#133847] to-[#111317]',
-  Energy: 'from-[#3b2314] via-[#271912] to-[#111317]',
-  Politics: 'from-[#3a1622] via-[#25131c] to-[#111317]',
-}
-
-function EditorialFallback({ item, large = false }: { item: AlertItem; large?: boolean }) {
-  const grad = CATEGORY_GRADIENTS[item.category] ?? CATEGORY_GRADIENTS.Finance
-  return (
-    <div
-      className={`relative flex h-full w-full flex-col justify-between bg-gradient-to-br ${grad} p-5 text-white`}
-    >
-      <div className="flex items-center justify-between">
-        <span className="rounded-full border border-white/20 bg-black/25 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/90">
-          {item.category}
-        </span>
-        <span className="font-mono-num text-[11px] font-semibold text-sky-300">
-          {item.impact_asset}
-        </span>
-      </div>
-      <div>
-        <div className="text-[10px] font-semibold uppercase tracking-widest text-white/60">
-          {item.country}
-        </div>
-        <div className={`font-editorial font-bold tracking-tight text-white ${large ? 'text-2xl' : 'text-lg'}`}>
-          {item.source_name}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export function LeadStoryCard({
   item,
   isSaved,
@@ -69,13 +34,14 @@ export function LeadStoryCard({
   const [stockError, setStockError] = useState(false)
   const articleSrc = item.image_url && !imgError ? item.image_url : ''
   const stockSrc = !articleSrc && item.fallback_image_url && !stockError ? item.fallback_image_url : ''
+  const hasMedia = Boolean(articleSrc || stockSrc)
 
   return (
     <article
       onClick={() => onSelect(item.id)}
       className="group grid grid-cols-1 lg:grid-cols-12 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--bg-hover)]/45 cursor-pointer"
     >
-      <div className="lg:col-span-7 flex flex-col justify-between gap-4 p-5 sm:p-6">
+      <div className={`${hasMedia ? 'lg:col-span-7' : 'lg:col-span-12'} flex flex-col justify-between gap-4 p-5 sm:p-6`}>
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <span
@@ -95,6 +61,9 @@ export function LeadStoryCard({
               <span className="font-bold tracking-wide text-[var(--accent-bright)]">
                 {item.source_name}
               </span>
+              <span className="font-mono-num text-[var(--text-muted)] tabular-nums">
+                {formatAge(item.published_at, clockTimes)} · {estimateReadMinutes(item)}m read
+              </span>
             </div>
             {item.country && (
               <button
@@ -108,13 +77,10 @@ export function LeadStoryCard({
                 {item.country}
               </button>
             )}
-            <span className="font-mono-num text-[var(--text-muted)] tabular-nums">
-              {formatAge(item.published_at, clockTimes)} · {estimateReadMinutes(item)}m read
-            </span>
           </div>
 
           <h2
-            className={`font-editorial text-2xl sm:text-[28px] font-semibold leading-tight text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] ${
+            className={`font-editorial text-2xl sm:text-[28px] font-semibold leading-[1.18] tracking-[-0.025em] text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] ${
               uppercase ? 'uppercase' : ''
             }`}
           >
@@ -181,41 +147,45 @@ export function LeadStoryCard({
         </div>
       </div>
 
-      <div className="lg:col-span-5 relative min-h-[210px] overflow-hidden bg-[var(--bg-elevated)]">
-        {articleSrc ? (
-          <img
-            src={articleSrc}
-            alt={item.title}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-          />
-        ) : stockSrc ? (
-          <div
-            className="relative h-full w-full"
-            style={{ backgroundColor: item.fallback_image_color || undefined }}
-            title={item.fallback_image_credit}
-          >
-            <img
-              src={stockSrc}
-              alt=""
-              aria-hidden="true"
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={() => setStockError(true)}
-              className="h-full w-full object-cover opacity-90"
-            />
-            <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/85">
-              Stock · Pexels
-            </span>
-          </div>
-        ) : (
-          <EditorialFallback item={item} large />
-        )}
-      </div>
+      {hasMedia && (
+        <div className="lg:col-span-5 relative min-h-[210px] overflow-hidden bg-[var(--bg-elevated)]">
+          {articleSrc ? (
+            <div className="relative h-full w-full">
+              <img
+                src={articleSrc}
+                alt={item.title}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+            </div>
+          ) : (
+            <div
+              className="relative h-full w-full"
+              style={{ backgroundColor: item.fallback_image_color || undefined }}
+              title={item.fallback_image_credit}
+            >
+              <img
+                src={stockSrc}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setStockError(true)}
+                className="h-full w-full object-cover opacity-90"
+              />
+              <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/85">
+                Stock · Pexels
+              </span>
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+            </div>
+          )}
+        </div>
+      )}
     </article>
   )
 }
@@ -245,41 +215,45 @@ export function MagazineCard({
         isHighlighted ? 'ring-1 ring-[var(--accent-border)]' : ''
       }`}
     >
-      <div className="aspect-[16/9] w-full overflow-hidden bg-[var(--bg-elevated)]">
-        {articleSrc ? (
-          <img
-            src={articleSrc}
-            alt={item.title}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : stockSrc ? (
-          <div
-            className="relative h-full w-full"
-            style={{ backgroundColor: item.fallback_image_color || undefined }}
-            title={item.fallback_image_credit}
-          >
-            <img
-              src={stockSrc}
-              alt=""
-              aria-hidden="true"
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={() => setStockError(true)}
-              className="h-full w-full object-cover opacity-90 transition-transform duration-300 group-hover:scale-[1.03]"
-            />
-            <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/85">
-              Stock · Pexels
-            </span>
-          </div>
-        ) : (
-          <EditorialFallback item={item} />
-        )}
-      </div>
+      {(articleSrc || stockSrc) && (
+        <div className="aspect-[16/9] w-full overflow-hidden bg-[var(--bg-elevated)]">
+          {articleSrc ? (
+            <div className="relative h-full w-full">
+              <img
+                src={articleSrc}
+                alt={item.title}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+            </div>
+          ) : (
+            <div
+              className="relative h-full w-full"
+              style={{ backgroundColor: item.fallback_image_color || undefined }}
+              title={item.fallback_image_credit}
+            >
+              <img
+                src={stockSrc}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setStockError(true)}
+                className="h-full w-full object-cover opacity-90 transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/85">
+                Stock · Pexels
+              </span>
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-1 flex-col justify-between gap-3 p-4">
         <div className="space-y-2">

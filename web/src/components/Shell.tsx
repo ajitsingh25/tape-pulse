@@ -299,8 +299,8 @@ export function Shell({
                 const isUp = t.change_pct >= 0
                 return (
                   <div key={t.symbol} className="flex items-center gap-1.5 shrink-0">
-                    <span className="font-semibold text-[var(--text-primary)]">{t.symbol}</span>
-                    <span className="text-[var(--text-secondary)]">
+                    <span className="font-semibold text-[var(--text-muted)]">{t.symbol}</span>
+                    <span className="font-medium text-[var(--text-primary)]">
                       {t.symbol === 'US10Y'
                         ? `${t.price.toFixed(2)}%`
                         : `${['S&P500', 'NASDAQ', 'VIX'].includes(t.symbol) ? '' : '$'}${t.price >= 10 ? t.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : t.price.toFixed(4)}`}

@@ -157,6 +157,20 @@ export function NewsTerminalPage({
   const [calEvents, setCalEvents] = useState<CalendarEvent[]>([])
   const [calToday, setCalToday] = useState('')
 
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  // ⌘K / Ctrl+K focuses the wire search, like Linear/Raycast.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   useEffect(() => {
     if (externalFilterQuery) {
       setQuery(externalFilterQuery)
@@ -493,7 +507,7 @@ export function NewsTerminalPage({
                     }}
                     className={`shrink-0 px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-[var(--text-primary)] text-[var(--bg-app)] font-medium'
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -515,7 +529,7 @@ export function NewsTerminalPage({
                     }}
                     className={`shrink-0 px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-[var(--accent)] text-[#07111a]'
+                        ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)]'
                         : 'text-[var(--accent-bright)] hover:bg-[var(--bg-hover)]'
                     }`}
                   >
@@ -538,6 +552,7 @@ export function NewsTerminalPage({
             <div className="flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 lg:w-72">
               <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
               <input
+                ref={searchInputRef}
                 type="search"
                 value={query}
                 onChange={(e) => {
