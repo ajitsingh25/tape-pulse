@@ -173,6 +173,12 @@ export const api = {
     req<{ hook: string; body_points: string[]; cta: string; mode: string }>(`/api/ai/shorts-script?category=${encodeURIComponent(category)}`),
   getPlaybook: (refresh = false) =>
     req<import('./types').MarketPlaybookResponse>(`/api/ai/playbook?refresh=${refresh}`),
+  trackEvent: (event: string, page = '/', meta: Record<string, unknown> = {}) => {
+    req<{ ok: boolean }>('/api/events', {
+      method: 'POST',
+      body: JSON.stringify({ event, page, meta }),
+    }).catch(() => {})
+  },
   analyzeAlert: (id: string) => req<import('./types').AiAnalyzeResponse>(`/api/ai/analyze/${id}`, { method: 'POST' }),
   getPerspective: (id: string) => req<import('./types').AiPerspectiveResponse>(`/api/ai/perspective/${id}`, { method: 'POST' }),
   translateAlert: (id: string, lang: string) =>

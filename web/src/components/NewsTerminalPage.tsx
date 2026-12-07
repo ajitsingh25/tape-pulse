@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   Bookmark,
+  Compass,
+  Database,
   Flame,
   Globe,
   HelpCircle,
@@ -13,6 +15,7 @@ import {
   Share2,
   SlidersHorizontal,
   Sparkles,
+  TrendingUp,
   Volume2,
   VolumeX,
   X,
@@ -42,6 +45,7 @@ interface NewsTerminalPageProps {
   onOpenQueryHelp: () => void
   onOpenNewFeed: () => void
   onOpenFullCalendar: () => void
+  onOpenPlaybook: () => void
   onNotify: (msg: string) => void
   externalFilterQuery?: string
   onClearExternalFilter?: () => void
@@ -101,6 +105,7 @@ export function NewsTerminalPage({
   onOpenQueryHelp,
   onOpenNewFeed,
   onOpenFullCalendar,
+  onOpenPlaybook,
   onNotify,
   externalFilterQuery,
   onClearExternalFilter,
@@ -137,15 +142,15 @@ export function NewsTerminalPage({
     }
   })
 
-  // Right docked Economic Calendar & WorldMonitor Signals (collapsed by default for clean Magazine canvas)
+  // Right docked Economic Calendar & WorldMonitor Signals (modal triggered from Polymarket / World Risk buttons)
   const [showCalDock, setShowCalDock] = useState(false)
   const [showPulse30d, setShowPulse30d] = useState(false)
   const [showCatalog, setShowCatalog] = useState(false)
-  const [showAiBrief, setShowAiBrief] = useState(false)
+  const [showAiBrief, setShowAiBrief] = useState(true)
   const [aiBriefHours, setAiBriefHours] = useState<4 | 24 | 168>(24)
   const [aiBrief, setAiBrief] = useState<AiBriefResponse | null>(null)
   const [aiBriefLoading, setAiBriefLoading] = useState(false)
-  const [dockTab, setDockTab] = useState<'calendar' | 'polymarket' | 'risk'>('calendar')
+  const [dockTab, setDockTab] = useState<'calendar' | 'polymarket' | 'risk'>('polymarket')
   const [worldSignals, setWorldSignals] = useState<WorldSignalsResponse | null>(null)
   const [calImportance, setCalImportance] = useState(50)
   const [calQuery, setCalQuery] = useState('')
@@ -252,6 +257,23 @@ export function NewsTerminalPage({
       window.clearInterval(timer)
     }
   }, [])
+
+  useEffect(() => {
+    let mounted = true
+    setAiBriefLoading(true)
+    api
+      .getAiBrief(activeTab === 'Saved' ? 'All' : activeTab, false, aiBriefHours)
+      .then((res) => {
+        if (mounted) setAiBrief(res)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setAiBriefLoading(false)
+      })
+    return () => {
+      mounted = false
+    }
+  }, [activeTab, aiBriefHours])
 
   const tabsList = useMemo(() => {
     const base = settings.visible_tabs && settings.visible_tabs.length > 0 ? settings.visible_tabs : DEFAULT_TABS
@@ -657,12 +679,22 @@ export function NewsTerminalPage({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenPlaybook}
+                className="flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-pill)] px-3 py-1 text-xs font-semibold text-[var(--accent-bright)] hover:opacity-90 cursor-pointer"
+              >
+                <Compass className="h-3.5 w-3.5" />
+                <span>Market Playbook</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
                   const next = !showAiBrief
                   setShowAiBrief(next)
+                  if (next) api.trackEvent('ai_brief_open', '/')
                   if (next && !aiBriefLoading) {
                     setAiBriefLoading(true)
                     api
@@ -672,29 +704,37 @@ export function NewsTerminalPage({
                       .finally(() => setAiBriefLoading(false))
                   }
                 }}
-                className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer ${
                   showAiBrief
                     ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
-                <span>AI Brief</span>
+                <span>AI Brief &amp; Chat</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowPulse30d(true)}
-                className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                onClick={() => {
+                  api.trackEvent('topic_pulse_open', '/')
+                  setShowPulse30d(true)
+                }}
+                className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
               >
-                <span>Topic Pulse</span>
+                <TrendingUp className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                <span>30d Topic Pulse</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => setShowCatalog(true)}
-                className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                onClick={() => {
+                  api.trackEvent('sources_open', '/')
+                  setShowCatalog(true)
+                }}
+                className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
               >
+                <Database className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                 <span>785 Sources</span>
               </button>
 

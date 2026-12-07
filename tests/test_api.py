@@ -338,3 +338,11 @@ def test_api_keys_mcp_and_x402_gating(client: TestClient, monkeypatch: pytest.Mo
     assert "regime" in pb_data and "headline_thesis" in pb_data
     assert len(pb_data["playbook_rows"]) >= 4
     assert "snapshot" in pb_data and "risk_note" in pb_data
+
+    # Product analytics instrumentation works
+    ev_res = client.post("/api/events", json={"event": "playbook_open", "page": "/"})
+    assert ev_res.status_code == 200
+    sum_res = client.get("/api/events/summary")
+    assert sum_res.status_code == 200
+    assert sum_res.json()["total"] >= 1
+    assert any(e["event"] == "playbook_open" for e in sum_res.json()["events"])

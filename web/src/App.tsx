@@ -223,7 +223,10 @@ export function App() {
           notify('Logged out')
         }}
         onOpenSettings={() => setShowSettings(true)}
-        onOpenPro={() => setShowPro(true)}
+        onOpenPro={() => {
+          api.trackEvent('pro_modal_open', window.location.pathname)
+          setShowPro(true)
+        }}
       >
         {route === 'terminal' && (
           <NewsTerminalPage
@@ -235,11 +238,18 @@ export function App() {
             wsStatus={wsStatus}
             onSelectAlert={openAlert}
             onOpenSettings={() => setShowSettings(true)}
-            onOpenPro={() => setShowPro(true)}
+            onOpenPro={() => {
+              api.trackEvent('pro_modal_open', window.location.pathname)
+              setShowPro(true)
+            }}
             onOpenAuth={(m) => setAuthMode(m)}
             onOpenQueryHelp={() => setShowQueryHelp(true)}
             onOpenNewFeed={() => setShowNewFeed(true)}
             onOpenFullCalendar={() => navigate('economic-calendar')}
+            onOpenPlaybook={() => {
+              api.trackEvent('playbook_open', window.location.pathname)
+              navigate('playbook')
+            }}
             onNotify={notify}
             externalFilterQuery={externalFilter}
             onClearExternalFilter={() => setExternalFilter('')}

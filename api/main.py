@@ -310,6 +310,52 @@ class ProTogglePayload(BaseModel):
     enabled: bool = True
 
 
+class ProductEventPayload(BaseModel):
+    event: str = Field(min_length=1, max_length=60)
+    page: str = Field(default="/", max_length=100)
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+@app.post("/api/events")
+def track_product_event(
+    body: ProductEventPayload,
+    request: Request,
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, bool]:
+    """Record a lightweight product activation/usage event."""
+    rate_limiter.check(f"evt:{client_ip(request)}", limit=60, window_seconds=60)
+    user = _current_user(session_token)
+    uid = user["id"] if user else "anon"
+    eid = "evt_" + secrets.token_hex(6)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO product_events (id, event, page, user_id, meta_json, created_at) VALUES (?,?,?,?,?,?)",
+            (eid, body.event.strip(), body.page.strip(), uid, json.dumps(body.meta), now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True}
+
+
+@app.get("/api/events/summary")
+def product_events_summary() -> dict[str, Any]:
+    """Return 7-day product event counts for activation & feature usage measurement."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT event, COUNT(*) AS count FROM product_events WHERE created_at >= ? GROUP BY event ORDER BY count DESC",
+            (cutoff,),
+        ).fetchall()
+        total = sum(int(r["count"]) for r in rows)
+        return {"days": 7, "total": total, "events": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     conn = get_conn()

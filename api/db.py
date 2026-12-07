@@ -146,6 +146,15 @@ def init_db(conn: sqlite3.Connection) -> None:
             created_at TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS product_events (
+            id TEXT PRIMARY KEY,
+            event TEXT NOT NULL,
+            page TEXT NOT NULL DEFAULT '/',
+            user_id TEXT NOT NULL DEFAULT 'anon',
+            meta_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS sessions (
             token TEXT PRIMARY KEY,
             user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
