@@ -1883,17 +1883,24 @@ def get_us_debt() -> dict[str, Any]:
         conn.close()
 
     base_debt = 40_842_038_192_118.0
+    record_date = ""
     if kv_debt:
         parsed = json.loads(kv_debt["value_json"])
         if parsed.get("debt_usd", 0) > 30_000_000_000_000:
             base_debt = float(parsed["debt_usd"])
+            record_date = str(parsed.get("record_date") or "")
 
-    # Deterministic live drift per second since anchor
-    sec_mod = int(datetime.now(timezone.utc).timestamp()) % 86400
+    # Drift from the last official print at the advertised rate. Anchoring to the
+    # report date (not midnight) keeps the counter monotonic instead of sawtoothing.
     debt_per_sec = 76_420.0
     spending_per_sec = 212_500.0
-    live_debt = base_debt + sec_mod * 125.0
-    fy_spending = 1_274_746_725_750.0 + sec_mod * 340.0
+    if record_date:
+        anchor = datetime.fromisoformat(f"{record_date}T00:00:00+00:00")
+    else:
+        anchor = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    elapsed_s = max(0.0, (datetime.now(timezone.utc) - anchor).total_seconds())
+    live_debt = base_debt + elapsed_s * debt_per_sec
+    fy_spending = 1_274_746_725_750.0 + (elapsed_s % 86400) * 340.0
     debt_ceiling_t = 41.10
     below_ceiling_b = round((debt_ceiling_t * 1000.0) - (live_debt / 1e9), 2)
 
