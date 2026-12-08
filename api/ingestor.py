@@ -210,6 +210,27 @@ def _extract_rss_image(item: ET.Element, desc_el: ET.Element | None) -> str:
     return ""
 
 
+def _parse_feed_datetime(text: str) -> datetime | None:
+    """Parse RFC-2822 (RSS) or ISO-8601 (Atom) dates. Naive values are UTC.
+
+    Detects ISO by its leading date, not by a "T" substring (weekdays like
+    "Tue, 08 Dec ..." contain a T and used to be misrouted).
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    try:
+        if re.match(r"^\d{4}-\d{2}-\d{2}", raw):
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        else:
+            dt = parsedate_to_datetime(raw)
+    except Exception:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]]) -> int:
     inserted = 0
     async with httpx.AsyncClient(
@@ -222,6 +243,7 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
             return_exceptions=True,
         )
         conn = get_conn()
+        pending_broadcasts: list[dict[str, Any]] = []
         try:
             recent_rows = conn.execute(
                 "SELECT id, title FROM alerts ORDER BY published_at DESC LIMIT 120"
@@ -272,17 +294,10 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                         )
                         continue
                     recent_clusters.append((aid, cand_tokens))
-                    try:
-                        if pub_el is not None and pub_el.text:
-                            pub_text = pub_el.text.strip()
-                            # Atom feeds use ISO-8601, RSS uses RFC-2822; feed both correctly.
-                            if "T" in pub_text:
-                                pub_dt = datetime.fromisoformat(pub_text.replace("Z", "+00:00")).astimezone(timezone.utc)
-                            else:
-                                pub_dt = parsedate_to_datetime(pub_text).astimezone(timezone.utc)
-                        else:
-                            pub_dt = datetime.now(timezone.utc)
-                    except Exception:
+                    pub_dt = None
+                    if pub_el is not None and pub_el.text:
+                        pub_dt = _parse_feed_datetime(pub_el.text)
+                    if pub_dt is None:
                         pub_dt = datetime.now(timezone.utc)
                     # Never trust a feed clock far in the future: future-dated items
                     # jump the queue and stay hidden behind the free-tier delay.
@@ -344,11 +359,16 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                         ),
                     )
                     inserted += 1
-                    await broadcast({"type": "alert", "data": row_dict})
-                    asyncio.create_task(dispatch_alert_webhooks(row_dict))
+                    pending_broadcasts.append(row_dict)
             conn.commit()
         finally:
             conn.close()
+    # Broadcast and webhook sends happen only after the write transaction is
+    # committed: awaiting a slow WebSocket while holding SQLite's single writer
+    # lock blocks every other writer past its busy timeout.
+    for row_dict in pending_broadcasts:
+        await broadcast({"type": "alert", "data": row_dict})
+        asyncio.create_task(dispatch_alert_webhooks(row_dict))
     if inserted > 0:
         await enrich_missing_images(limit=15)
     return inserted
@@ -373,7 +393,8 @@ async def fetch_live_calendar() -> int:
                     if not title or not date_raw:
                         continue
                     try:
-                        dt = datetime.fromisoformat(date_raw)
+                        # The feed carries an offset (US Eastern); store in UTC like everything else.
+                        dt = datetime.fromisoformat(date_raw).astimezone(timezone.utc)
                         ev_date = dt.date().isoformat()
                         ev_time = dt.strftime("%H:%M")
                     except Exception:
@@ -664,7 +685,7 @@ async def listen_bybit_liquidations(
                         if px <= 0 or qty <= 0:
                             continue
                         usd = round(px * qty, 2)
-                        side = "Long" if str(det.get("S", "Sell")).lower() == "sell" else "Short"
+                        side = "Long" if str(det.get("S", "Sell")).lower() == "buy" else "Short"
                         ts_ms = int(det.get("T", 0) or 0)
                         occ = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).isoformat() if ts_ms else datetime.now(timezone.utc).isoformat()
                         lid = "byb_" + hashlib.sha1(f"{sym}:{px}:{qty}:{ts_ms}".encode()).hexdigest()[:10]

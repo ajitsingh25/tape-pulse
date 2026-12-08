@@ -109,7 +109,7 @@ export function EconomicCalendarPage() {
         const matchesCat = ev.category.toLowerCase().includes(q)
         if (!matchesTitle && !matchesCountry && !matchesCat) return false
       }
-      if (selectedCategories.length > 0 && !selectedCategories.includes(ev.category)) {
+      if (!selectedCategories.includes(ev.category)) {
         return false
       }
       if (selectedDateFilter && ev.event_date !== selectedDateFilter) {
@@ -196,7 +196,7 @@ export function EconomicCalendarPage() {
     if (dateStr === todayStr) return 'Today'
     const tomorrow = localIsoDate(new Date(Date.now() + 86_400_000))
     if (dateStr === tomorrow) return 'Tomorrow'
-    const dt = new Date(dateStr)
+    const dt = new Date(`${dateStr}T00:00:00`) // local midnight; plain YYYY-MM-DD parses as UTC
     return dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
   }
 
@@ -396,6 +396,7 @@ export function EconomicCalendarPage() {
               <div className="flex items-center gap-1">
                 <button
                   onClick={prevMonth}
+                  aria-label="Previous month"
                   className="p-1.5 rounded-lg hover:opacity-85 transition-opacity"
                   style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}
                 >
@@ -403,6 +404,7 @@ export function EconomicCalendarPage() {
                 </button>
                 <button
                   onClick={nextMonth}
+                  aria-label="Next month"
                   className="p-1.5 rounded-lg hover:opacity-85 transition-opacity"
                   style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}
                 >
@@ -425,6 +427,8 @@ export function EconomicCalendarPage() {
                   <button
                     key={idx}
                     onClick={() => setSelectedDateFilter(isSelected ? null : d.dateStr)}
+                    aria-pressed={isSelected}
+                    aria-label={`${d.dateStr}${d.hasEvent ? ', has events' : ''}`}
                     className={`relative p-2 rounded-lg flex flex-col items-center justify-center transition-all ${
                       d.isCurrentMonth ? '' : 'opacity-30'
                     }`}

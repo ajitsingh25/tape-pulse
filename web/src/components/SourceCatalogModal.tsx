@@ -171,7 +171,9 @@ export function SourceCatalogModal({
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleFollow(s.name)}
+                        onClick={() => {
+                          if (!followed) handleFollow(s.name)
+                        }}
                         className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
                           followed
                             ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)]'

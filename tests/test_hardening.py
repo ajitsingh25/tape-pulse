@@ -136,3 +136,57 @@ async def test_ws_broadcast_filters_alerts_for_free_connections() -> None:
     await mgr.broadcast({"type": "liquidation", "data": {"id": "y"}})
     assert len(sent) == 1
     assert "liquidation" in sent[0]
+
+
+def test_ws_rejects_foreign_origin(client: TestClient) -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ws/stream", headers={"origin": "https://evil.example"}):
+            pass
+
+
+def test_ws_accepts_local_origin(client: TestClient) -> None:
+    with client.websocket_connect("/ws/stream", headers={"origin": "http://localhost:5177"}) as ws:
+        assert ws.receive_json()["type"] == "connected"
+
+
+def test_in_short_query_does_not_crash(client: TestClient) -> None:
+    res = client.get("/api/in-short", params={"q": "market", "limit": 3})
+    assert res.status_code == 200
+
+
+def test_fresh_alert_blocked_in_ai_by_id(client: TestClient) -> None:
+    from api.db import get_conn
+
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO alerts (id, title, category, source_name, source_domain, source_url, published_at)"
+            " VALUES ('freshai', 'Fresh AI leak', 'Finance', 'TEST', 'test.com', 'https://test.com', ?)",
+            (datetime.now(timezone.utc).isoformat(),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert client.post("/api/ai/translate/freshai").status_code == 403
+
+
+def test_query_parser_survives_deep_nesting() -> None:
+    from api.query_parser import matches_query
+
+    query = "(" * 200 + "x" + ")" * 200
+    assert matches_query(query, {"title": "x"}) in (True, False)  # must not raise RecursionError
+
+
+def test_feed_datetime_parsing() -> None:
+    from api.ingestor import _parse_feed_datetime
+
+    rfc = _parse_feed_datetime("Tue, 08 Dec 2026 10:00:00 GMT")
+    assert rfc is not None and (rfc.year, rfc.day, rfc.hour) == (2026, 8, 10)
+    iso = _parse_feed_datetime("2026-12-08T10:00:00Z")
+    assert iso == rfc
+    naive = _parse_feed_datetime("08 Dec 2026 10:00:00")
+    assert naive is not None and naive.tzinfo is not None
+    assert _parse_feed_datetime("not a date") is None

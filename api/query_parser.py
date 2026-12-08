@@ -85,8 +85,10 @@ def _match_predicate(pred: Predicate, alert: dict[str, Any]) -> bool:
     return (not hit) if pred.negated else hit
 
 
-def matches_query(query: str, alert: dict[str, Any]) -> bool:
+def matches_query(query: str, alert: dict[str, Any], _depth: int = 0) -> bool:
     """Evaluate a TapePulse search query string against an alert record."""
+    if _depth > 20:
+        return False  # pathological nesting guard
     tokens = tokenize_query(query)
     if not tokens:
         return True
@@ -111,12 +113,12 @@ def matches_query(query: str, alert: dict[str, Any]) -> bool:
     for group in or_groups:
         if not group:
             continue
-        if _eval_and_group(group, alert):
+        if _eval_and_group(group, alert, _depth):
             return True
     return False
 
 
-def _eval_and_group(tokens: list[str], alert: dict[str, Any]) -> bool:
+def _eval_and_group(tokens: list[str], alert: dict[str, Any], depth: int = 0) -> bool:
     i = 0
     while i < len(tokens):
         tok = tokens[i]
@@ -130,7 +132,7 @@ def _eval_and_group(tokens: list[str], alert: dict[str, Any]) -> bool:
                     depth -= 1
                 j += 1
             inner = " ".join(tokens[i + 1 : j - 1])
-            if not matches_query(inner, alert):
+            if not matches_query(inner, alert, depth + 1):
                 return False
             i = j
             continue

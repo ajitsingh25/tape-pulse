@@ -13,16 +13,20 @@ _TIMEOUT = 8.0
 _HEADERS = {"User-Agent": "TapePulse/2.0"}
 
 
-def _fetch_sqlite_alerts(query: str, cutoff_iso: str) -> list[dict[str, Any]]:
+def _fetch_sqlite_alerts(query: str, cutoff_iso: str, upper_iso: str | None = None) -> list[dict[str, Any]]:
     conn = get_conn()
     try:
         like = f"%{query}%"
-        rows = conn.execute(
+        sql = (
             "SELECT id, source_name, title, source_url, published_at "
-            "FROM alerts WHERE (title LIKE ? OR summary LIKE ?) AND published_at >= ? "
-            "ORDER BY published_at DESC LIMIT 8",
-            (like, like, cutoff_iso),
-        ).fetchall()
+            "FROM alerts WHERE (title LIKE ? OR summary LIKE ?) AND published_at >= ?"
+        )
+        params: list[Any] = [like, like, cutoff_iso]
+        if upper_iso:
+            # Free tier sees only alerts past the 5-minute wire delay.
+            sql += " AND published_at <= ?"
+            params.append(upper_iso)
+        rows = conn.execute(sql + " ORDER BY published_at DESC LIMIT 8", params).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
@@ -124,7 +128,7 @@ async def _fetch_lemmy(client: httpx.AsyncClient, query: str, days: int) -> list
         return []
 
 
-async def fetch_pulse_30d(query: str, days: int = 7) -> dict[str, Any]:
+async def fetch_pulse_30d(query: str, days: int = 7, delay_minutes: int = 0) -> dict[str, Any]:
     """Fetch multi-source topic pulse (News archive, HN, Polymarket, Dev.to) for N days."""
     q = query.strip()[:_MAX_Q]
     days = max(1, min(90, int(days)))
@@ -133,7 +137,8 @@ async def fetch_pulse_30d(query: str, days: int = 7) -> dict[str, Any]:
 
     cutoff = int(time.time()) - (days * 86400)
     cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-    news_task = asyncio.to_thread(_fetch_sqlite_alerts, q, cutoff_iso)
+    upper_iso = (datetime.now(timezone.utc) - timedelta(minutes=delay_minutes)).isoformat() if delay_minutes else None
+    news_task = asyncio.to_thread(_fetch_sqlite_alerts, q, cutoff_iso, upper_iso)
     async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True, headers=_HEADERS) as client:
         news, hn, poly, devto, lemmy = await asyncio.gather(
             news_task,

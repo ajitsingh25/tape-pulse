@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -245,6 +245,11 @@ def init_db(conn: sqlite3.Connection) -> None:
             mode TEXT NOT NULL DEFAULT 'fallback',
             created_at TEXT NOT NULL
         );
+
+        CREATE INDEX IF NOT EXISTS idx_alerts_published_at ON alerts(published_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_alerts_image_url ON alerts(image_url);
+        CREATE INDEX IF NOT EXISTS idx_liquidations_occurred_at ON liquidations(occurred_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
         """
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()}
@@ -258,6 +263,10 @@ def init_db(conn: sqlite3.Connection) -> None:
     wh_cols = {r[1] for r in conn.execute("PRAGMA table_info(alert_webhooks)").fetchall()}
     if "event_type" not in wh_cols:
         conn.execute("ALTER TABLE alert_webhooks ADD COLUMN event_type TEXT NOT NULL DEFAULT 'news'")
+
+    # Only the last week of liquidations is ever queried; keep the table bounded.
+    liq_cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    conn.execute("DELETE FROM liquidations WHERE occurred_at < ?", (liq_cutoff,))
 
     # Seed default theme definitions (computed at query time; no theme_key column on alerts)
     existing_themes = {

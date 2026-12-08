@@ -47,34 +47,47 @@ async def _call_nim_json(prompt: str, system: str, max_tokens: int = 500) -> dic
     return json.loads(content)
 
 
-async def generate_market_brief(category: str = "All", refresh: bool = False, hours: int = 24) -> dict[str, Any]:
+def _wire_upper_bound(delay_minutes: int) -> str | None:
+    """ISO cutoff hiding alerts newer than the free-tier delay (None = no limit)."""
+    if delay_minutes <= 0:
+        return None
+    return (datetime.now(timezone.utc) - timedelta(minutes=delay_minutes)).isoformat()
+
+
+async def generate_market_brief(
+    category: str = "All", refresh: bool = False, hours: int = 24, delay_minutes: int = 0
+) -> dict[str, Any]:
     """Generate a cached executive market brief for a category and lookback window (4h/24h/168h)."""
     now = time.time()
     hours = max(1, min(168, int(hours)))
-    cache_key = f"{category}:{hours}"
+    # Tier is part of the key: a Pro brief must never be served to a delayed caller.
+    cache_key = f"{delay_minutes}:{category}:{hours}"
     cached = _BRIEF_CACHE.get(cache_key)
     if not refresh and cached and (now - cached[0] < CACHE_TTL):
         return cached[1]
 
     cutoff_iso = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    upper = _wire_upper_bound(delay_minutes)
+    upper_sql = " AND published_at <= ?" if upper else ""
+    upper_params: list[Any] = [upper] if upper else []
     conn = get_conn()
     try:
         if category == "All":
             rows = conn.execute(
-                "SELECT source_name, title, category FROM alerts WHERE published_at >= ? ORDER BY published_at DESC LIMIT 15",
-                (cutoff_iso,),
+                f"SELECT source_name, title, category FROM alerts WHERE published_at >= ?{upper_sql} ORDER BY published_at DESC LIMIT 15",
+                [cutoff_iso, *upper_params],
             ).fetchall()
         else:
             rows = conn.execute(
-                "SELECT source_name, title, category FROM alerts WHERE category = ? AND published_at >= ? ORDER BY published_at DESC LIMIT 15",
-                (category, cutoff_iso),
+                f"SELECT source_name, title, category FROM alerts WHERE category = ? AND published_at >= ?{upper_sql} ORDER BY published_at DESC LIMIT 15",
+                [category, cutoff_iso, *upper_params],
             ).fetchall()
         if not rows:
             rows = conn.execute(
                 "SELECT source_name, title, category FROM alerts "
-                + ("WHERE category = ? " if category != "All" else "")
+                + ("WHERE category = ? " if category != "All" else ("WHERE published_at <= ? " if upper else ""))
                 + "ORDER BY published_at DESC LIMIT 12",
-                ((category,) if category != "All" else ()),
+                ((category,) if category != "All" else tuple(upper_params)),
             ).fetchall()
     finally:
         conn.close()
@@ -158,11 +171,13 @@ async def answer_followup(
     category: str = "All",
     alert_id: str = "",
     history: list[dict[str, str]] | None = None,
+    delay_minutes: int = 0,
 ) -> dict[str, Any]:
     """Fast, zero-filler answer grounded in live SQLite alerts, calendar, and world signals."""
     q = question.strip()[:200]
     if not q:
         return {"answer": "Enter a question.", "sources": [], "suggestions": [], "mode": "fallback"}
+    upper = _wire_upper_bound(delay_minutes)
 
     conn = get_conn()
     try:
@@ -178,18 +193,26 @@ async def answer_followup(
         matched_rows = []
         if tokens:
             like_clauses = " OR ".join("title LIKE ?" for _ in tokens)
-            params = [f"%{t}%" for t in tokens]
+            params: list[Any] = [f"%{t}%" for t in tokens]
+            upper_sql = " AND published_at <= ?" if upper else ""
+            if upper:
+                params.append(upper)
             matched_rows = conn.execute(
-                f"SELECT source_name, title, category, country FROM alerts WHERE {like_clauses} ORDER BY published_at DESC LIMIT 8",
+                f"SELECT source_name, title, category, country FROM alerts WHERE ({like_clauses}){upper_sql} ORDER BY published_at DESC LIMIT 8",
                 params,
             ).fetchall()
 
         if len(matched_rows) < 6:
+            conditions = ["category = ?"] if category != "All" else []
+            if upper:
+                conditions.append("published_at <= ?")
+            extra_where = f"WHERE {' AND '.join(conditions)} " if conditions else ""
+            extra_params = ([(category,)] if category != "All" else []) + ([(upper,)] if upper else [])
             extra = conn.execute(
                 "SELECT source_name, title, category, country FROM alerts "
-                + ("WHERE category = ? " if category != "All" else "")
+                + extra_where
                 + "ORDER BY published_at DESC LIMIT 8",
-                ((category,) if category != "All" else ()),
+                extra_params,
             ).fetchall()
             seen_t = {r["title"] for r in matched_rows}
             for r in extra:
@@ -322,17 +345,23 @@ async def translate_alert(alert_id: str, lang: str = "Spanish") -> dict[str, Any
         return {"title": row["title"], "summary": row["summary"], "lang": lang, "mode": "fallback"}
 
 
-async def generate_shorts_script(category: str = "All") -> dict[str, Any]:
+async def generate_shorts_script(category: str = "All", delay_minutes: int = 0) -> dict[str, Any]:
     """Generate a 45-second vertical video script for YouTube Shorts, TikTok, or X."""
+    upper = _wire_upper_bound(delay_minutes)
     conn = get_conn()
     try:
-        if category == "All":
-            alerts = conn.execute("SELECT source_name, title, impact_asset FROM alerts ORDER BY importance_overall DESC, published_at DESC LIMIT 5").fetchall()
-        else:
-            alerts = conn.execute(
-                "SELECT source_name, title, impact_asset FROM alerts WHERE category = ? ORDER BY importance_overall DESC, published_at DESC LIMIT 5",
-                (category,),
-            ).fetchall()
+        where: list[str] = []
+        params: list[Any] = []
+        if category != "All":
+            where.append("category = ?")
+            params.append(category)
+        if upper:
+            where.append("published_at <= ?")
+            params.append(upper)
+        sql = "SELECT source_name, title, impact_asset FROM alerts"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        alerts = conn.execute(sql + " ORDER BY importance_overall DESC, published_at DESC LIMIT 5", params).fetchall()
         top_liq = conn.execute("SELECT symbol, exchange, side, usd_value FROM liquidations ORDER BY usd_value DESC LIMIT 1").fetchone()
     finally:
         conn.close()
@@ -396,14 +425,15 @@ def _market_session() -> dict[str, str]:
     return {"status": "closed", "label": "US markets closed"}
 
 
-async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
+async def generate_market_playbook(refresh: bool = False, delay_minutes: int = 0) -> dict[str, Any]:
     """Synthesize prices, Polymarket odds, economic calendar, liquidations, and news into an actionable market playbook."""
 
     now = time.time()
-    cache_key = "playbook:global"
+    cache_key = f"playbook:global:{delay_minutes}"
     cached = _BRIEF_CACHE.get(cache_key)
     if not refresh and cached and (now - cached[0] < CACHE_TTL):
         return cached[1]
+    upper = _wire_upper_bound(delay_minutes)
 
     conn = get_conn()
     try:
@@ -424,7 +454,10 @@ async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
         ).fetchall()
 
         alert_rows = conn.execute(
-            "SELECT id, source_name, source_url, category, title, impact_asset, impact_direction, importance_overall FROM alerts ORDER BY importance_overall DESC, published_at DESC LIMIT 6"
+            "SELECT id, source_name, source_url, category, title, impact_asset, impact_direction, importance_overall FROM alerts"
+            + (" WHERE published_at <= ?" if upper else "")
+            + " ORDER BY importance_overall DESC, published_at DESC LIMIT 6",
+            ((upper,) if upper else ()),
         ).fetchall()
 
         prev_row = conn.execute("SELECT value_json FROM kv_state WHERE key = 'playbook_prev'").fetchone()

@@ -22,6 +22,8 @@ html.dark {
   --up: #10b981;
   --danger: #ef4444;
   --amber: #f59e0b;
+  --bg-surface: var(--bg-card);
+  --accent-red: var(--danger);
 }
 
 html.light {
@@ -45,6 +47,8 @@ html.light {
   --up: #059669;
   --danger: #dc2626;
   --amber: #d97706;
+  --bg-surface: var(--bg-card);
+  --accent-red: var(--danger);
 }
 
 * {

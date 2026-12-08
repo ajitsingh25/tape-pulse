@@ -211,7 +211,10 @@ export function App() {
     }
   }, [])
 
-  // WebSocket live stream
+  // WebSocket live stream. Reconnect when identity or plan changes: the server
+  // decides Pro access at handshake time, so a socket opened before login would
+  // never receive alert frames.
+  const wsKey = `${user?.id ?? 'anon'}:${Boolean(user?.is_pro || settings.pro_preview)}`
   useEffect(() => {
     const wsUrl = getWsUrl()
     let ws: WebSocket | null = null
@@ -260,7 +263,7 @@ export function App() {
       closed = true
       if (ws) ws.close()
     }
-  }, [])
+  }, [wsKey])
 
   const navigate = (next: RouteKey) => {
     setRoute(next)
@@ -286,12 +289,17 @@ export function App() {
   }
 
   const togglePro = async (enabled: boolean) => {
-    const res = await api.togglePro(enabled)
-    setSettings(res.settings)
-    if (user) {
-      setUser({ ...user, is_pro: res.is_pro })
+    try {
+      const res = await api.togglePro(enabled)
+      setSettings(res.settings)
+      if (user) {
+        setUser({ ...user, is_pro: res.is_pro })
+      }
+      notify(res.is_pro ? 'Pro real-time mode activated' : 'Switched back to Free Tier (5 min delay)')
+    } catch (e) {
+      // Production rejects the direct toggle; surface it instead of failing silently.
+      notify(e instanceof Error ? e.message : 'Pro upgrade unavailable')
     }
-    notify(res.is_pro ? 'Pro real-time mode activated' : 'Switched back to Free Tier (5 min delay)')
   }
 
   const isPro = Boolean(user?.is_pro || settings.pro_preview)

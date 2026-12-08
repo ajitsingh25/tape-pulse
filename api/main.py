@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import json
 import os
 import random
+import re
 import secrets
 import sqlite3
 from contextlib import asynccontextmanager
@@ -167,10 +169,19 @@ _cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(","
 if "https://tape-pulse.vercel.app" not in _cors_origins:
     _cors_origins.append("https://tape-pulse.vercel.app")
 
+_CORS_ORIGIN_REGEX = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
+_cors_origin_re = re.compile(rf"^(?:{_CORS_ORIGIN_REGEX})$")
+
+
+def _origin_allowed(origin: str) -> bool:
+    """Origin allowlist shared by CORS and the WebSocket handshake."""
+    return origin in _cors_origins or bool(_cors_origin_re.match(origin))
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_origin_regex=_CORS_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -269,8 +280,6 @@ def _get_settings(user_id: str) -> dict[str, Any]:
     conn = get_conn()
     try:
         row = conn.execute("SELECT * FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
-        if not row and user_id != "anon":
-            row = conn.execute("SELECT * FROM user_settings WHERE user_id = 'anon'").fetchone()
         if not row:
             return {
                 "uppercase_headlines": True,
@@ -301,9 +310,9 @@ def _get_settings(user_id: str) -> dict[str, Any]:
 
 def _format_alert(row: Any) -> dict[str, Any]:
     d = dict(row)
-    d["tickers"] = json.loads(d.pop("tickers_json", "[]"))
-    d["topics"] = json.loads(d.pop("topics_json", "[]"))
-    d["is_breaking"] = bool(d["is_breaking"])
+    d["tickers"] = json.loads(d.pop("tickers_json", "[]") or "[]")
+    d["topics"] = json.loads(d.pop("topics_json", "[]") or "[]")
+    d["is_breaking"] = bool(d.get("is_breaking", 0))
     # Some feeds double-encode ampersands in image URLs; normalize on read.
     d["image_url"] = normalize_image_url(d.get("image_url") or "")
     return d
@@ -501,7 +510,7 @@ def login(body: AuthRequest, request: Request, response: Response) -> dict[str, 
     conn = get_conn()
     try:
         row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        if not row or _hash_password(body.password, row["salt"]) != row["password_hash"]:
+        if not row or not hmac.compare_digest(_hash_password(body.password, row["salt"]), row["password_hash"]):
             raise HTTPException(status_code=401, detail="Invalid email or password")
         token = secrets.token_urlsafe(32)
         conn.execute(
@@ -639,12 +648,14 @@ async def billing_webhook(request: Request) -> dict[str, bool]:
     obj = event.get("data", {}).get("object", {})
     conn = get_conn()
     try:
-        # Idempotency: ignore duplicate Stripe webhook deliveries for the same event id.
+        # Idempotency: claim the event id atomically before processing it.
         if event_id:
-            already = conn.execute(
-                "SELECT 1 FROM stripe_events WHERE id = ?", (event_id,)
-            ).fetchone()
-            if already:
+            claimed = conn.execute(
+                "INSERT OR IGNORE INTO stripe_events (id, type, created_at) VALUES (?,?,?)",
+                (event_id, etype, datetime.now(timezone.utc).isoformat()),
+            )
+            if claimed.rowcount == 0:
+                conn.commit()
                 return {"received": True}
         if etype == "checkout.session.completed":
             uid = obj.get("client_reference_id") or obj.get("metadata", {}).get("user_id")
@@ -664,12 +675,6 @@ async def billing_webhook(request: Request) -> dict[str, bool]:
                     "UPDATE users SET is_pro = ?, subscription_status = ? WHERE stripe_customer_id = ?",
                     (active, status, cust_id),
                 )
-        if event_id:
-            now_iso = datetime.now(timezone.utc).isoformat()
-            conn.execute(
-                "INSERT OR IGNORE INTO stripe_events (id, type, created_at) VALUES (?,?,?)",
-                (event_id, etype, now_iso),
-            )
         conn.commit()
     finally:
         conn.close()
@@ -847,6 +852,9 @@ async def test_webhook(webhook_id: str, session_token: str | None = Depends(_ext
     user = _current_user(session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
+    settings = _get_settings(user["id"])
+    if not _is_user_pro(user, settings):
+        raise HTTPException(status_code=403, detail="Webhook testing requires TapePulse Pro")
     conn = get_conn()
     try:
         row = conn.execute(
@@ -970,18 +978,20 @@ def _matches_country(record_country: str, selected: str) -> bool:
 
 @app.get("/api/alerts")
 def list_alerts(
+    request: Request,
     category: str = "All",
     country: str = "All",
-    q: str = "",
+    q: str = Query(default="", max_length=300),
     scope: str = Query(default="all", pattern="^(all|feed)$"),
     min_importance: int = Query(default=0, ge=0, le=100),
     sort: str = Query(default="latest", pattern="^(latest|top)$"),
     window: str = Query(default="all", pattern="^(1h|4h|12h|24h|48h|all)$"),
     feed_id: str | None = None,
     limit: int = Query(default=20, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=1000),
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
+    rate_limiter.check(f"alerts:{client_ip(request)}", limit=120, window_seconds=60)
     user = _current_user(session_token)
     uid = user["id"] if user else "anon"
     settings = _get_settings(uid)
@@ -1135,7 +1145,13 @@ def get_alert_detail(
             published = datetime.fromisoformat(item["published_at"].replace("Z", "+00:00"))
             if published > datetime.now(timezone.utc) - timedelta(minutes=5):
                 raise HTTPException(status_code=403, detail="This alert is still inside the free-tier 5-minute delay")
-        all_rows = conn.execute("SELECT * FROM alerts WHERE id != ? ORDER BY published_at DESC", (alert_id,)).fetchall()
+        related_sql = "SELECT * FROM alerts WHERE id != ?"
+        related_params: list[Any] = [alert_id]
+        if not _is_user_pro(user, settings):
+            related_sql += " AND published_at <= ?"
+            related_params.append((datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat())
+        # Bounded scan: score a few hundred recent candidates instead of the whole table.
+        all_rows = conn.execute(related_sql + " ORDER BY published_at DESC LIMIT 300", related_params).fetchall()
     finally:
         conn.close()
 
@@ -1381,12 +1397,30 @@ def get_bitcoin_halving() -> dict[str, Any]:
     }
 
 
-def _check_ai_rate(request: Request, session_token: str | None) -> None:
+def _check_ai_rate(request: Request, session_token: str | None) -> bool:
+    """Rate-limit an AI endpoint and return whether the caller is Pro."""
     user = _current_user(session_token)
     settings = _get_settings(user["id"] if user else "anon")
     is_pro = _is_user_pro(user, settings)
     key = f"ai:{user['id']}" if user else f"ai:ip:{client_ip(request)}"
     rate_limiter.check(key, limit=60 if is_pro else 12, window_seconds=60)
+    return is_pro
+
+
+def _assert_alert_visible(alert_id: str, is_pro: bool) -> None:
+    """Apply the free-tier 5-minute delay to AI endpoints that read one alert."""
+    if is_pro:
+        return
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT published_at FROM alerts WHERE id = ?", (alert_id,)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return
+    published = datetime.fromisoformat(str(row["published_at"]).replace("Z", "+00:00"))
+    if published > datetime.now(timezone.utc) - timedelta(minutes=5):
+        raise HTTPException(status_code=403, detail="This alert is still inside the free-tier 5-minute delay")
 
 
 @app.get("/api/ai/brief")
@@ -1398,8 +1432,8 @@ async def get_ai_brief(
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Return an AI-generated executive market brief for the selected category and window."""
-    _check_ai_rate(request, session_token)
-    return await generate_market_brief(category, refresh=refresh, hours=hours)
+    is_pro = _check_ai_rate(request, session_token)
+    return await generate_market_brief(category, refresh=refresh, hours=hours, delay_minutes=0 if is_pro else 5)
 
 
 @app.get("/api/ai/shorts-script")
@@ -1409,8 +1443,8 @@ async def get_ai_shorts_script(
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Generate a 45-second vertical video script from live TapePulse catalysts."""
-    _check_ai_rate(request, session_token)
-    return await generate_shorts_script(category)
+    is_pro = _check_ai_rate(request, session_token)
+    return await generate_shorts_script(category, delay_minutes=0 if is_pro else 5)
 
 
 @app.get("/api/ai/playbook")
@@ -1420,8 +1454,8 @@ async def get_ai_playbook(
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Synthesize prices, Polymarket odds, economic calendar, liquidations, and news into a Market Playbook."""
-    _check_ai_rate(request, session_token)
-    return await generate_market_playbook(refresh=refresh)
+    is_pro = _check_ai_rate(request, session_token)
+    return await generate_market_playbook(refresh=refresh, delay_minutes=0 if is_pro else 5)
 
 
 @app.get("/api/conviction")
@@ -1607,7 +1641,8 @@ async def post_ai_analyze_alert(
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Return AI takeaways and market impact for a specific alert."""
-    _check_ai_rate(request, session_token)
+    is_pro = _check_ai_rate(request, session_token)
+    _assert_alert_visible(alert_id, is_pro)
     return await analyze_alert(alert_id)
 
 
@@ -1618,7 +1653,8 @@ async def post_ai_perspective(
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Return Bull/Bear and blindspot counter-perspectives for an alert."""
-    _check_ai_rate(request, session_token)
+    is_pro = _check_ai_rate(request, session_token)
+    _assert_alert_visible(alert_id, is_pro)
     return await get_perspective(alert_id)
 
 
@@ -1630,7 +1666,8 @@ async def post_ai_translate(
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Translate an alert's title and summary into the target language."""
-    _check_ai_rate(request, session_token)
+    is_pro = _check_ai_rate(request, session_token)
+    _assert_alert_visible(alert_id, is_pro)
     return await translate_alert(alert_id, lang=lang)
 
 
@@ -1648,12 +1685,15 @@ async def post_ai_followup(
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Answer a concise follow-up question grounded in live TapePulse sources."""
-    _check_ai_rate(request, session_token)
+    is_pro = _check_ai_rate(request, session_token)
+    if body.alert_id:
+        _assert_alert_visible(body.alert_id, is_pro)
     return await answer_followup(
         question=body.question,
         category=body.category,
         alert_id=body.alert_id,
         history=body.history,
+        delay_minutes=0 if is_pro else 5,
     )
 
 
@@ -1787,11 +1827,17 @@ def get_source_catalog(
 
 @app.get("/api/pulse-30d")
 async def get_pulse_30d(
+    request: Request,
     q: str = Query(default="Bitcoin", min_length=1, max_length=80),
     days: int = Query(default=7, ge=1, le=90),
+    session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Return customizable N-day zero-key topic pulse across news archive, HN, Polymarket, and Dev.to."""
-    return await fetch_pulse_30d(q, days=days)
+    _check_ai_rate(request, session_token)
+    user = _current_user(session_token)
+    settings = _get_settings(user["id"] if user else "anon")
+    delay = 0 if _is_user_pro(user, settings) else 5
+    return await fetch_pulse_30d(q, days=days, delay_minutes=delay)
 
 
 @app.get("/api/debt-tracker")
@@ -1856,6 +1902,12 @@ def get_us_debt() -> dict[str, Any]:
 
 @app.websocket("/ws/stream")
 async def websocket_stream(ws: WebSocket) -> None:
+    # Block cross-site WebSocket hijacking: a SameSite=None session cookie would
+    # otherwise be attached to any attacker page's handshake.
+    origin = ws.headers.get("origin", "")
+    if origin and not _origin_allowed(origin):
+        await ws.close(code=4403)
+        return
     token = ws.cookies.get(SESSION_COOKIE)
     user = _current_user(token) if token else None
     settings = _get_settings(user["id"] if user else "anon")

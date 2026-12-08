@@ -42,21 +42,37 @@ export function AlertModal({
   const [perspLoading, setPerspLoading] = useState(false)
   const [translated, setTranslated] = useState<AiTranslateResponse | null>(null)
   const [transLoading, setTransLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     setAiAnalysis(null)
     setPerspective(null)
     setTranslated(null)
+    setError(null)
     if (!alertId) {
       setData(null)
       return
     }
+    // Guard against an older detail response overwriting a newer alert.
+    let cancelled = false
     setLoading(true)
     api
       .getAlertDetail(alertId)
-      .then(setData)
-      .catch(() => setData(null))
-      .finally(() => setLoading(false))
+      .then((d) => {
+        if (!cancelled) setData(d)
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setData(null)
+          setError(e instanceof Error ? e.message : 'Alert unavailable')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [alertId])
 
   useEffect(() => {
@@ -164,10 +180,14 @@ export function AlertModal({
 
         {/* Scrollable body */}
         <div className="overflow-y-auto p-5 space-y-5">
-          {loading || !alert ? (
+          {loading ? (
             <div className="space-y-3 py-8">
               <div className="h-5 w-3/4 animate-pulse rounded bg-[var(--bg-elevated)]" />
               <div className="h-20 w-full animate-pulse rounded bg-[var(--bg-elevated)]" />
+            </div>
+          ) : !alert ? (
+            <div className="py-10 text-center text-sm text-[var(--text-secondary)]">
+              {error ?? 'Alert unavailable'}
             </div>
           ) : (
             <>

@@ -399,14 +399,18 @@ def compute_conviction_scores(delay_minutes: int = 0) -> dict[str, Any]:
     if cached and time.monotonic() - cached[0] < _CONVICTION_TTL:
         return cached[1]
 
-    conn = get_conn()
-    try:
-        previous = {
-            r["theme_key"]: int(r["conviction_score"])
-            for r in conn.execute("SELECT theme_key, conviction_score FROM theme_snapshots").fetchall()
-        }
-    finally:
-        conn.close()
+    previous: dict[str, int] = {}
+    if delay_minutes == 0:
+        # Only the real-time computation owns the snapshot table and webhooks;
+        # a delayed read must never look like a score move.
+        conn = get_conn()
+        try:
+            previous = {
+                r["theme_key"]: int(r["conviction_score"])
+                for r in conn.execute("SELECT theme_key, conviction_score FROM theme_snapshots").fetchall()
+            }
+        finally:
+            conn.close()
 
     themes = _load_theme_definitions()
     now = datetime.now(timezone.utc).isoformat()
@@ -486,36 +490,38 @@ def compute_conviction_scores(delay_minutes: int = 0) -> dict[str, Any]:
             }
         )
 
-    # Persist snapshots
-    conn = get_conn()
-    try:
-        for r in results:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO theme_snapshots (
-                    theme_key, conviction_score, direction, confidence,
-                    components_json, divergences_json, updated_at
-                ) VALUES (?,?,?,?,?,?,?)
-                """,
-                (
-                    r["theme_key"],
-                    r["conviction_score"],
-                    r["direction"],
-                    r["confidence"],
-                    json.dumps(r["components"]),
-                    json.dumps(r["divergences"]),
-                    r["updated_at"],
-                ),
-            )
-        conn.commit()
-    finally:
-        conn.close()
+    if delay_minutes == 0:
+        # Persist snapshots
+        conn = get_conn()
+        try:
+            for r in results:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO theme_snapshots (
+                        theme_key, conviction_score, direction, confidence,
+                        components_json, divergences_json, updated_at
+                    ) VALUES (?,?,?,?,?,?,?)
+                    """,
+                    (
+                        r["theme_key"],
+                        r["conviction_score"],
+                        r["direction"],
+                        r["confidence"],
+                        json.dumps(r["components"]),
+                        json.dumps(r["divergences"]),
+                        r["updated_at"],
+                    ),
+                )
+            conn.commit()
+        finally:
+            conn.close()
 
     result = {
         "themes": results,
         "divergence_alerts": divergence_alerts,
         "updated_at": now,
     }
-    _dispatch_conviction_shifts(results, previous)
+    if delay_minutes == 0:
+        _dispatch_conviction_shifts(results, previous)
     _CONVICTION_CACHE[cache_key] = (time.monotonic(), result)
     return result

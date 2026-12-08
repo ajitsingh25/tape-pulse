@@ -92,7 +92,7 @@ async def dispatch_alert_webhooks(alert: dict[str, Any]) -> int:
             if int(alert.get("importance_overall", 0)) < int(row["min_importance"]):
                 continue
             q = (row["query"] or "").strip()
-            if q and not matches_query(alert, q):
+            if q and not matches_query(q, alert):
                 continue
             payload = format_webhook_payload(row["kind"], "news", alert)
             try:

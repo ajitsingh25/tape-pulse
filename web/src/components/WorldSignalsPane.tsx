@@ -64,7 +64,7 @@ export function GlobalRiskList({ data }: GlobalRiskListProps) {
     <div key={quake.id} className="flex items-center justify-between p-3 border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--bg-elevated)] transition-colors">
       <div className="flex items-start space-x-3">
         <div className="p-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--amber)] font-bold text-xs flex items-center justify-center min-w-[36px]">
-          M{quake.mag.toFixed(1)}
+          M{(Number(quake.mag) || 0).toFixed(1)}
         </div>
         <div>
           <p className="text-sm font-medium text-[var(--text-primary)]">{quake.place}</p>

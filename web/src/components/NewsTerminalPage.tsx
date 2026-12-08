@@ -225,7 +225,16 @@ export function NewsTerminalPage({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user, savedAlerts])
+  }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user])
+
+  // Keep the Saved view in sync as bookmarks change, without refetching the wire.
+  useEffect(() => {
+    if (activeTab !== 'Saved') return
+    setAlerts(savedAlerts)
+    setTotal(savedAlerts.length)
+    setHasMore(false)
+    setLoading(false)
+  }, [activeTab, savedAlerts])
 
   // In Short view: AI-shortened wire, fetched only while the mode is active.
   useEffect(() => {
@@ -327,18 +336,16 @@ export function NewsTerminalPage({
 
   const toggleSave = (e: MouseEvent, item: AlertItem) => {
     e.stopPropagation()
-    setSavedAlerts((prev) => {
-      const exists = prev.some((a) => a.id === item.id)
-      if (!exists) recordEngagement(item, 2)
-      const next = exists ? prev.filter((a) => a.id !== item.id) : [item, ...prev]
-      try {
-        localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next.slice(0, 100)))
-      } catch {
-        // ignore storage quota
-      }
-      onNotify(exists ? 'Removed from Saved' : 'Saved to reading list')
-      return next
-    })
+    const exists = savedAlerts.some((a) => a.id === item.id)
+    const next = exists ? savedAlerts.filter((a) => a.id !== item.id) : [item, ...savedAlerts]
+    if (!exists) recordEngagement(item, 2)
+    try {
+      localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next.slice(0, 100)))
+    } catch {
+      // ignore storage quota
+    }
+    onNotify(exists ? 'Removed from Saved' : 'Saved to reading list')
+    setSavedAlerts(next)
   }
 
   const mergedAlerts = useMemo(() => {
@@ -1307,7 +1314,7 @@ export function NewsTerminalPage({
               <div className="border-t border-[var(--border-subtle)] p-3 text-center">
                 <button
                   type="button"
-                  onClick={() => setLimit((l) => l + 20)}
+                  onClick={() => setLimit((l) => Math.min(100, l + 20))}
                   className="rounded-full border border-[var(--border-strong)] px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                 >
                   Load more stories

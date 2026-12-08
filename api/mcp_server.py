@@ -123,7 +123,7 @@ async def execute_mcp_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             d["topics"] = json.loads(d.pop("topics_json", "[]"))
             if category != "All" and d["category"].lower() != category.lower():
                 continue
-            if query and not matches_query(d, query):
+            if query and not matches_query(query, d):
                 continue
             out.append(d)
             if len(out) >= limit:

@@ -72,22 +72,31 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0)
 
   useEffect(() => {
-    fetchReleases()
-    const interval = setInterval(fetchReleases, 5000) // poll live updates
-    return () => clearInterval(interval)
-  }, [])
+    let cancelled = false
+    let requestId = 0
 
-  const fetchReleases = async () => {
-    try {
-      const res = await api.getReleases()
-      setReleases(res.items || [])
-      setError(null)
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch live releases')
-    } finally {
-      setLoading(false)
+    const load = async () => {
+      const id = ++requestId
+      try {
+        const res = await api.getReleases()
+        if (cancelled || id !== requestId) return
+        setReleases(res.items || [])
+        setError(null)
+      } catch (err: any) {
+        if (cancelled || id !== requestId) return
+        setError(err.message || 'Failed to fetch live releases')
+      } finally {
+        if (!cancelled && id === requestId) setLoading(false)
+      }
     }
-  }
+
+    load()
+    const interval = setInterval(load, 5000) // poll live updates
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
+  }, [])
 
   const nextUpcoming = [...releases]
     .filter((r) => r.status === 'upcoming')
