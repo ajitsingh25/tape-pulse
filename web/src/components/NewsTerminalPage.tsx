@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   AlignLeft,
   Bookmark,
@@ -123,12 +123,14 @@ export function NewsTerminalPage({
   const [timeWindow, setTimeWindow] = useState<'1h' | '4h' | '12h' | '24h' | '48h' | 'all'>('all')
   const [alerts, setAlerts] = useState<AlertItem[]>([])
   const [total, setTotal] = useState(0)
-  const [hasMore, setHasMore] = useState(false)
   const [anonGated, setAnonGated] = useState(false)
   const [delayedMin, setDelayedMin] = useState(5)
   const [hiddenRtCount, setHiddenRtCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [limit, setLimit] = useState(20)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
   const [popout] = useState(false)
   const [viewMode, setViewMode] = useState<'wire' | 'magazine' | 'short'>('magazine')
   const [shorts, setShorts] = useState<InShortItem[]>([])
@@ -186,12 +188,13 @@ export function NewsTerminalPage({
     if (activeTab === 'Saved') {
       setAlerts(savedAlerts)
       setTotal(savedAlerts.length)
-      setHasMore(false)
       setLoading(false)
       return
     }
     let cancelled = false
     setLoading(true)
+    // A filter change invalidates the previous page chain.
+    setNextCursor(null)
     const timer = window.setTimeout(() => {
       api
         .getAlerts({
@@ -210,7 +213,7 @@ export function NewsTerminalPage({
           if (cancelled) return
           setAlerts(res.items)
           setTotal(res.total)
-          setHasMore(res.has_more)
+          setNextCursor(res.next_cursor ?? null)
           setAnonGated(res.anon_gated)
           setDelayedMin(res.delayed_minutes)
           setHiddenRtCount(res.hidden_realtime_count)
@@ -232,9 +235,52 @@ export function NewsTerminalPage({
     if (activeTab !== 'Saved') return
     setAlerts(savedAlerts)
     setTotal(savedAlerts.length)
-    setHasMore(false)
+    setNextCursor(null)
     setLoading(false)
   }, [activeTab, savedAlerts])
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !nextCursor) return
+    setLoadingMore(true)
+    try {
+      const res = await api.getAlerts({
+        category: activeFeedId ? 'All' : activeTab,
+        country: country !== 'All' ? country : undefined,
+        feed_id: activeFeedId,
+        q: query.trim() || undefined,
+        scope,
+        min_importance: minImportance,
+        sort: sort === 'top' ? 'top' : 'latest',
+        window: sort === 'top' || query.trim() ? timeWindow : 'all',
+        limit,
+        offset: 0,
+        cursor: nextCursor,
+      })
+      setAlerts((prev) => {
+        const seen = new Set(prev.map((a) => a.id))
+        return [...prev, ...res.items.filter((a) => !seen.has(a.id))]
+      })
+      setNextCursor(res.next_cursor ?? null)
+    } catch {
+      // Keep what we have; the sentinel offers a retry.
+    } finally {
+      setLoadingMore(false)
+    }
+  }, [loadingMore, nextCursor, activeFeedId, activeTab, country, query, scope, minImportance, sort, timeWindow, limit])
+
+  // Infinite scroll: fetch the next cursor page when the sentinel nears the viewport.
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!el || !nextCursor || activeTab === 'Saved' || viewMode === 'short') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) loadMore()
+      },
+      { rootMargin: '600px 0px' },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [loadMore, nextCursor, activeTab, viewMode])
 
   // In Short view: AI-shortened wire, fetched only while the mode is active.
   useEffect(() => {
@@ -1310,15 +1356,20 @@ export function NewsTerminalPage({
               </div>
             </div>
           ) : (
-            hasMore && (
-              <div className="border-t border-[var(--border-subtle)] p-3 text-center">
-                <button
-                  type="button"
-                  onClick={() => setLimit((l) => Math.min(100, l + 20))}
-                  className="rounded-full border border-[var(--border-strong)] px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                >
-                  Load more stories
-                </button>
+            viewMode !== 'short' && (
+              <div ref={sentinelRef} className="border-t border-[var(--border-subtle)] p-3 text-center">
+                {nextCursor ? (
+                  <button
+                    type="button"
+                    onClick={loadMore}
+                    disabled={loadingMore}
+                    className="rounded-full border border-[var(--border-strong)] px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-50"
+                  >
+                    {loadingMore ? 'Loading older stories…' : 'Load older stories'}
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-[var(--text-muted)]">End of the wire</span>
+                )}
               </div>
             )
           )}

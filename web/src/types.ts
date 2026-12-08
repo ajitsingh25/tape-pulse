@@ -113,6 +113,7 @@ export interface AlertDetailResponse {
 export interface AlertsResponse {
   items: AlertItem[]
   total: number
+  next_cursor?: string | null
   has_more: boolean
   anon_gated: boolean
   is_pro: boolean

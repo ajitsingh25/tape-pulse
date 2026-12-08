@@ -989,6 +989,7 @@ def list_alerts(
     feed_id: str | None = None,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=1000),
+    cursor: str | None = Query(default=None, max_length=200),
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     rate_limiter.check(f"alerts:{client_ip(request)}", limit=120, window_seconds=60)
@@ -1045,10 +1046,21 @@ def list_alerts(
             where_parts.append("published_at >= ?")
             params.append(cutoff_window.isoformat())
 
+        filter_parts = list(where_parts)
+        filter_params = list(params)
         if not is_pro:
             # Free tier delay is applied in SQL so pagination stays correct.
             where_parts.append("published_at <= ?")
             params.append(cutoff_delay.isoformat())
+
+        total_where_sql = "WHERE " + " AND ".join(where_parts) if where_parts else ""
+        sql_total = conn.execute(f"SELECT COUNT(*) FROM alerts {total_where_sql}", params).fetchone()[0]
+
+        if cursor and sort == "latest":
+            # Keyset pagination: continue after the last row of the previous page.
+            cursor_ts, _, cursor_id = cursor.partition("|")
+            where_parts.append("(published_at < ? OR (published_at = ? AND id < ?))")
+            params.extend([cursor_ts, cursor_ts, cursor_id])
 
         where_sql = "WHERE " + " AND ".join(where_parts) if where_parts else ""
 
@@ -1061,13 +1073,11 @@ def list_alerts(
             hidden_realtime_count = 0
         else:
             # Same filters as the feed, but only the rows still inside the delay.
-            filter_parts = where_parts[:-1]
             hidden_where = ("WHERE " + " AND ".join(filter_parts) + " AND ") if filter_parts else "WHERE "
             hidden_realtime_count = conn.execute(
                 f"SELECT COUNT(*) FROM alerts {hidden_where}published_at > ?",
-                params[:-1] + [cutoff_delay.isoformat()],
+                filter_params + [cutoff_delay.isoformat()],
             ).fetchone()[0]
-        sql_total = conn.execute(f"SELECT COUNT(*) FROM alerts {where_sql}", params).fetchone()[0]
 
         # Publisher default images repeat across many articles; blank them so cards fall back.
         repeated_images = {
@@ -1116,6 +1126,15 @@ def list_alerts(
     if not user and offset >= 20:
         page_slice = []
 
+    next_cursor = None
+    if page_slice and sort == "latest" and len(page_slice) == limit:
+        last = page_slice[-1]
+        next_cursor = f"{last['published_at']}|{last['id']}"
+    if not user and cursor:
+        # Anonymous callers stay capped at their first page.
+        page_slice = []
+        next_cursor = None
+
     pool = get_stock_pool()
     for item in page_slice:
         _attach_stock_fallback(item, pool)
@@ -1123,6 +1142,7 @@ def list_alerts(
     return {
         "items": page_slice,
         "total": effective_total,
+        "next_cursor": next_cursor,
         "has_more": (offset + len(page_slice)) < effective_total and (bool(user) or offset + len(page_slice) < 20),
         "anon_gated": anon_gated or (not user and effective_total > 20),
         "is_pro": is_pro,

@@ -190,3 +190,21 @@ def test_feed_datetime_parsing() -> None:
     naive = _parse_feed_datetime("08 Dec 2026 10:00:00")
     assert naive is not None and naive.tzinfo is not None
     assert _parse_feed_datetime("not a date") is None
+
+
+def test_cursor_pagination_returns_new_pages(client: TestClient) -> None:
+    su = client.post("/api/auth/signup", json={"email": "cursor@test.dev", "password": "secret123"})
+    headers = {"Authorization": f"Bearer {su.json()['token']}"}
+
+    p1 = client.get("/api/alerts", params={"limit": 5}, headers=headers).json()
+    assert p1["next_cursor"]
+    p2 = client.get("/api/alerts", params={"limit": 5, "cursor": p1["next_cursor"]}, headers=headers).json()
+    ids1 = {a["id"] for a in p1["items"]}
+    ids2 = {a["id"] for a in p2["items"]}
+    assert ids2 and not (ids1 & ids2)
+
+    # Anonymous callers stay capped at their first page.
+    client.cookies.clear()
+    anon1 = client.get("/api/alerts", params={"limit": 5}).json()
+    anon2 = client.get("/api/alerts", params={"limit": 5, "cursor": anon1["next_cursor"]}).json()
+    assert anon2["items"] == []
