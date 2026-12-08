@@ -174,11 +174,23 @@ def pick_fallback(
     category: str,
     alert_id: str,
     pool: dict[str, list[dict[str, Any]]] | None = None,
+    used: set[str] | None = None,
 ) -> dict[str, Any] | None:
-    """Deterministically pick a stock photo so a card keeps its image across reloads."""
+    """Deterministically pick a stock photo so a card keeps its image across reloads.
+
+    When ``used`` is given, the pick probes forward to the next unused photo URL,
+    so a single page never shows the same fallback twice.
+    """
     pool = pool if pool is not None else get_stock_pool()
     items = pool.get(category) or pool.get(DEFAULT_CATEGORY) or []
     if not items:
         return None
     index = int(hashlib.sha1(alert_id.encode()).hexdigest(), 16) % len(items)
+    if used is not None:
+        for step in range(len(items)):
+            candidate = (index + step) % len(items)
+            if items[candidate]["url"] not in used:
+                index = candidate
+                break
+        used.add(items[index]["url"])
     return items[index]

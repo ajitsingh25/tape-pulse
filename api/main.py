@@ -383,14 +383,18 @@ def _format_alert(row: Any) -> dict[str, Any]:
     return d
 
 
-def _attach_stock_fallback(item: dict[str, Any], pool: dict[str, list[dict[str, Any]]]) -> None:
+def _attach_stock_fallback(
+    item: dict[str, Any],
+    pool: dict[str, list[dict[str, Any]]],
+    used: set[str] | None = None,
+) -> None:
     """Attach a labeled stock-image fallback for when the article image is absent or fails.
 
     Always attached (even when image_url exists): many publishers block hotlinking,
     so the frontend needs a fallback for broken URLs too, not just missing ones. The
-    article image still wins whenever it loads.
+    article image still wins whenever it loads. ``used`` keeps a page duplicate-free.
     """
-    fallback = pick_fallback(item["category"], item["id"], pool)
+    fallback = pick_fallback(item["category"], item["id"], pool, used)
     if not fallback:
         return
     item["fallback_image_url"] = fallback["url"]
@@ -1231,8 +1235,9 @@ def list_alerts(
         next_cursor = None
 
     pool = get_stock_pool()
+    used_fallbacks: set[str] = set()
     for item in page_slice:
-        _attach_stock_fallback(item, pool)
+        _attach_stock_fallback(item, pool, used_fallbacks)
 
     return {
         "items": page_slice,

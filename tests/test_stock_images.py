@@ -103,3 +103,26 @@ async def test_pool_and_pick_are_deterministic(temp_db: None) -> None:
     # Unknown category falls back to the default pool; empty pool returns None.
     assert stock_images.pick_fallback("Unknown", "x", pool) is not None
     assert stock_images.pick_fallback("Finance", "x", {}) is None
+
+
+@pytest.mark.asyncio
+async def test_pick_fallback_avoids_duplicates_within_a_page(temp_db: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = get_conn()
+    try:
+        for idx in range(4):
+            conn.execute(
+                "INSERT INTO stock_images (id, category, url, fetched_at) VALUES (?,?,?,?)",
+                (f"pexels:{idx}", "Finance", f"https://img.test/{idx}.jpg", "2026-01-01T00:00:00+00:00"),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    stock_images._invalidate_pool_cache()
+    pool = stock_images.get_stock_pool()
+
+    used: set[str] = set()
+    urls = [stock_images.pick_fallback("Finance", f"alert-{i}", pool, used)["url"] for i in range(4)]
+    assert len(set(urls)) == 4  # one page never repeats a fallback
+
+    # Still deterministic when the duplicate guard is not used.
+    assert stock_images.pick_fallback("Finance", "alert-1", pool) == stock_images.pick_fallback("Finance", "alert-1", pool)
