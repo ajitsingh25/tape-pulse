@@ -39,9 +39,8 @@
             "name": "TapePulse Market Terminal",
             "url": "https://tape-pulse.vercel.app",
             "applicationCategory": "FinanceApplication",
-            "operatingSystem": "Web",
-            "browserRequirements": "Requires JavaScript",
-            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "name": "Free Tier" }
+            "operatingSystem": "Any",
+            "offers": { "@type": "Offer", "price": 0, "priceCurrency": "USD" }
           },
           {
             "@type": "Organization",
@@ -82,29 +81,7 @@
     </script>
   </head>
   <body>
-    <div id="root">
-      <!-- Replaced on mount; gives non-JS crawlers an H1 and topic marker. -->
-      <h1 style="position:absolute;left:-9999px">TapePulse — Real-Time Market &amp; Macro Wire</h1>
-    </div>
-    <noscript>
-      <h1>TapePulse — Real-Time Market &amp; Macro Wire</h1>
-      <p>
-        TapePulse is a real-time financial news terminal: a global macro and crypto wire, economic calendar,
-        live releases, crypto liquidation heatmap, Bitcoin halving tracker, sovereign debt tracker and
-        AI market briefs. The interactive terminal needs JavaScript, but the data is also available through
-        the public API at <a href="https://tapepulse-api.onrender.com/llms.txt">tapepulse-api.onrender.com</a>.
-      </p>
-      <ul>
-        <li><a href="/">News wire</a></li>
-        <li><a href="/playbook">Market playbook</a></li>
-        <li><a href="/economic-calendar">Economic calendar</a></li>
-        <li><a href="/releases">Live macro releases</a></li>
-        <li><a href="/liquidations">Crypto liquidations</a></li>
-        <li><a href="/bitcoin-halving">Bitcoin halving</a></li>
-        <li><a href="/debt-tracker">Sovereign debt tracker</a></li>
-        <li><a href="/us-debt">US national debt</a></li>
-      </ul>
-    </noscript>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

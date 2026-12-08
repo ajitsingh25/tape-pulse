@@ -1,5 +1,12 @@
 {
   "rewrites": [
+    { "source": "/playbook", "destination": "/playbook.html" },
+    { "source": "/economic-calendar", "destination": "/economic-calendar.html" },
+    { "source": "/releases", "destination": "/releases.html" },
+    { "source": "/liquidations", "destination": "/liquidations.html" },
+    { "source": "/bitcoin-halving", "destination": "/bitcoin-halving.html" },
+    { "source": "/debt-tracker", "destination": "/debt-tracker.html" },
+    { "source": "/us-debt", "destination": "/us-debt.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
