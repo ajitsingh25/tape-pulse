@@ -111,9 +111,12 @@ def test_stock_fallback_never_overrides_article_image() -> None:
 
     pool = {"Finance": [{"url": "https://img/stock.jpg", "avg_color": "#000", "photographer": "P"}]}
 
+    # The fallback is attached even with an article image (for hotlink failures)...
     with_image = {"id": "a1", "category": "Finance", "image_url": "https://img/real.jpg"}
     _attach_stock_fallback(with_image, pool)
-    assert "fallback_image_url" not in with_image
+    assert with_image["fallback_image_url"] == "https://img/stock.jpg"
+    # ...but the article image is never touched: the frontend prefers it when it loads.
+    assert with_image["image_url"] == "https://img/real.jpg"
 
     missing_image = {"id": "a2", "category": "Finance", "image_url": ""}
     _attach_stock_fallback(missing_image, pool)

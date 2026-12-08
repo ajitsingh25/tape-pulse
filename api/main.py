@@ -384,9 +384,12 @@ def _format_alert(row: Any) -> dict[str, Any]:
 
 
 def _attach_stock_fallback(item: dict[str, Any], pool: dict[str, list[dict[str, Any]]]) -> None:
-    """Attach a labeled stock-image fallback when the alert has no article image."""
-    if item.get("image_url"):
-        return
+    """Attach a labeled stock-image fallback for when the article image is absent or fails.
+
+    Always attached (even when image_url exists): many publishers block hotlinking,
+    so the frontend needs a fallback for broken URLs too, not just missing ones. The
+    article image still wins whenever it loads.
+    """
     fallback = pick_fallback(item["category"], item["id"], pool)
     if not fallback:
         return
