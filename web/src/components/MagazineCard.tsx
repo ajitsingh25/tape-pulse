@@ -203,7 +203,7 @@ export function LeadStoryCard({
                 className="h-full w-full object-cover opacity-90"
               />
               <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white/85">
-                Stock · Pexels
+                Stock
               </span>
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
             </div>
@@ -273,7 +273,7 @@ export function MagazineCard({
                 className="h-full w-full object-cover opacity-90 transition-transform duration-300 group-hover:scale-[1.03]"
               />
               <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white/85">
-                Stock · Pexels
+                Stock
               </span>
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
             </div>

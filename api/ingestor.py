@@ -40,7 +40,7 @@ BASE_RSS_FEEDS: list[tuple[str, str, str, str]] = [
 RSS_FEEDS: list[tuple[str, str, str, str]] = BASE_RSS_FEEDS + WORLDMONITOR_RSS_FEEDS
 
 TICKER_KEYWORDS = [
-    ("BTC", ["bitcoin", "btc", "spot etf", "halving"]),
+    ("BTC", ["bitcoin", "btc", "halving"]),
     ("ETH", ["ethereum", "ether", "eth "]),
     ("SOL", ["solana", "sol "]),
     ("XRP", ["xrp", "ripple"]),
@@ -48,8 +48,9 @@ TICKER_KEYWORDS = [
     ("AAPL", ["apple", "aapl", "iphone", "macbook"]),
     ("TSLA", ["tesla", "tsla", "cybercab"]),
     ("MSFT", ["microsoft", "msft", "azure"]),
-    ("SPY", ["s&p 500", "wall street", "dow", "nasdaq", "stocks"]),
-    ("DXY", ["dollar", "fed", "fomc", "treasury", "powell", "yield"]),
+    # Only explicit index/dollar mentions: "stocks" or "fed" is not SPY or DXY.
+    ("SPY", ["s&p 500", "s&p500", "spy ", "dow jones", "wall street"]),
+    ("DXY", ["dollar index", "dxy", "us dollar"]),
 ]
 
 

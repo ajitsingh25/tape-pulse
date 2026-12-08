@@ -406,8 +406,8 @@ export function NewsTerminalPage({
     const unmuted = mutedSet.size > 0 ? base.filter((a) => !mutedSet.has(a.source_name.toLowerCase())) : base
     if (sort === 'foryou') return rankForYou(unmuted)
     if (sort === 'top') return unmuted
-    // Latest: keep chronology but don't show five Seeking Alpha cards in a row.
-    return diversifyBySource(unmuted)
+    // Latest: keep chronology but don't show two cards from one source in a row.
+    return diversifyBySource(unmuted, 1)
   }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query, mutedSources, sort])
 
   useEffect(() => {
