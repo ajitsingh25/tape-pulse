@@ -1545,6 +1545,8 @@ def get_llms_txt() -> Response:
 def get_sitemap_xml() -> Response:
     """Return dynamic XML sitemap for core pages and recent alerts."""
     from html import escape
+    # <loc> must be absolute; the frontend lives on its own origin.
+    origin = os.environ.get("FRONTEND_ORIGIN", "https://tape-pulse.vercel.app").rstrip("/")
     static_routes = [
         ("/", "always", "1.0"),
         ("/economic-calendar", "hourly", "0.9"),
@@ -1555,7 +1557,7 @@ def get_sitemap_xml() -> Response:
         ("/us-debt", "hourly", "0.8"),
     ]
     urls = [
-        f"  <url><loc>{p}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>"
+        f"  <url><loc>{origin}{p}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>"
         for p, freq, prio in static_routes
     ]
     conn = get_conn()
@@ -1567,7 +1569,7 @@ def get_sitemap_xml() -> Response:
         ).fetchall()
         for r in rows:
             lastmod = str(r["published_at"])[:10]
-            urls.append(f"  <url><loc>/alert/{escape(r['id'])}</loc><lastmod>{escape(lastmod)}</lastmod><priority>0.6</priority></url>")
+            urls.append(f"  <url><loc>{origin}/alert/{escape(r['id'])}</loc><lastmod>{escape(lastmod)}</lastmod><priority>0.6</priority></url>")
     finally:
         conn.close()
     xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(urls) + "\n</urlset>\n"

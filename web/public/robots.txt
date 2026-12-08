@@ -1,5 +1,36 @@
 User-agent: *
 Allow: /
 
+# AI / answer engines are welcome to read the public pages
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+Sitemap: https://tape-pulse.vercel.app/sitemap.xml
 Sitemap: https://tapepulse-api.onrender.com/sitemap.xml
-# AI Agent Discovery: https://tapepulse-api.onrender.com/llms.txt
+
+# Machine-readable API guide for AI agents: https://tapepulse-api.onrender.com/llms.txt
+# LLM site guide: https://tape-pulse.vercel.app/llms.txt

@@ -20,15 +20,49 @@ const BitcoinHalvingPage = lazy(() => import('./components/BitcoinHalvingPage').
 const UsDebtPage = lazy(() => import('./components/UsDebtPage').then((m) => ({ default: m.UsDebtPage })))
 const DebtTrackerPage = lazy(() => import('./components/DebtTrackerPage').then((m) => ({ default: m.DebtTrackerPage })))
 
-const ROUTE_TITLES: Record<RouteKey, string> = {
-  terminal: 'TapePulse — Real-Time Market & Macro Wire',
-  playbook: 'Cross-Signal Market Playbook — TapePulse',
-  'economic-calendar': 'Economic Calendar — TapePulse',
-  releases: 'Live Macro Releases — TapePulse',
-  liquidations: 'Crypto Liquidations Heatmap — TapePulse',
-  'bitcoin-halving': 'Bitcoin Halving Countdown — TapePulse',
-  'debt-tracker': 'Global Sovereign Debt Tracker — TapePulse',
-  'us-debt': 'US National Debt Clock — TapePulse',
+const SITE_ORIGIN = 'https://tape-pulse.vercel.app'
+
+const ROUTE_SEO: Record<RouteKey, { title: string; description: string; path: string }> = {
+  terminal: {
+    title: 'TapePulse — Real-Time Market & Macro Wire',
+    description: 'Real-time financial news terminal: global macro and crypto wire, economic calendar, live releases, liquidation heatmap and AI market briefs.',
+    path: '/',
+  },
+  playbook: {
+    title: 'Cross-Signal Market Playbook — TapePulse',
+    description: 'AI synthesis of live prices, Polymarket odds, liquidation skew, macro catalysts and breaking headlines into a daily market playbook.',
+    path: '/playbook',
+  },
+  'economic-calendar': {
+    title: 'Economic Calendar — TapePulse',
+    description: 'Upcoming and released macro events with forecast, previous and actual prints, filterable by country and category.',
+    path: '/economic-calendar',
+  },
+  releases: {
+    title: 'Live Macro Releases — TapePulse',
+    description: 'Real-time macro indicator releases with actual vs forecast deltas from BLS and scheduled prints.',
+    path: '/releases',
+  },
+  liquidations: {
+    title: 'Crypto Liquidations Heatmap — TapePulse',
+    description: '24h crypto futures liquidation totals, asset and exchange heatmaps, and a live OKX/Bybit liquidation stream.',
+    path: '/liquidations',
+  },
+  'bitcoin-halving': {
+    title: 'Bitcoin Halving Countdown — TapePulse',
+    description: 'Live countdown to the next Bitcoin halving, cycle progress, BTC price and recent mined blocks.',
+    path: '/bitcoin-halving',
+  },
+  'debt-tracker': {
+    title: 'Global Sovereign Debt Tracker — TapePulse',
+    description: 'Debt-to-GDP, estimated sovereign debt and risk tiers for the top 15 GDP economies (IMF WEO, World Bank).',
+    path: '/debt-tracker',
+  },
+  'us-debt': {
+    title: 'US National Debt Clock — TapePulse',
+    description: 'Live US national debt and fiscal-year spending counters with Treasury debt reports and historical context.',
+    path: '/us-debt',
+  },
 }
 
 const DEFAULT_SETTINGS: UserSettings = {
@@ -93,9 +127,32 @@ export function App() {
   const notifiedIdsRef = useRef<Set<string>>(new Set())
   const settingsRequestRef = useRef(0)
 
+  // Keep the document head in sync per route (SEO + AI/social crawlers).
   useEffect(() => {
-    document.title = ROUTE_TITLES[route]
-  }, [route])
+    const seo = ROUTE_SEO[route]
+    const path = selectedAlertId ? `/alert/${selectedAlertId}` : seo.path
+    document.title = seo.title
+    const setMeta = (selector: string, attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.head.querySelector<HTMLMetaElement>(selector)
+      if (!el) {
+        el = document.createElement('meta')
+        el.setAttribute(attr, key)
+        document.head.appendChild(el)
+      }
+      el.setAttribute('content', content)
+    }
+    setMeta('meta[name="description"]', 'name', 'description', seo.description)
+    setMeta('meta[property="og:title"]', 'property', 'og:title', seo.title)
+    setMeta('meta[property="og:description"]', 'property', 'og:description', seo.description)
+    setMeta('meta[property="og:url"]', 'property', 'og:url', `${SITE_ORIGIN}${path}`)
+    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+    if (!canonical) {
+      canonical = document.createElement('link')
+      canonical.rel = 'canonical'
+      document.head.appendChild(canonical)
+    }
+    canonical.setAttribute('href', `${SITE_ORIGIN}${path}`)
+  }, [route, selectedAlertId])
 
   const notify = useCallback((msg: string) => {
     setToast(msg)

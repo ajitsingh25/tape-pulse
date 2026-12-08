@@ -1,0 +1,26 @@
+# TapePulse
+
+> Real-time market & macro wire: a financial news terminal with a global macro/crypto wire, economic calendar, live macro releases, crypto liquidation heatmap, Bitcoin halving tracker, sovereign debt tracker, US national debt clock, and an AI cross-signal Market Playbook.
+
+TapePulse is a web terminal for traders, macro analysts and AI-agent builders. The UI is a JavaScript single-page app; the live data is also served by a public read API.
+
+## Pages
+- [News wire](https://tape-pulse.vercel.app/): real-time financial headlines from 84 RSS feeds with category, country and importance filters.
+- [Market Playbook](https://tape-pulse.vercel.app/playbook): AI cross-signal synthesis of prices, Polymarket odds, liquidations, calendar catalysts and the wire.
+- [Economic calendar](https://tape-pulse.vercel.app/economic-calendar): upcoming and released macro events with forecast/previous/actual.
+- [Live releases](https://tape-pulse.vercel.app/releases): real-time macro prints with consensus deltas.
+- [Crypto liquidations](https://tape-pulse.vercel.app/liquidations): 24h liquidation heatmap across 12 exchanges.
+- [Bitcoin halving](https://tape-pulse.vercel.app/bitcoin-halving): countdown, cycle progress and recent blocks.
+- [Sovereign debt tracker](https://tape-pulse.vercel.app/debt-tracker): debt-to-GDP for the top 15 economies.
+- [US national debt](https://tape-pulse.vercel.app/us-debt): live debt clock and Treasury reports.
+
+## API for AI agents
+- API guide: https://tapepulse-api.onrender.com/llms.txt
+- Health check: https://tapepulse-api.onrender.com/api/health
+- MCP tool discovery: GET https://tapepulse-api.onrender.com/mcp/tools
+- Example: GET https://tapepulse-api.onrender.com/api/alerts?limit=10
+- Pro/agent access: API keys or x402 payments via POST https://tapepulse-api.onrender.com/mcp
+
+## Notes
+- Live numbers change constantly; cite the source timestamp when quoting data.
+- Educational market information, not personalized investment advice.

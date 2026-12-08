@@ -5,13 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TapePulse — Real-Time Market & Macro Wire</title>
     <meta name="description" content="Real-time financial news terminal, economic calendar, live macro releases, crypto liquidations, Bitcoin halving tracker, and global sovereign debt tracker." />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="theme-color" content="#0b0d11" />
+    <link rel="canonical" href="https://tape-pulse.vercel.app/" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM site guide" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TapePulse" />
+    <meta property="og:url" content="https://tape-pulse.vercel.app/" />
     <meta property="og:title" content="TapePulse — Real-Time Market & Macro Wire" />
     <meta property="og:description" content="Real-time financial news wire, global macro calendar, Polymarket odds, OSINT risk index, and sovereign debt tracker." />
+    <meta property="og:image" content="https://tape-pulse.vercel.app/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="TapePulse — Real-Time Market & Macro Wire" />
     <meta name="twitter:description" content="Real-time financial news terminal and macro/crypto market intelligence." />
+    <meta name="twitter:image" content="https://tape-pulse.vercel.app/og.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,22 +31,22 @@
             "@type": "WebSite",
             "name": "TapePulse",
             "url": "https://tape-pulse.vercel.app",
-            "description": "Real-time financial news terminal and macro/crypto market intelligence platform.",
-            "potentialAction": {
-              "@type": "SearchAction",
-              "target": "https://tape-pulse.vercel.app/?q={search_term_string}",
-              "query-input": "required name=search_term_string"
-            }
+            "description": "Real-time financial news terminal and macro/crypto market intelligence platform."
           },
           {
-            "@type": "SoftwareApplication",
+            "@type": "WebApplication",
             "name": "TapePulse Market Terminal",
+            "url": "https://tape-pulse.vercel.app",
             "applicationCategory": "FinanceApplication",
             "operatingSystem": "Web",
-            "offers": [
-              { "@type": "Offer", "price": "0", "priceCurrency": "USD", "name": "Free Tier" },
-              { "@type": "Offer", "price": "29.00", "priceCurrency": "USD", "name": "TapePulse Pro" }
-            ]
+            "browserRequirements": "Requires JavaScript",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "name": "Free Tier" }
+          },
+          {
+            "@type": "Organization",
+            "name": "TapePulse",
+            "url": "https://tape-pulse.vercel.app",
+            "logo": "https://tape-pulse.vercel.app/favicon.svg"
           },
           {
             "@type": "Dataset",
@@ -75,6 +82,25 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>TapePulse — Real-Time Market &amp; Macro Wire</h1>
+      <p>
+        TapePulse is a real-time financial news terminal: a global macro and crypto wire, economic calendar,
+        live releases, crypto liquidation heatmap, Bitcoin halving tracker, sovereign debt tracker and
+        AI market briefs. The interactive terminal needs JavaScript, but the data is also available through
+        the public API at <a href="https://tapepulse-api.onrender.com/llms.txt">tapepulse-api.onrender.com</a>.
+      </p>
+      <ul>
+        <li><a href="/">News wire</a></li>
+        <li><a href="/playbook">Market playbook</a></li>
+        <li><a href="/economic-calendar">Economic calendar</a></li>
+        <li><a href="/releases">Live macro releases</a></li>
+        <li><a href="/liquidations">Crypto liquidations</a></li>
+        <li><a href="/bitcoin-halving">Bitcoin halving</a></li>
+        <li><a href="/debt-tracker">Sovereign debt tracker</a></li>
+        <li><a href="/us-debt">US national debt</a></li>
+      </ul>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
