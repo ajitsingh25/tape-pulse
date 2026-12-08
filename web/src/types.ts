@@ -85,6 +85,8 @@ export interface AlertItem {
   source_url: string
   extra_sources_count: number
   summary: string
+  /** Concise 2-3 sentence version, cached from the AI summarizer when available. */
+  short?: string
   impact_asset: string
   impact_direction: 'up' | 'down' | 'neutral'
   importance_overall: number

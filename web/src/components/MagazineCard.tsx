@@ -98,9 +98,9 @@ export function LeadStoryCard({
             </button>
           </h2>
 
-          {item.summary && item.summary !== item.title && (
+          {(item.short || item.summary) && (item.short || item.summary) !== item.title && (
             <p className="line-clamp-3 text-sm leading-relaxed text-[var(--text-secondary)]">
-              {item.summary}
+              {item.short || item.summary}
             </p>
           )}
         </div>
@@ -321,9 +321,9 @@ export function MagazineCard({
             </button>
           </h2>
 
-          {item.summary && item.summary !== item.title && (
+          {(item.short || item.summary) && (item.short || item.summary) !== item.title && (
             <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-              {item.summary}
+              {item.short || item.summary}
             </p>
           )}
         </div>

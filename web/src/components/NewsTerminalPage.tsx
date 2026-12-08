@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
-  AlignLeft,
   Bookmark,
-  ExternalLink,
-  Link2,
   Compass,
   Database,
   Flame,
@@ -32,7 +29,7 @@ import { ModalDialog } from './ModalDialog'
 import { Pulse30dModal } from './Pulse30dModal'
 import { SourceCatalogModal } from './SourceCatalogModal'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
-import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, InShortItem, User, UserSettings, WorldSignalsResponse } from '../types'
+import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
 
 interface NewsTerminalPageProps {
   settings: UserSettings
@@ -60,8 +57,8 @@ const DEFAULT_TABS = ['All', 'Finance', 'Stocks', 'Crypto', 'Tech', 'Energy', 'P
  * Break up long runs from one source without destroying recency: keep the
  * order unless a source would repeat more than `maxRun` times in a row.
  */
-function diversifyBySource(items: AlertItem[], maxRun = 2): AlertItem[] {
-  const out: AlertItem[] = []
+function diversifyBySource<T extends { source_name: string }>(items: T[], maxRun = 2): T[] {
+  const out: T[] = []
   const rest = [...items]
   while (rest.length > 0) {
     const last = out[out.length - 1]
@@ -156,9 +153,7 @@ export function NewsTerminalPage({
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
-  const [viewMode, setViewMode] = useState<'wire' | 'magazine' | 'short'>('magazine')
-  const [shorts, setShorts] = useState<InShortItem[]>([])
-  const [shortsLoading, setShortsLoading] = useState(false)
+  const [viewMode, setViewMode] = useState<'wire' | 'magazine'>('magazine')
   const [showThreshold, setShowThreshold] = useState(false)
   const [squawkEnabled, setSquawkEnabled] = useState(false)
   const spokenIdsRef = useRef<Set<string>>(new Set())
@@ -292,7 +287,7 @@ export function NewsTerminalPage({
   // Infinite scroll: fetch the next cursor page when the sentinel nears the viewport.
   useEffect(() => {
     const el = sentinelRef.current
-    if (!el || !nextCursor || activeTab === 'Saved' || viewMode === 'short') return
+    if (!el || !nextCursor || activeTab === 'Saved') return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) loadMore()
@@ -302,32 +297,6 @@ export function NewsTerminalPage({
     observer.observe(el)
     return () => observer.disconnect()
   }, [loadMore, nextCursor, activeTab, viewMode])
-
-  // In Short view: AI-shortened wire, fetched only while the mode is active.
-  useEffect(() => {
-    if (viewMode !== 'short') return
-    let cancelled = false
-    setShortsLoading(true)
-    api
-      .getInShort({
-        category: activeTab === 'Saved' ? 'All' : activeTab,
-        country: country !== 'All' ? country : undefined,
-        q: query.trim() || undefined,
-        limit: 20,
-      })
-      .then((res) => {
-        if (!cancelled) setShorts(res.items)
-      })
-      .catch(() => {
-        if (!cancelled) setShorts([])
-      })
-      .finally(() => {
-        if (!cancelled) setShortsLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [viewMode, activeTab, country, query])
 
   useEffect(() => {
     if (!squawkEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return
@@ -739,19 +708,6 @@ export function NewsTerminalPage({
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('short')}
-                  aria-label="In Short view"
-                  title="In Short view"
-                  className={`rounded-full p-1 cursor-pointer ${
-                    viewMode === 'short'
-                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <AlignLeft className="h-3.5 w-3.5" />
-                </button>
               </div>
 
               <button
@@ -1065,91 +1021,6 @@ export function NewsTerminalPage({
                 Reset filters
               </button>
             </div>
-          ) : viewMode === 'short' ? (
-            <div className="divide-y divide-[var(--border-subtle)]">
-              {shortsLoading && shorts.length === 0 ? (
-                <div className="divide-y divide-[var(--border-subtle)]">
-                  {Array.from({ length: 6 }).map((_, idx) => (
-                    <div key={idx} className="animate-pulse space-y-2 px-4 py-4 sm:px-5">
-                      <div className="h-4 w-4/5 rounded bg-[var(--bg-elevated)]" />
-                      <div className="h-3 w-full rounded bg-[var(--bg-elevated)]" />
-                      <div className="h-3 w-2/3 rounded bg-[var(--bg-elevated)]" />
-                    </div>
-                  ))}
-                </div>
-              ) : shorts.length === 0 ? (
-                <div className="px-6 py-12 text-center text-sm text-[var(--text-secondary)]">
-                  No stories match this filter.
-                </div>
-              ) : (
-                shorts.map((item, idx) => (
-                  <article
-                    key={item.id}
-                    onClick={() => onSelectAlert(item.id)}
-                    className="group cursor-pointer px-4 py-4 transition-colors hover:bg-[var(--bg-hover)]/60 sm:px-5"
-                  >
-                    <div className="flex items-start gap-3">
-                      <span className="mt-0.5 w-6 shrink-0 font-mono text-[11px] font-bold tabular-nums text-[var(--text-muted)]">
-                        {String(idx + 1).padStart(2, '0')}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-display text-[15px] font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)]">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onSelectAlert(item.id)
-                            }}
-                            className="text-left cursor-pointer"
-                          >
-                            {item.title}
-                          </button>
-                        </h3>
-                        <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">{item.short}</p>
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
-                          <span className="font-bold tracking-wide text-[var(--accent-bright)]">{item.source_name}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono-num tabular-nums">{formatAge(item.published_at, settings.clock_times)}</span>
-                          <button type="button" onClick={(e) => { e.stopPropagation(); setActiveTab(item.category); setLimit(20) }} className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 hover:text-[var(--accent-bright)] cursor-pointer">
-                            {item.category}
-                          </button>
-                          {item.country && (
-                            <button type="button" onClick={(e) => { e.stopPropagation(); setCountry(item.country === 'European Union' ? 'Europe' : item.country); setLimit(20) }} className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 hover:text-[var(--accent-bright)] cursor-pointer">
-                              {item.country}
-                            </button>
-                          )}
-                          {item.tickers.slice(0, 3).map((t) => (
-                            <button key={t} type="button" onClick={(e) => { e.stopPropagation(); setQuery(`filter.ticker:${t}`); setLimit(20) }} className="rounded bg-[var(--accent-pill)] px-1.5 py-0.5 font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer">
-                              #{t}
-                            </button>
-                          ))}
-                          {item.mode === 'nvidia-nim' && (
-                            <span title="AI-shortened by TapePulse" className="inline-flex items-center gap-0.5 rounded bg-[var(--accent-pill)] px-1.5 py-0.5 text-[var(--accent-bright)]">
-                              <Sparkles className="h-2.5 w-2.5" /> AI short
-                            </span>
-                          )}
-                          {/* Same actions as wire rows and magazine cards */}
-                          <div className="ml-auto flex items-center gap-0.5">
-                            <button type="button" onClick={(e) => toggleSave(e, item)} aria-label={savedIds.has(item.id) ? `Remove ${item.title} from saved` : `Save ${item.title}`} className={`rounded-lg p-1 cursor-pointer ${savedIds.has(item.id) ? 'text-[var(--accent-bright)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}>
-                              <Bookmark className={`h-3.5 w-3.5 ${savedIds.has(item.id) ? 'fill-current' : ''}`} />
-                            </button>
-                            <button type="button" onClick={(e) => handleShare(e, item)} aria-label={`Share ${item.title}`} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
-                              <Share2 className="h-3.5 w-3.5" />
-                            </button>
-                            <button type="button" onClick={(e) => handleCopyLink(e, item)} aria-label={`Copy link to ${item.title}`} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
-                              <Link2 className="h-3.5 w-3.5" />
-                            </button>
-                            <a href={item.source_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={`Read original on ${item.source_name}`} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
-                              <ExternalLink className="h-3.5 w-3.5" />
-                            </a>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                ))
-              )}
-            </div>
           ) : viewMode === 'magazine' ? (
             <div className="space-y-5 p-4 sm:p-5">
               {mergedAlerts[0] && (
@@ -1287,6 +1158,15 @@ export function NewsTerminalPage({
                           {item.title}
                         </button>
                       </h2>
+                      {(() => {
+                        const excerpt = (item.short || item.summary || "").trim()
+                        if (!excerpt || excerpt === item.title) return null
+                        return (
+                          <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                            {excerpt}
+                          </p>
+                        )
+                      })()}
                     </div>
 
                     <div className="mt-1 flex shrink-0 items-center gap-0.5">
@@ -1363,7 +1243,6 @@ export function NewsTerminalPage({
               </div>
             </div>
           ) : (
-            viewMode !== 'short' && (
               <div ref={sentinelRef} className="border-t border-[var(--border-subtle)] p-3 text-center">
                 {nextCursor ? (
                   <button
@@ -1378,7 +1257,6 @@ export function NewsTerminalPage({
                   <span className="text-[11px] text-[var(--text-muted)]">End of the wire</span>
                 )}
               </div>
-            )
           )}
         </div>
       </section>

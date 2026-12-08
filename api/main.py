@@ -127,6 +127,40 @@ def _touch_heartbeat() -> None:
         logger.exception("heartbeat write failed")
 
 
+async def _warm_short_summaries(limit: int = 10) -> None:
+    """Pre-generate concise summaries for the newest uncached alerts.
+
+    Runs in the background so /api/alerts stays fast; only real NIM output is
+    stored, since fallback text is cheap to recompute.
+    """
+    if not os.environ.get("NVIDIA_API_KEY", "").strip():
+        return
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT a.* FROM alerts a LEFT JOIN short_summaries s ON s.alert_id = a.id "
+            "WHERE s.alert_id IS NULL ORDER BY a.published_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        return
+    generated = await generate_in_short([dict(r) for r in rows])
+    created = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        for aid, gen in generated.items():
+            if gen["mode"] == "nvidia-nim":
+                conn.execute(
+                    "INSERT OR REPLACE INTO short_summaries (alert_id, summary, mode, created_at) VALUES (?,?,?,?)",
+                    (aid, gen["summary"], gen["mode"], created),
+                )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 async def _background_loop(stop_event: asyncio.Event) -> None:
     if os.environ.get("TAPE_PULSE_DISABLE_BG") == "1":
         return
@@ -166,6 +200,7 @@ async def _background_loop(stop_event: asyncio.Event) -> None:
                 if tick % 10 == 0:
                     await fetch_live_calendar()
                     await fetch_live_macro_bls()
+                    await _warm_short_summaries()
                 _touch_heartbeat()
             except Exception:
                 logger.exception("background tick failed (tick=%s)", tick)
@@ -1238,6 +1273,24 @@ def list_alerts(
     used_fallbacks: set[str] = set()
     for item in page_slice:
         _attach_stock_fallback(item, pool, used_fallbacks)
+
+    # Attach cached short summaries so every view can show the concise version.
+    if page_slice:
+        ids = [item["id"] for item in page_slice]
+        placeholders = ",".join(["?"] * len(ids))
+        conn = get_conn()
+        try:
+            shorts = {
+                r["alert_id"]: r["summary"]
+                for r in conn.execute(
+                    f"SELECT alert_id, summary FROM short_summaries WHERE alert_id IN ({placeholders})",
+                    ids,
+                ).fetchall()
+            }
+        finally:
+            conn.close()
+        for item in page_slice:
+            item["short"] = shorts.get(item["id"], "")
 
     return {
         "items": page_slice,
