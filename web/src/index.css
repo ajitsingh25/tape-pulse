@@ -230,6 +230,34 @@ a:focus-visible,
   scrollbar-color: var(--border-strong) transparent;
 }
 
+/* Market ticker: slow marquee with edge fade, pausing on hover/focus.
+   Wide screens show all tickers at once, so motion is disabled there. */
+.ticker-fade {
+  mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+}
+
+.ticker-track {
+  width: max-content;
+  animation: ticker-scroll 55s linear infinite;
+}
+
+.ticker-track:hover,
+.ticker-track:focus-within {
+  animation-play-state: paused;
+}
+
+@keyframes ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@media (min-width: 1280px) {
+  .ticker-track {
+    animation: none;
+  }
+}
+
 /* Semantic utility colors are tuned for the dark surface. In the light theme
    the same hues on 10-15% tints fall below WCAG AA, so darken them centrally
    instead of editing every badge. */

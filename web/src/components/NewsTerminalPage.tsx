@@ -944,7 +944,7 @@ export function NewsTerminalPage({
           </div>
 
           {showAiBrief && (
-            <div className="rounded-2xl border border-[var(--accent-border)]/60 bg-[var(--bg-card)] p-4">
+            <div className="fixed bottom-4 right-4 z-40 max-h-[min(560px,75vh)] w-[420px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-[var(--accent-border)]/60 bg-[var(--bg-card)] p-4 shadow-[var(--shadow-elevated)]">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--accent-bright)]">
                   <Sparkles className="h-3.5 w-3.5" />
@@ -1031,6 +1031,17 @@ export function NewsTerminalPage({
                 </div>
               ) : null}
             </div>
+          )}
+
+          {!showAiBrief && (
+            <button
+              type="button"
+              onClick={() => setShowAiBrief(true)}
+              className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--bg-card)]/90 px-4 py-2.5 text-xs font-bold text-[var(--accent-bright)] shadow-[var(--shadow-elevated)] backdrop-blur hover:bg-[var(--bg-hover)] cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Ask AI</span>
+            </button>
           )}
 
           {showThreshold && (

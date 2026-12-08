@@ -36,6 +36,18 @@ interface ShellProps {
   children: ReactNode
 }
 
+
+/** Ticker display: indices/FX are points, only dollar-priced assets get $. */
+function formatTickerPrice(t: { symbol: string; price: number }): string {
+  const price = t.price
+  if (t.symbol === 'US10Y') return `${price.toFixed(2)}%`
+  if (t.symbol === 'EUR/USD') return price.toFixed(4)
+  if (['S&P500', 'NASDAQ', 'VIX', 'DXY'].includes(t.symbol)) {
+    return price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  }
+  return `$${price >= 10 ? price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : price.toFixed(4)}`
+}
+
 export function Shell({
   route,
   onNavigate,
@@ -137,7 +149,7 @@ export function Shell({
             onClick={() => onNavigate('terminal')}
             className="flex items-center gap-2.5 cursor-pointer shrink-0"
           >
-            <div className="w-8 h-8 rounded-lg bg-[var(--danger)] flex items-center justify-center text-white">
+            <div className="w-8 h-8 rounded-lg bg-[var(--bg-elevated)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent-bright)]">
               <svg className="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 13h2l3-6 4 12 4-8 3 4h2" />
               </svg>
@@ -313,7 +325,7 @@ export function Shell({
 
       {/* Clean Inline Market & Sentiment Strip */}
       <div className="bg-[var(--bg-app)] border-b border-[var(--border-subtle)] text-[11px] overflow-hidden py-1.5 px-4">
-        <div className="max-w-[1600px] mx-auto flex items-center gap-4 overflow-x-auto no-scrollbar whitespace-nowrap">
+        <div className="max-w-[1600px] mx-auto flex items-center gap-4 whitespace-nowrap">
           {fg && (
             <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded border font-medium ${fgColor} shrink-0`}>
               <span className="text-[11px] font-mono uppercase opacity-75">F&G</span>
@@ -322,24 +334,28 @@ export function Shell({
             </div>
           )}
 
-          <div className="flex items-center gap-5 font-mono-num">
+          <div className="ticker-fade relative min-w-0 flex-1 overflow-hidden">
             {marketPulse?.market_tickers && marketPulse.market_tickers.length > 0 ? (
-              marketPulse.market_tickers.map((t) => {
-                const isUp = t.change_pct >= 0
-                return (
-                  <div key={t.symbol} className="flex items-center gap-1.5 shrink-0">
-                    <span className="font-semibold text-[var(--text-muted)]">{t.symbol}</span>
-                    <span className="font-medium text-[var(--text-primary)]">
-                      {t.symbol === 'US10Y'
-                        ? `${t.price.toFixed(2)}%`
-                        : `${['S&P500', 'NASDAQ', 'VIX'].includes(t.symbol) ? '' : '$'}${t.price >= 10 ? t.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : t.price.toFixed(4)}`}
-                    </span>
-                    <span className={`font-semibold ${isUp ? 'text-[var(--up)]' : 'text-[var(--danger)]'}`}>
-                      {isUp ? '+' : ''}{t.change_pct.toFixed(2)}%
-                    </span>
+              <div className="ticker-track flex font-mono-num">
+                {[0, 1].map((copy) => (
+                  <div key={copy} className="flex items-center gap-5 pr-5" aria-hidden={copy === 1}>
+                    {marketPulse.market_tickers.map((t) => {
+                      const isUp = t.change_pct >= 0
+                      return (
+                        <div key={`${copy}-${t.symbol}`} className="flex items-center gap-1.5 shrink-0">
+                          <span className="font-semibold text-[var(--text-muted)]">{t.symbol}</span>
+                          <span className="font-medium text-[var(--text-primary)]">
+                            {formatTickerPrice(t)}
+                          </span>
+                          <span className={`font-semibold ${isUp ? 'text-[var(--up)]' : 'text-[var(--danger)]'}`}>
+                            {isUp ? '+' : ''}{t.change_pct.toFixed(2)}%
+                          </span>
+                        </div>
+                      )
+                    })}
                   </div>
-                )
-              })
+                ))}
+              </div>
             ) : (
               <div className="flex items-center gap-2 text-[var(--text-muted)]">
                 {pulseError ? (
