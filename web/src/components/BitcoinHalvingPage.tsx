@@ -99,19 +99,19 @@ export function BitcoinHalvingPage() {
           <div className="grid grid-cols-4 gap-2 text-center bg-[var(--bg-elevated)] p-3 rounded-xl border border-[var(--border-subtle)]">
             <div className="px-3">
               <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">{days}</div>
-              <div className="text-[10px] uppercase text-[var(--text-muted)]">Days</div>
+              <div className="text-[11px] uppercase text-[var(--text-muted)]">Days</div>
             </div>
             <div className="px-3 border-l border-[var(--border-subtle)]">
               <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">{String(hours).padStart(2, '0')}</div>
-              <div className="text-[10px] uppercase text-[var(--text-muted)]">Hours</div>
+              <div className="text-[11px] uppercase text-[var(--text-muted)]">Hours</div>
             </div>
             <div className="px-3 border-l border-[var(--border-subtle)]">
               <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">{String(mins).padStart(2, '0')}</div>
-              <div className="text-[10px] uppercase text-[var(--text-muted)]">Mins</div>
+              <div className="text-[11px] uppercase text-[var(--text-muted)]">Mins</div>
             </div>
             <div className="px-3 border-l border-[var(--border-subtle)]">
               <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--accent-bright)]">{String(secs).padStart(2, '0')}</div>
-              <div className="text-[10px] uppercase text-[var(--text-muted)]">Secs</div>
+              <div className="text-[11px] uppercase text-[var(--text-muted)]">Secs</div>
             </div>
           </div>
         </div>

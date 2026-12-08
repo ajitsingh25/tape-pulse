@@ -265,7 +265,7 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
             </div>
 
             {/* 7-Bucket Legend */}
-            <div className="mt-3 grid grid-cols-6 gap-1 text-center text-[10px] text-[var(--text-muted)]">
+            <div className="mt-3 grid grid-cols-6 gap-1 text-center text-[11px] text-[var(--text-muted)]">
               <div>
                 <div className="mb-1 flex justify-between px-1"><span>Shorts</span><span>17%</span></div>
                 <div className="h-1.5 rounded bg-[#b91c1c]" />
@@ -465,7 +465,7 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
                   <div className={`font-bold ${row.side === 'Long' ? 'text-[var(--accent-bright)]' : 'text-[var(--danger)]'}`}>
                     {formatCompactUsd(row.usd_value)}
                   </div>
-                  <div className="text-[10px] text-[var(--text-muted)]">{formatAge(row.occurred_at)}</div>
+                  <div className="text-[11px] text-[var(--text-muted)]">{formatAge(row.occurred_at)}</div>
                 </div>
               </div>
             ))}

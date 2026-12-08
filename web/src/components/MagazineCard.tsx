@@ -45,7 +45,7 @@ export function LeadStoryCard({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <span
-              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
                 item.is_breaking
                   ? 'bg-[var(--danger)] text-white'
                   : 'bg-[var(--accent-pill)] text-[var(--accent-bright)]'
@@ -55,7 +55,7 @@ export function LeadStoryCard({
               {item.is_breaking ? 'Breaking Lead' : 'Lead Story'}
             </span>
             <div className="flex items-center gap-1.5">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[10px] font-bold text-[#07111a]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-[#07111a]">
                 {item.source_name.slice(0, 2).toUpperCase()}
               </span>
               <span className="font-bold tracking-wide text-[var(--accent-bright)]">
@@ -72,7 +72,7 @@ export function LeadStoryCard({
                   e.stopPropagation()
                   onFilterCountry(item.country === 'European Union' ? 'Europe' : item.country)
                 }}
-                className="rounded bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
+                className="rounded bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
               >
                 {item.country}
               </button>
@@ -187,7 +187,7 @@ export function LeadStoryCard({
                 onError={() => setStockError(true)}
                 className="h-full w-full object-cover opacity-90"
               />
-              <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/85">
+              <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white/85">
                 Stock · Pexels
               </span>
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
@@ -255,7 +255,7 @@ export function MagazineCard({
                 onError={() => setStockError(true)}
                 className="h-full w-full object-cover opacity-90 transition-transform duration-300 group-hover:scale-[1.03]"
               />
-              <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/85">
+              <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white/85">
                 Stock · Pexels
               </span>
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
@@ -268,7 +268,7 @@ export function MagazineCard({
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-pill)] text-[9px] font-bold text-[var(--accent-bright)]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-pill)] text-[11px] font-bold text-[var(--accent-bright)]">
                 {item.source_name.slice(0, 2).toUpperCase()}
               </span>
               <span className="font-bold tracking-wide text-[var(--accent-bright)]">
@@ -281,7 +281,7 @@ export function MagazineCard({
                     e.stopPropagation()
                     onFilterCountry(item.country === 'European Union' ? 'Europe' : item.country)
                   }}
-                  className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
+                  className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
                 >
                   {item.country}
                 </button>
@@ -326,13 +326,13 @@ export function MagazineCard({
                   e.stopPropagation()
                   onFilterTicker(t)
                 }}
-                className="rounded-full bg-[var(--accent-pill)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer"
+                className="rounded-full bg-[var(--accent-pill)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer"
               >
                 #{t}
               </button>
             ))}
             {item.is_breaking && (
-              <span className="inline-flex items-center gap-0.5 rounded bg-[var(--danger)]/15 px-1.5 py-0.5 text-[10px] font-bold text-[var(--danger)]">
+              <span className="inline-flex items-center gap-0.5 rounded bg-[var(--danger)]/15 px-1.5 py-0.5 text-[11px] font-bold text-[var(--danger)]">
                 <Sparkles className="h-2.5 w-2.5" /> BREAKING
               </span>
             )}

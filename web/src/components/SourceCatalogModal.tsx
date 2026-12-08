@@ -155,7 +155,7 @@ export function SourceCatalogModal({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="truncate text-xs font-semibold text-[var(--text-primary)]">{s.name}</span>
-                          <span className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                          <span className="rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
                             {s.topic}
                           </span>
                         </div>
@@ -163,7 +163,7 @@ export function SourceCatalogModal({
                           href={s.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-0.5 inline-flex items-center gap-1 truncate max-w-full text-[10px] text-[var(--text-muted)] hover:text-[var(--accent-bright)]"
+                          className="mt-0.5 inline-flex items-center gap-1 truncate max-w-full text-[11px] text-[var(--text-muted)] hover:text-[var(--accent-bright)]"
                         >
                           <span className="truncate">{s.url.replace(/^https?:\/\//, '')}</span>
                           <ExternalLink className="h-2.5 w-2.5 shrink-0" />

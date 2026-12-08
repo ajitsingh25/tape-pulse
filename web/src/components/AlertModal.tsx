@@ -253,7 +253,7 @@ export function AlertModal({
                     ? 'Open Webhooks in Pro Settings'
                     : `Upgrade to Pro for push alerts`}
                 </button>
-                <p className="mt-1 text-[10px] text-[var(--text-muted)]">
+                <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                   {isPro
                     ? 'Set up Discord, Slack, Telegram, or JSON webhooks for breaking stories matching this ticker or topic.'
                     : 'Pro subscribers get real-time push webhooks on boolean queries — no 5-minute delay.'}
@@ -375,7 +375,7 @@ export function AlertModal({
 
                 {translated && (
                   <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-xs space-y-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent-bright)]">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent-bright)]">
                       {translated.lang} Translation
                     </div>
                     <div className="font-semibold text-[var(--text-primary)]">{translated.title}</div>
@@ -386,15 +386,15 @@ export function AlertModal({
                 {perspective && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
                     <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-emerald-400">Bull Case</div>
+                      <div className="text-[11px] font-bold uppercase text-emerald-400">Bull Case</div>
                       <p className="mt-1 text-[11px] text-[var(--text-primary)]">{perspective.bull_case}</p>
                     </div>
                     <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-rose-400">Bear Case</div>
+                      <div className="text-[11px] font-bold uppercase text-rose-400">Bear Case</div>
                       <p className="mt-1 text-[11px] text-[var(--text-primary)]">{perspective.bear_case}</p>
                     </div>
                     <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-[var(--amber)]">Blindspot</div>
+                      <div className="text-[11px] font-bold uppercase text-[var(--amber)]">Blindspot</div>
                       <p className="mt-1 text-[11px] text-[var(--text-secondary)]">{perspective.blindspot}</p>
                     </div>
                   </div>

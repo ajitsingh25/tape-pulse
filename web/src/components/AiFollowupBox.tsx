@@ -56,7 +56,7 @@ export function AiFollowupBox({
                   {t.res.sources.map((s) => (
                     <span
                       key={s}
-                      className="rounded-full bg-[var(--accent-pill)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-bright)]"
+                      className="rounded-full bg-[var(--accent-pill)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-bright)]"
                     >
                       {s}
                     </span>
@@ -82,7 +82,7 @@ export function AiFollowupBox({
       ) : (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-mono-num font-semibold text-[var(--text-muted)]">
+            <span className="text-[11px] font-mono-num font-semibold text-[var(--text-muted)]">
               Follow-up {turns.length + 1}/{MAX_TURNS}
             </span>
             {suggestions.map((s) => (

@@ -68,9 +68,9 @@ function dayLabel(dateStr: string): string {
 function Stat({ label, value, context, delta }: { label: string; value: string; context?: string; delta?: number }) {
   return (
     <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 px-3 py-2">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</div>
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</div>
       <div className="mt-0.5 font-mono text-sm font-bold text-[var(--text-primary)]">{value}</div>
-      <div className="flex items-center justify-between gap-1 text-[10px] text-[var(--text-muted)]">
+      <div className="flex items-center justify-between gap-1 text-[11px] text-[var(--text-muted)]">
         <span>{context}</span>
         {typeof delta === 'number' && Math.abs(delta) >= 0.01 && (
           <span className={delta > 0 ? 'text-[var(--up)]' : 'text-[var(--danger)]'}>
@@ -280,14 +280,14 @@ export function PlaybookPage() {
                           <span className="mr-1.5 text-[var(--text-muted)]">{event.country}</span>
                           {event.title}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-[var(--text-muted)]">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
                           <span className="font-mono">{event.event_date} {event.event_time}</span>
                           <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5">{dayLabel(event.event_date)}</span>
                           {event.forecast ? <span>FCST {event.forecast}</span> : null}
                           {event.previous ? <span>PREV {event.previous}</span> : null}
                         </div>
                       </div>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${event.importance >= 85 ? 'bg-rose-500/15 text-rose-400' : event.importance >= 70 ? 'bg-amber-500/15 text-amber-400' : 'bg-zinc-500/15 text-zinc-400'}`}>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${event.importance >= 85 ? 'bg-rose-500/15 text-rose-400' : event.importance >= 70 ? 'bg-amber-500/15 text-amber-400' : 'bg-zinc-500/15 text-zinc-400'}`}>
                         {event.importance}
                       </span>
                     </li>
@@ -321,7 +321,7 @@ export function PlaybookPage() {
                         className="block rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 px-3 py-2 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
                       >
                         <div className="text-xs font-semibold leading-snug text-[var(--text-primary)]">{driver.title}</div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-[var(--text-muted)]">
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
                           <span className="font-bold text-[var(--accent-bright)]">{driver.source_name}</span>
                           <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5">{driver.category}</span>
                           {driver.impact_asset && <span className="font-mono">{driver.impact_asset}</span>}
@@ -370,7 +370,7 @@ export function PlaybookPage() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[var(--text-primary)]">{theme.display_name}</span>
                     <span
-                      className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                      className={`rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
                         theme.direction === 'bullish'
                           ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400'
                           : theme.direction === 'bearish'
@@ -394,7 +394,7 @@ export function PlaybookPage() {
                     >
                       {signed(theme.conviction_score)}
                     </span>
-                    <span className="text-[10px] font-medium text-[var(--text-muted)]">/ 100</span>
+                    <span className="text-[11px] font-medium text-[var(--text-muted)]">/ 100</span>
                   </div>
 
                   <div
@@ -413,7 +413,7 @@ export function PlaybookPage() {
                       const missing = theme.available?.[c.key] === false
                       return (
                         <div key={c.key} className="flex items-center gap-2" title={c.help}>
-                          <span className="w-10 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                          <span className="w-10 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                             {c.label}
                           </span>
                           <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
@@ -425,7 +425,7 @@ export function PlaybookPage() {
                               />
                             )}
                           </div>
-                          <span className="w-9 shrink-0 text-right font-mono text-[10px] font-bold text-[var(--text-secondary)]">
+                          <span className="w-9 shrink-0 text-right font-mono text-[11px] font-bold text-[var(--text-secondary)]">
                             {missing ? 'n/a' : fmtNum(val)}
                           </span>
                         </div>

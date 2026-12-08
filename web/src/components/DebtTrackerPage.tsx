@@ -80,7 +80,7 @@ export function DebtTrackerPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] uppercase tracking-wider text-[10px] font-semibold">
+              <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] uppercase tracking-wider text-[11px] font-semibold">
                 <th className="px-4 py-3">Country</th>
                 <th className="px-4 py-3 text-right">Debt % GDP</th>
                 <th className="px-4 py-3 text-right">Debt (T USD)</th>
@@ -124,7 +124,7 @@ export function DebtTrackerPage() {
                       {c.data_year ?? '—'}
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${style.bg} ${style.text} ${style.border}`}>
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${style.bg} ${style.text} ${style.border}`}>
                         {c.risk}
                       </span>
                     </td>

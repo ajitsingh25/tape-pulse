@@ -594,7 +594,7 @@ export function NewsTerminalPage({
                       setActiveTab(tab)
                       setLimit(20)
                     }}
-                    className={`shrink-0 px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`shrink-0 px-3 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer ${
                       selected
                         ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -616,7 +616,7 @@ export function NewsTerminalPage({
                       setActiveFeedId(cf.id)
                       setLimit(20)
                     }}
-                    className={`shrink-0 px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`shrink-0 px-3 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer ${
                       selected
                         ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)]'
                         : 'text-[var(--accent-bright)] hover:bg-[var(--bg-hover)]'
@@ -675,7 +675,7 @@ export function NewsTerminalPage({
               >
                 <HelpCircle className="h-3.5 w-3.5" />
               </button>
-              <kbd className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+              <kbd className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">
                 ⌘K
               </kbd>
             </div>
@@ -930,13 +930,13 @@ export function NewsTerminalPage({
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>AI Market Brief · {activeTab === 'Saved' ? 'All' : activeTab}</span>
                   {aiBrief && (
-                    <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)] normal-case">
+                    <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] normal-case">
                       Tone: {aiBrief.tone}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-[10px] font-semibold">
+                  <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-[11px] font-semibold">
                     {([
                       { h: 4 as const, label: '4h' },
                       { h: 24 as const, label: '24h' },
@@ -1063,7 +1063,7 @@ export function NewsTerminalPage({
                         saveMutedSources(next)
                         onNotify(`Unmuted ${src}`)
                       }}
-                      className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <span>{src}</span>
                       <X className="h-2.5 w-2.5" />
@@ -1158,7 +1158,7 @@ export function NewsTerminalPage({
                           </button>
                         </h3>
                         <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">{item.short}</p>
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-[var(--text-muted)]">
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
                           <span className="font-bold tracking-wide text-[var(--accent-bright)]">{item.source_name}</span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono-num tabular-nums">{formatAge(item.published_at, settings.clock_times)}</span>
@@ -1266,7 +1266,7 @@ export function NewsTerminalPage({
                         <span className="font-bold tracking-wide text-[var(--accent-bright)]">
                           {item.source_name}
                         </span>
-                        <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                        <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
                           {item.category}
                         </span>
                         {item.country && (
@@ -1278,7 +1278,7 @@ export function NewsTerminalPage({
                               setLimit(20)
                             }}
                             title={`Filter by ${item.country}`}
-                            className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
+                            className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
                           >
                             {item.country}
                           </button>
@@ -1292,18 +1292,18 @@ export function NewsTerminalPage({
                               setQuery(`filter.ticker:${t}`)
                               setLimit(20)
                             }}
-                            className="rounded bg-[var(--accent-pill)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer"
+                            className="rounded bg-[var(--accent-pill)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer"
                           >
                             #{t}
                           </button>
                         ))}
                         {settings.grouped_alerts && item.extra_sources_count > 0 && (
-                          <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                          <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
                             +{item.extra_sources_count}
                           </span>
                         )}
                         {item.is_breaking && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-[var(--amber-pill)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--amber)]">
+                          <span className="inline-flex items-center gap-0.5 rounded bg-[var(--amber-pill)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--amber)]">
                             <Sparkles className="h-2.5 w-2.5" /> BREAKING
                           </span>
                         )}
@@ -1444,7 +1444,7 @@ export function NewsTerminalPage({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setDockTab(t.key)}
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors cursor-pointer ${
                       active
                         ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -1528,7 +1528,7 @@ export function NewsTerminalPage({
                               {ev.event_time}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                                 <span className="font-bold uppercase text-[var(--accent-bright)]">
                                   {ev.category}
                                 </span>

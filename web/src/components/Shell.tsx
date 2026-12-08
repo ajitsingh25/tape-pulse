@@ -161,10 +161,10 @@ export function Shell({
                     setMacroMenuOpen(false)
                     onNavigate(item.key)
                   }}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] font-medium transition whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -178,10 +178,10 @@ export function Shell({
                 aria-expanded={macroMenuOpen}
                 aria-haspopup="menu"
                 onClick={() => setMacroMenuOpen((v) => !v)}
-                className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-[13px] font-medium transition whitespace-nowrap cursor-pointer ${
                   isMacroActive
                     ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
                 <span>Macro Data</span>
@@ -201,7 +201,7 @@ export function Shell({
                           setMacroMenuOpen(false)
                           onNavigate(item.key)
                         }}
-                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] font-semibold transition cursor-pointer ${
                           active
                             ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
@@ -223,7 +223,7 @@ export function Shell({
               <button
                 type="button"
                 onClick={onOpenPro}
-                className="hidden sm:flex items-center gap-1.5 bg-[var(--accent-pill)] border border-[var(--accent-border)] text-[var(--accent-bright)] font-semibold px-2.5 py-1 rounded-full text-xs transition cursor-pointer"
+                className="hidden sm:flex items-center gap-1.5 bg-[var(--accent-pill)] border border-[var(--accent-border)] text-[var(--accent-bright)] font-semibold px-2.5 py-1 rounded-full text-[13px] transition cursor-pointer"
               >
                 <Shield className="w-3.5 h-3.5" />
                 <span>Pro</span>
@@ -232,7 +232,7 @@ export function Shell({
               <button
                 type="button"
                 onClick={onOpenPro}
-                className="hidden sm:flex items-center gap-1 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] font-semibold px-2.5 py-1 rounded-full text-xs transition cursor-pointer"
+                className="hidden sm:flex items-center gap-1 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] font-semibold px-2.5 py-1 rounded-full text-[13px] transition cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5 text-[var(--amber)]" />
                 <span>Pro</span>
@@ -262,9 +262,9 @@ export function Shell({
             {/* Auth Buttons */}
             {user ? (
               <div className="hidden md:flex items-center gap-2 pl-2 border-l border-[var(--border-subtle)]">
-                <div className="text-xs text-right">
+                <div className="text-[13px] text-right">
                   <div className="font-semibold text-[var(--text-primary)] truncate max-w-[120px]">{user.name}</div>
-                  <div className="text-[10px] text-[var(--text-muted)] truncate max-w-[120px]">{user.email}</div>
+                  <div className="text-[11px] text-[var(--text-muted)] truncate max-w-[120px]">{user.email}</div>
                 </div>
                 <button
                   onClick={onLogout}
@@ -279,13 +279,13 @@ export function Shell({
               <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-[var(--border-subtle)]">
                 <button
                   onClick={() => onOpenAuth('login')}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition"
+                  className="px-3 py-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition"
                 >
                   Log in
                 </button>
                 <button
                   onClick={() => onOpenAuth('signup')}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--accent)] text-[var(--bg-app)] hover:opacity-90 transition shadow-sm"
+                  className="px-3 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--accent)] text-[var(--bg-app)] hover:opacity-90 transition shadow-sm"
                 >
                   Sign up
                 </button>
@@ -310,7 +310,7 @@ export function Shell({
         <div className="max-w-[1600px] mx-auto flex items-center gap-4 overflow-x-auto no-scrollbar whitespace-nowrap">
           {fg && (
             <div className={`flex items-center gap-1.5 px-2 py-0.5 rounded border font-medium ${fgColor} shrink-0`}>
-              <span className="text-[10px] font-mono uppercase opacity-75">F&G</span>
+              <span className="text-[11px] font-mono uppercase opacity-75">F&G</span>
               <span className="font-bold font-mono-num">{fg.value}</span>
               <span className="opacity-80">{fg.label}</span>
             </div>
@@ -362,7 +362,7 @@ export function Shell({
       </main>
 
       {/* Clean Footer */}
-      <footer className="mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] py-4 px-4 text-center text-xs text-[var(--text-muted)]">
+      <footer className="mt-auto border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] py-4 px-4 text-center text-[13px] text-[var(--text-muted)]">
         <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="font-medium text-[var(--text-secondary)]">
             © 2026 TapePulse Market Intelligence
@@ -460,8 +460,8 @@ export function Shell({
           {user ? (
             <div className="flex items-center justify-between bg-[var(--bg-elevated)] p-3 rounded-xl border border-[var(--border-subtle)]">
               <div className="truncate">
-                <div className="font-semibold text-xs text-[var(--text-primary)]">{user.name}</div>
-                <div className="text-[10px] text-[var(--text-muted)] truncate">{user.email}</div>
+                <div className="font-semibold text-[13px] text-[var(--text-primary)]">{user.name}</div>
+                <div className="text-[11px] text-[var(--text-muted)] truncate">{user.email}</div>
               </div>
               <button
                 onClick={() => {
@@ -481,7 +481,7 @@ export function Shell({
                   onOpenAuth('login')
                   setMobileMenuOpen(false)
                 }}
-                className="py-2.5 rounded-xl text-xs font-medium border border-[var(--border-subtle)] text-[var(--text-primary)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] transition text-center"
+                className="py-2.5 rounded-xl text-[13px] font-medium border border-[var(--border-subtle)] text-[var(--text-primary)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] transition text-center"
               >
                 Log in
               </button>
@@ -490,7 +490,7 @@ export function Shell({
                   onOpenAuth('signup')
                   setMobileMenuOpen(false)
                 }}
-                className="py-2.5 rounded-xl text-xs font-semibold bg-[var(--accent)] text-[var(--bg-app)] hover:opacity-90 transition text-center shadow-sm"
+                className="py-2.5 rounded-xl text-[13px] font-semibold bg-[var(--accent)] text-[var(--bg-app)] hover:opacity-90 transition text-center shadow-sm"
               >
                 Sign up
               </button>

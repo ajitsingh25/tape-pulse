@@ -293,7 +293,7 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
                       </td>
                       <td className="p-3 text-center">
                         <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider ${
                             item.status === 'released' ? 'animate-none' : 'animate-pulse'
                           }`}
                           style={{

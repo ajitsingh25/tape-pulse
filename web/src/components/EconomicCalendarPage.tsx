@@ -333,7 +333,7 @@ export function EconomicCalendarPage() {
                           <div className="space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span
-                                className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
+                                className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
                                 style={{ backgroundColor: 'var(--accent-pill)', color: 'var(--accent-bright)', border: '1px solid var(--accent-border)' }}
                               >
                                 {ev.category}
@@ -344,7 +344,7 @@ export function EconomicCalendarPage() {
                               </span>
                               {ev.is_live_release && (
                                 <span
-                                  className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full animate-pulse"
+                                  className="flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full animate-pulse"
                                   style={{ backgroundColor: 'rgba(34, 197, 94, 0.15)', color: 'var(--accent)' }}
                                   title="Live release event"
                                 >
@@ -414,7 +414,7 @@ export function EconomicCalendarPage() {
             </div>
 
             {/* Weekday headers */}
-            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
               <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
             </div>
 

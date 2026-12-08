@@ -212,7 +212,7 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-semibold text-[var(--text-primary)] line-clamp-2">{m.title}</div>
-                          <div className="mt-1 text-[10px] font-mono-num text-[var(--text-muted)]">
+                          <div className="mt-1 text-[11px] font-mono-num text-[var(--text-muted)]">
                             24h Vol {formatCompactUsd(m.volume_24h)}
                           </div>
                         </div>
@@ -291,7 +291,7 @@ export function Pulse30dModal({ open, initialQuery = 'Bitcoin', onClose }: Pulse
                         className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-[var(--bg-hover)]"
                       >
                         <div className="min-w-0">
-                          <span className="mr-2 rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-bright)]">
+                          <span className="mr-2 rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-bright)]">
                             !{l.community}
                           </span>
                           <span className="font-medium text-[var(--text-primary)]">{l.title}</span>
