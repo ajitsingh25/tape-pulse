@@ -204,17 +204,50 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  // Request notification permission for breaking alerts
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return
-    if (Notification.permission === 'default') {
-      Notification.requestPermission().then((perm) => {
-        if (perm === 'granted') notifyEnabledRef.current = true
-      })
-    } else if (Notification.permission === 'granted') {
-      notifyEnabledRef.current = true
+  // Desktop notifications: permission may only be requested from a user
+  // gesture (browsers block automatic prompts), and the state must be visible.
+  const [notifyPermission, setNotifyPermission] = useState<NotificationPermission | 'unsupported'>(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported'
+    return Notification.permission
+  })
+  const [notifyPref, setNotifyPref] = useState(() => {
+    try {
+      return localStorage.getItem('tp-notify') === '1'
+    } catch {
+      return false
     }
-  }, [])
+  })
+  useEffect(() => {
+    notifyEnabledRef.current = notifyPermission === 'granted' && notifyPref
+  }, [notifyPermission, notifyPref])
+
+  const toggleNotifications = async () => {
+    if (notifyPermission === 'unsupported') {
+      notify('This browser does not support desktop notifications')
+      return
+    }
+    if (notifyPermission === 'denied') {
+      notify('Notifications are blocked in the browser settings')
+      return
+    }
+    let permission: NotificationPermission = notifyPermission as NotificationPermission
+    if (permission === 'default') {
+      permission = await Notification.requestPermission()
+      setNotifyPermission(permission)
+    }
+    if (permission !== 'granted') {
+      notify('Notification permission was not granted')
+      return
+    }
+    const next = !notifyPref
+    setNotifyPref(next)
+    try {
+      localStorage.setItem('tp-notify', next ? '1' : '0')
+    } catch {
+      // ignore storage errors
+    }
+    notify(next ? 'Desktop notifications enabled' : 'Desktop notifications disabled')
+  }
 
   // WebSocket live stream. Reconnect when identity or plan changes: the server
   // decides Pro access at handshake time, so a socket opened before login would
@@ -248,11 +281,12 @@ export function App() {
               !notifiedIdsRef.current.has(alert.id)
             ) {
               notifiedIdsRef.current.add(alert.id)
-              new Notification(`${alert.source_name} — ${alert.importance_overall}/100`, {
+              const shown = new Notification(`${alert.source_name} — ${alert.importance_overall}/100`, {
                 body: alert.title,
                 icon: '/favicon.svg',
                 tag: alert.id,
               })
+              shown.onclick = () => window.focus()
             }
           } else if (msg.type === 'liquidation' && msg.data) {
             setLiveLiqs((prev) => [msg.data as LiquidationRow, ...prev].slice(0, 30))
@@ -340,6 +374,8 @@ export function App() {
           setShowPro(true)
         }}
         onNotify={notify}
+        notificationsEnabled={notifyPermission === 'granted' && notifyPref}
+        onToggleNotifications={toggleNotifications}
       >
         {route === 'terminal' && (
           <NewsTerminalPage

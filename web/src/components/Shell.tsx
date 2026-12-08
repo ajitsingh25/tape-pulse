@@ -3,6 +3,8 @@ import { ShareLinks } from './ShareMenu'
 import { api } from '../api'
 import type { RouteKey, User, MarketPulseResponse } from '../types'
 import {
+  Bell,
+  BellOff,
   Terminal,
   Calendar,
   Radio,
@@ -35,6 +37,8 @@ interface ShellProps {
   onOpenSettings: () => void
   onOpenPro: () => void
   onNotify: (msg: string) => void
+  notificationsEnabled: boolean
+  onToggleNotifications: () => void
   children: ReactNode
 }
 
@@ -62,6 +66,8 @@ export function Shell({
   onOpenSettings,
   onOpenPro,
   onNotify,
+  notificationsEnabled,
+  onToggleNotifications,
   children,
 }: ShellProps) {
   const [marketPulse, setMarketPulse] = useState<MarketPulseResponse | null>(null)
@@ -254,6 +260,20 @@ export function Shell({
                 <span>Pro</span>
               </button>
             )}
+
+            {/* Desktop notifications */}
+            <button
+              type="button"
+              onClick={onToggleNotifications}
+              aria-pressed={notificationsEnabled}
+              aria-label={notificationsEnabled ? 'Disable desktop notifications' : 'Enable desktop notifications'}
+              title={notificationsEnabled ? 'Desktop notifications on' : 'Desktop notifications off'}
+              className={`hidden sm:inline-flex p-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] transition hover:bg-[var(--bg-hover)] ${
+                notificationsEnabled ? 'text-[var(--accent-bright)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {notificationsEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+            </button>
 
             {/* Theme Toggle */}
             <button
