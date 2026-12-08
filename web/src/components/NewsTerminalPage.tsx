@@ -428,22 +428,21 @@ export function NewsTerminalPage({
     }))
   }, [calEvents, calToday])
 
-  const handleCopyLink = (e: MouseEvent, item: AlertItem) => {
-    e.stopPropagation()
-    e.preventDefault()
-    const url = `${window.location.origin}/alert/${item.id}`
-    navigator.clipboard
-      .writeText(url)
-      .then(() => onNotify('Alert link copied'))
-      .catch(() => onNotify(url))
-  }
 
   const handleShare = async (e: MouseEvent, item: AlertItem) => {
     e.stopPropagation()
     const shareUrl = `${window.location.origin}/alert/${item.id}`
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: item.title, text: item.title, url: shareUrl })
+        return
+      } catch {
+        return // dismissed by the user; don't silently copy instead
+      }
+    }
     try {
-      await navigator.clipboard.writeText(`${item.title} — ${shareUrl}`)
-      onNotify('Copied headline link to clipboard')
+      await navigator.clipboard.writeText(shareUrl)
+      onNotify('Link copied to clipboard')
     } catch {
       onNotify(shareUrl)
     }
@@ -1045,7 +1044,6 @@ export function NewsTerminalPage({
                   }}
                   onToggleSave={toggleSave}
                   onShare={handleShare}
-                  onCopyLink={handleCopyLink}
                   onNotify={onNotify}
                 />
               )}
@@ -1075,8 +1073,7 @@ export function NewsTerminalPage({
                     }}
                     onToggleSave={toggleSave}
                     onShare={handleShare}
-                    onCopyLink={handleCopyLink}
-                    onNotify={onNotify}
+                      onNotify={onNotify}
                   />
                 ))}
               </div>
@@ -1193,17 +1190,6 @@ export function NewsTerminalPage({
                             className="rounded-lg p-1.5 text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
                           >
                             <Share2 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => handleCopyLink(e, item)}
-                            aria-label={`Copy link to ${item.title}`}
-                            className="rounded-lg p-1.5 text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
-                            title="Copy alert link"
-                          >
-                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2m0 0h2a2 2 0 012 2v3a2 2 0 01-2 2H8a2 2 0 01-2-2V7a2 2 0 012-2z" />
-                            </svg>
                           </button>
                         </>
                       )}
