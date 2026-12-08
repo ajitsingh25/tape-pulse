@@ -1386,14 +1386,20 @@ export function NewsTerminalPage({
               <div className="mt-3 flex items-center justify-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onOpenAuth('login')}
+                  onClick={() => {
+                    api.trackEvent('login_click', window.location.pathname)
+                    onOpenAuth('login')
+                  }}
                   className="rounded-full border border-[var(--border-strong)] px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                 >
                   Log in
                 </button>
                 <button
                   type="button"
-                  onClick={() => onOpenAuth('signup')}
+                  onClick={() => {
+                    api.trackEvent('signup_click', window.location.pathname)
+                    onOpenAuth('signup')
+                  }}
                   className="rounded-full bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-[#07111a] hover:bg-[var(--accent-bright)] cursor-pointer"
                 >
                   Sign up

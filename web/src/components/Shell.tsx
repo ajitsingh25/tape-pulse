@@ -278,13 +278,19 @@ export function Shell({
             ) : (
               <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-[var(--border-subtle)]">
                 <button
-                  onClick={() => onOpenAuth('login')}
+                  onClick={() => {
+                    api.trackEvent('login_click', window.location.pathname)
+                    onOpenAuth('login')
+                  }}
                   className="px-3 py-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition"
                 >
                   Log in
                 </button>
                 <button
-                  onClick={() => onOpenAuth('signup')}
+                  onClick={() => {
+                    api.trackEvent('signup_click', window.location.pathname)
+                    onOpenAuth('signup')
+                  }}
                   className="px-3 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--accent)] text-[var(--bg-app)] hover:opacity-90 transition shadow-sm"
                 >
                   Sign up

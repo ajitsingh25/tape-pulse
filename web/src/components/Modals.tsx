@@ -15,6 +15,11 @@ interface SettingsModalProps {
   onTogglePro: (enabled: boolean) => Promise<void>
 }
 
+// Single source of truth for Pro pricing copy (no fabricated "was" prices).
+const PRO_PRICING = { monthly: 29, yearly: 299.99 } as const
+const YEARLY_PER_MONTH = Math.round((PRO_PRICING.yearly / 12) * 100) / 100
+const YEARLY_SAVE_PCT = Math.round((1 - PRO_PRICING.yearly / (PRO_PRICING.monthly * 12)) * 100)
+
 export function SettingsModal({
   open,
   onClose,
@@ -391,6 +396,7 @@ export function ProModal({
   }, [open, user, isPro])
 
   const handleCheckout = async () => {
+    api.trackEvent('upgrade_click', window.location.pathname, { interval: yearly ? 'yearly' : 'monthly' })
     if (!user) {
       onOpenAuth('signup')
       return
@@ -399,6 +405,7 @@ export function ProModal({
     try {
       const res = await api.createCheckout(yearly ? 'yearly' : 'monthly')
       if (res.checkout_url) {
+        api.trackEvent('checkout_started', window.location.pathname, { interval: yearly ? 'yearly' : 'monthly' })
         window.location.href = res.checkout_url
       }
     } catch (e) {
@@ -553,18 +560,22 @@ export function ProModal({
             onClick={() => setYearly(true)}
             className={`rounded-full px-4 py-1.5 font-semibold cursor-pointer ${yearly ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}
           >
-            Yearly (Save +16%)
+            Yearly (Save {YEARLY_SAVE_PCT}%)
           </button>
         </div>
 
         <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-pill)]/50 p-5">
           <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold font-mono-num">${yearly ? '25' : '29'}</span>
-            <span className="text-sm line-through text-[var(--text-muted)]">${yearly ? '40' : '49'}</span>
+            <span className="text-3xl font-extrabold font-mono-num">${yearly ? Math.round(YEARLY_PER_MONTH) : PRO_PRICING.monthly}</span>
             <span className="text-xs text-[var(--text-muted)]">/month</span>
+            {yearly && (
+              <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-bright)]">
+                Save {YEARLY_SAVE_PCT}%
+              </span>
+            )}
           </div>
           <div className="mt-1 text-xs text-[var(--text-muted)]">
-            {yearly ? '$299.99 billed yearly (was $479.99) • 7-day free trial' : 'Cancel anytime • 7-day free trial'}
+            {yearly ? `$${PRO_PRICING.yearly} billed yearly • 7-day free trial` : 'Cancel anytime • 7-day free trial'}
           </div>
           <ul className="mt-4 space-y-2 text-xs text-[var(--text-primary)]">
             {[
@@ -596,7 +607,7 @@ export function ProModal({
               onClick={handleCheckout}
               className="mt-5 w-full rounded-full bg-[var(--accent)] py-2.5 text-sm font-bold text-[#09120d] hover:bg-[var(--accent-bright)] cursor-pointer disabled:opacity-50"
             >
-              {user ? `Subscribe (${yearly ? '$299.99/yr' : '$29/mo'})` : 'Sign Up & Subscribe'}
+              {user ? `Subscribe (${yearly ? `$${PRO_PRICING.yearly}/yr` : `$${PRO_PRICING.monthly}/mo`})` : 'Sign Up & Subscribe'}
             </button>
           ) : devMode ? (
             <button
