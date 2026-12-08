@@ -64,7 +64,10 @@ async def send_test_webhook(row: dict[str, Any]) -> tuple[bool, int]:
     }
     payload = format_webhook_payload(row["kind"], "news", sample)
     async with httpx.AsyncClient(timeout=6.0) as client:
-        resp = await client.post(row["url"], json=payload)
+        try:
+            resp = await client.post(row["url"], json=payload)
+        except httpx.HTTPError:
+            return (False, 0)
         return (200 <= resp.status_code < 300, resp.status_code)
 
 

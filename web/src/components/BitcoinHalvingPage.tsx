@@ -35,6 +35,9 @@ export function BitcoinHalvingPage() {
     try {
       const res = await api.getHalving()
       setData(res)
+      // eta_seconds is recomputed server-side on each poll; restart the local tick
+      // so elapsed time is not subtracted twice.
+      setElapsed(0)
       setError(null)
     } catch (e: any) {
       setError(e.message || 'Failed to load halving data')

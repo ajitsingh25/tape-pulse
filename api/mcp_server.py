@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from typing import Any
@@ -201,6 +202,7 @@ async def execute_mcp_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return await generate_market_playbook()
 
     if name == "get_macro_conviction":
-        return compute_conviction_scores()
+        # Sync SQLite-heavy computation: keep it off the event loop.
+        return await asyncio.to_thread(compute_conviction_scores)
 
     raise KeyError(f"Unknown MCP tool: {name}")

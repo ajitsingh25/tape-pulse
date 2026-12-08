@@ -1057,13 +1057,16 @@ def list_alerts(
         else:
             order_sql = "ORDER BY published_at DESC"
 
-        hidden_realtime_count = (
-            0
-            if is_pro
-            else conn.execute(
-                "SELECT COUNT(*) FROM alerts WHERE published_at > ?", (cutoff_delay.isoformat(),)
+        if is_pro:
+            hidden_realtime_count = 0
+        else:
+            # Same filters as the feed, but only the rows still inside the delay.
+            filter_parts = where_parts[:-1]
+            hidden_where = ("WHERE " + " AND ".join(filter_parts) + " AND ") if filter_parts else "WHERE "
+            hidden_realtime_count = conn.execute(
+                f"SELECT COUNT(*) FROM alerts {hidden_where}published_at > ?",
+                params[:-1] + [cutoff_delay.isoformat()],
             ).fetchone()[0]
-        )
         sql_total = conn.execute(f"SELECT COUNT(*) FROM alerts {where_sql}", params).fetchone()[0]
 
         # Publisher default images repeat across many articles; blank them so cards fall back.
@@ -1459,7 +1462,7 @@ async def get_ai_playbook(
 
 
 @app.get("/api/conviction")
-async def get_conviction(
+def get_conviction(
     request: Request,
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
