@@ -18,6 +18,8 @@ export interface PlaybookRow {
 
 export interface MarketPlaybookResponse {
   regime: string
+  regime_context?: string
+  session?: { status: string; label: string }
   positioning_skew: string
   headline_thesis: string
   divergences: string[]
@@ -31,6 +33,34 @@ export interface MarketPlaybookResponse {
     forecast?: string
     previous?: string
   } | null
+  upcoming_events?: {
+    title: string
+    country: string
+    event_date: string
+    event_time: string
+    importance: number
+    forecast: string
+    previous: string
+    status: string
+  }[]
+  drivers?: {
+    id: string
+    title: string
+    source_name: string
+    source_url: string
+    category: string
+    impact_asset: string
+    impact_direction: string
+  }[]
+  changes?: {
+    vix?: number
+    us10y?: number
+    fear_greed?: number
+    btc_price?: number
+    regime_from?: string
+    since?: string
+  }
+  data_quality?: string[]
   top_polymarket: { title: string; yes_pct: number; volume?: string } | null
   snapshot: {
     vix: number

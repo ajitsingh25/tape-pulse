@@ -3,6 +3,7 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 import httpx
 from api.db import get_conn
 
@@ -373,6 +374,28 @@ async def generate_shorts_script(category: str = "All") -> dict[str, Any]:
         }
 
 
+_REGIME_CONTEXT = {
+    "Risk-Off / Elevated Volatility": "Volatility is elevated or sentiment is fearful. Correlations tend to rise, hedges get expensive, and headlines move price faster.",
+    "Risk-On / Momentum": "Equities are firm and sentiment is confident. Momentum tends to persist, but crowded positioning makes it fragile.",
+    "Range-Bound / Catalyst Wait": "Signals are mixed with no dominant trend. Range trading and event-driven moves dominate.",
+}
+
+
+def _market_session() -> dict[str, str]:
+    """US cash-session status in Eastern time (informational only)."""
+    et = datetime.now(ZoneInfo("America/New_York"))
+    if et.weekday() >= 5:
+        return {"status": "closed", "label": "Weekend · US markets closed"}
+    minutes = et.hour * 60 + et.minute
+    if 9 * 60 + 30 <= minutes < 16 * 60:
+        return {"status": "open", "label": "US cash session open"}
+    if 4 * 60 <= minutes < 9 * 60 + 30:
+        return {"status": "pre", "label": "US pre-market"}
+    if 16 * 60 <= minutes < 20 * 60:
+        return {"status": "after", "label": "US after-hours"}
+    return {"status": "closed", "label": "US markets closed"}
+
+
 async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
     """Synthesize prices, Polymarket odds, economic calendar, liquidations, and news into an actionable market playbook."""
 
@@ -401,8 +424,10 @@ async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
         ).fetchall()
 
         alert_rows = conn.execute(
-            "SELECT source_name, title, impact_asset, impact_direction, importance_overall FROM alerts ORDER BY importance_overall DESC, published_at DESC LIMIT 6"
+            "SELECT id, source_name, source_url, category, title, impact_asset, impact_direction, importance_overall FROM alerts ORDER BY importance_overall DESC, published_at DESC LIMIT 6"
         ).fetchall()
+
+        prev_row = conn.execute("SELECT value_json FROM kv_state WHERE key = 'playbook_prev'").fetchone()
     finally:
         conn.close()
 
@@ -440,6 +465,67 @@ async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
 
     next_cal = dict(cal_rows[0]) if cal_rows else None
     top_poly = poly[0] if poly else None
+
+    # Deterministic context that makes the page interpretable without the model.
+    previous = json.loads(prev_row["value_json"]) if prev_row else {}
+    changes: dict[str, Any] = {}
+    if previous:
+        for key, current in (("vix", vix), ("us10y", us10y), ("fear_greed", fg_val), ("btc_price", btc_px)):
+            old = previous.get(key)
+            if isinstance(old, (int, float)) and abs(float(current) - float(old)) >= 0.01:
+                changes[key] = round(float(current) - float(old), 2)
+        if previous.get("regime") and previous["regime"] != regime:
+            changes["regime_from"] = previous["regime"]
+        changes["since"] = previous.get("saved_at")
+
+    saved_at = datetime.now(timezone.utc).isoformat()
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('playbook_prev', ?, ?)",
+            (
+                json.dumps(
+                    {
+                        "regime": regime,
+                        "vix": vix,
+                        "us10y": us10y,
+                        "fear_greed": fg_val,
+                        "btc_price": btc_px,
+                        "saved_at": saved_at,
+                    }
+                ),
+                saved_at,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    missing_inputs = [name for name in ("VIX", "US10Y", "S&P500", "BTC") if name not in ticker_map]
+    if not kv.get("fear_greed"):
+        missing_inputs.append("Fear & Greed")
+    if not poly:
+        missing_inputs.append("Polymarket")
+
+    extras: dict[str, Any] = {
+        "regime_context": _REGIME_CONTEXT.get(regime, ""),
+        "session": _market_session(),
+        "changes": changes,
+        "upcoming_events": [dict(c) for c in cal_rows[:3]],
+        "drivers": [
+            {
+                "id": a["id"],
+                "title": a["title"],
+                "source_name": a["source_name"],
+                "source_url": a["source_url"],
+                "category": a["category"],
+                "impact_asset": a["impact_asset"],
+                "impact_direction": a["impact_direction"],
+            }
+            for a in alert_rows[:3]
+        ],
+        "data_quality": missing_inputs,
+    }
 
     prompt_ctx = {
         "regime": regime,
@@ -482,6 +568,7 @@ async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
                 "liq_24h_usd": round(total_liq, 2),
                 "longs_pct": longs_pct,
             },
+            **extras,
             "risk_note": "Educational cross-signal synthesis for scenario planning only. Not personalized investment advice.",
             "mode": "nvidia-nim",
             "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -528,6 +615,7 @@ async def generate_market_playbook(refresh: bool = False) -> dict[str, Any]:
                 "liq_24h_usd": round(total_liq, 2),
                 "longs_pct": longs_pct,
             },
+            **extras,
             "risk_note": "Educational cross-signal synthesis for scenario planning only. Not personalized investment advice.",
             "mode": "fallback",
             "updated_at": datetime.now(timezone.utc).isoformat(),
