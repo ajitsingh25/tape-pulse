@@ -397,6 +397,24 @@ export function Shell({
               · Stock photos provided by Pexels
             </a>
           </div>
+          <div className="flex items-center gap-3 text-[11px]">
+            <a
+              href="https://twitter.com/intent/tweet?url=https%3A%2F%2Ftape-pulse.vercel.app%2F&text=TapePulse%20-%20real-time%20market%20%26%20macro%20wire"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[var(--accent-bright)]"
+            >
+              Share on X
+            </a>
+            <a
+              href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Ftape-pulse.vercel.app%2F"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-[var(--accent-bright)]"
+            >
+              LinkedIn
+            </a>
+          </div>
           <div className="text-[11px] opacity-80 flex flex-wrap justify-center gap-2">
             <span>Live public feeds:</span>
             <span className="text-[var(--text-primary)] font-mono">CNBC · CoinDesk · CoinTelegraph · Federal Reserve · BLS · US Treasury · Mempool · Binance · Bybit · OKX</span>

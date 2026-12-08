@@ -127,6 +127,15 @@ for (const route of ROUTES) {
     `and MCP tools are listed at <a href="https://tapepulse-api.onrender.com/mcp/tools">/mcp/tools</a>.</p>` +
     `<h2>Contact</h2>` +
     `<p>Questions, feedback or data corrections: <a href="mailto:ajit.web25@gmail.com">ajit.web25@gmail.com</a>.</p>` +
+    `<h2>Share TapePulse</h2>` +
+    `<p><a href="https://twitter.com/intent/tweet?url=${encodeURIComponent(canonical)}&text=${encodeURIComponent('TapePulse - real-time market & macro wire')}">Share on X</a> · ` +
+    `<a href="https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(canonical)}">Share on LinkedIn</a></p>` +
+    `<nav aria-label="Footer"><ul>` +
+    `<li><a href="/playbook">Market Playbook</a></li>` +
+    `<li><a href="/economic-calendar">Economic Calendar</a></li>` +
+    `<li><a href="/releases">Live Releases</a></li>` +
+    `<li><a href="/liquidations">Liquidations</a></li>` +
+    `</ul></nav>` +
     `</main>`
 
   let html = shell
