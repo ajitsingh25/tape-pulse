@@ -17,7 +17,15 @@ THEME_SEED_VERSION = 1
 def get_db_path() -> Path:
     env_path = os.environ.get("TAPE_PULSE_DB_PATH")
     if env_path:
-        return Path(env_path)
+        path = Path(env_path)
+        # A missing parent almost always means the persistent disk is not
+        # mounted; failing loudly beats silently writing to ephemeral storage.
+        if not path.parent.exists():
+            raise RuntimeError(
+                f"TAPE_PULSE_DB_PATH={env_path} but {path.parent} does not exist. "
+                "Is the Render disk mounted at that path?"
+            )
+        return path
     return ROOT / "tape-pulse.db"
 
 

@@ -8,10 +8,6 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY api/ ./api/
 
-# Run as an unprivileged user (numeric UID: no useradd dependency in slim images)
-RUN chown -R 10001:10001 /app
-USER 10001:10001
-
 ENV PORT=8004
 EXPOSE 8004
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
