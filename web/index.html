@@ -32,7 +32,8 @@
             "@type": "WebSite",
             "name": "TapePulse",
             "url": "https://tape-pulse.vercel.app",
-            "description": "Real-time financial news terminal and macro/crypto market intelligence platform."
+            "description": "Real-time financial news terminal and macro/crypto market intelligence platform.",
+            "dateModified": "__BUILD_DATE__"
           },
           {
             "@type": "WebApplication",
@@ -81,6 +82,13 @@
     </script>
   </head>
   <body>
+    <noscript>
+      <p>
+        TapePulse is a real-time financial news terminal: a global macro and crypto wire, economic calendar,
+        live releases, crypto liquidation heatmap, Bitcoin halving tracker, sovereign debt tracker and
+        AI market briefs. The interactive terminal needs JavaScript; below is a summary of each section.
+      </p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

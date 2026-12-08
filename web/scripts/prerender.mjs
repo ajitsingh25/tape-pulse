@@ -138,7 +138,20 @@ for (const route of ROUTES) {
     .replace(/(<meta property="og:description" content=")[^"]*(" \/>)/, `$1${description}$2`)
     .replace(/(<meta name="twitter:title" content=")[^"]*(" \/>)/, `$1${title}$2`)
     .replace(/(<meta name="twitter:description" content=")[^"]*(" \/>)/, `$1${description}$2`)
+    .replace(/__BUILD_DATE__/g, new Date().toISOString().slice(0, 10))
     .replace('<div id="root"></div>', `<div id="root">${staticContent}</div>`)
+
+  if (route.path !== '/') {
+    const breadcrumb = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${ORIGIN}/` },
+        { '@type': 'ListItem', position: 2, name: route.h1, item: canonical },
+      ],
+    }
+    html = html.replace('</head>', `<script type="application/ld+json">${JSON.stringify(breadcrumb)}</script></head>`)
+  }
 
   writeFileSync(resolve(dist, route.file), html)
   console.log(`prerendered ${route.path} -> ${route.file}`)
