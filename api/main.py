@@ -86,7 +86,8 @@ class ConnectionManager:
             if is_alert and not is_pro:
                 continue
             try:
-                await ws.send_text(payload)
+                # A slow or hung client must not stall ingestion.
+                await asyncio.wait_for(ws.send_text(payload), timeout=2.0)
             except Exception:
                 dead.append(ws)
         for ws in dead:
@@ -1787,11 +1788,14 @@ async def get_in_short(
         if generated:
             created = now.isoformat()
             for aid, gen in generated.items():
-                conn.execute(
-                    "INSERT OR REPLACE INTO short_summaries (alert_id, summary, mode, created_at) VALUES (?,?,?,?)",
-                    (aid, gen["summary"], gen["mode"], created),
-                )
                 cached[aid] = {"summary": gen["summary"], "mode": gen["mode"]}
+                # Only cache real model output: a NIM failure would otherwise pin the
+                # fallback text to that alert id forever with no retry.
+                if gen["mode"] == "nvidia-nim":
+                    conn.execute(
+                        "INSERT OR REPLACE INTO short_summaries (alert_id, summary, mode, created_at) VALUES (?,?,?,?)",
+                        (aid, gen["summary"], gen["mode"], created),
+                    )
             conn.commit()
     finally:
         conn.close()
