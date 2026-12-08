@@ -180,7 +180,11 @@ async def lifespan(_app: FastAPI):
     conn = get_conn()
     try:
         init_db(conn)
-        seed_all(conn)
+        # Demo/synthetic wire content is for local development and tests only:
+        # in production it reappears after every deploy (ephemeral disk) and
+        # looks like stale news. Real feeds fill the wire on startup.
+        if is_dev_mode() or os.environ.get("TAPE_PULSE_SEED_DEMO") == "1":
+            seed_all(conn)
     finally:
         conn.close()
     stop_event = asyncio.Event()

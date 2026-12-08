@@ -128,6 +128,8 @@ export function NewsTerminalPage({
   const [delayedMin, setDelayedMin] = useState(5)
   const [hiddenRtCount, setHiddenRtCount] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [feedError, setFeedError] = useState<string | null>(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
   const [limit, setLimit] = useState(20)
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -194,6 +196,7 @@ export function NewsTerminalPage({
     }
     let cancelled = false
     setLoading(true)
+    setFeedError(null)
     // A filter change invalidates the previous page chain.
     setNextCursor(null)
     const timer = window.setTimeout(() => {
@@ -220,8 +223,10 @@ export function NewsTerminalPage({
           setHiddenRtCount(res.hidden_realtime_count)
           setLoading(false)
         })
-        .catch(() => {
-          if (!cancelled) setLoading(false)
+        .catch((e) => {
+          if (cancelled) return
+          setFeedError(e instanceof Error ? e.message : 'Wire unavailable')
+          setLoading(false)
         })
     }, 120)
 
@@ -229,7 +234,7 @@ export function NewsTerminalPage({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user])
+  }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user, reloadNonce])
 
   // Keep the Saved view in sync as bookmarks change, without refetching the wire.
   useEffect(() => {
@@ -1072,6 +1077,20 @@ export function NewsTerminalPage({
 
         {/* Feed Card */}
         <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
+          {feedError && !loading && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2 text-[11px] text-[var(--text-secondary)]">
+              <span>
+                <span className="font-semibold text-[var(--danger)]">Wire unavailable.</span> {feedError} — the backend may be deploying.
+              </span>
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="rounded-full border border-[var(--border-strong)] px-3 py-0.5 font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           {loading ? (
             <div className="divide-y divide-[var(--border-subtle)]">
               {Array.from({ length: 6 }).map((_, idx) => (
