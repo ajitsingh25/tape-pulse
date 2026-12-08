@@ -206,5 +206,6 @@ def test_cursor_pagination_returns_new_pages(client: TestClient) -> None:
     # Anonymous callers stay capped at their first page.
     client.cookies.clear()
     anon1 = client.get("/api/alerts", params={"limit": 5}).json()
-    anon2 = client.get("/api/alerts", params={"limit": 5, "cursor": anon1["next_cursor"]}).json()
+    assert anon1["next_cursor"] is None
+    anon2 = client.get("/api/alerts", params={"limit": 5, "cursor": "2026-01-01T00:00:00+00:00|x"}).json()
     assert anon2["items"] == []

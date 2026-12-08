@@ -6,11 +6,13 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import random
 import re
 import secrets
 import sqlite3
+from urllib.parse import urlparse
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -30,7 +32,7 @@ from api.ai_service import (
     get_perspective,
     translate_alert,
 )
-from api.conviction import compute_conviction_scores
+from api.conviction import compute_conviction_scores, flush_conviction_shifts
 from api.billing import (
     create_checkout_session,
     create_portal_session,
@@ -65,13 +67,19 @@ SESSION_COOKIE = "wg_session"
 
 
 class ConnectionManager:
+    MAX_CONNECTIONS = 200
+
     def __init__(self) -> None:
         # socket -> can see real-time alerts (Pro)
         self.active: dict[WebSocket, bool] = {}
 
-    async def connect(self, ws: WebSocket, is_pro: bool = False) -> None:
+    async def connect(self, ws: WebSocket, is_pro: bool = False) -> bool:
+        if len(self.active) >= self.MAX_CONNECTIONS:
+            await ws.close(code=4429)
+            return False
         await ws.accept()
         self.active[ws] = is_pro
+        return True
 
     def disconnect(self, ws: WebSocket) -> None:
         self.active.pop(ws, None)
@@ -92,25 +100,48 @@ class ConnectionManager:
                 dead.append(ws)
         for ws in dead:
             self.active.pop(ws, None)
+            try:
+                await ws.close()
+            except Exception:
+                pass
 
 
 ws_manager = ConnectionManager()
+logger = logging.getLogger("tapepulse")
+
+
+def _touch_heartbeat() -> None:
+    """Record that the ingestion loop is alive, for the health endpoint."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    try:
+        conn = get_conn()
+        try:
+            conn.execute(
+                "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('bg_heartbeat', ?, ?)",
+                (json.dumps({"tick": now_iso}), now_iso),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        logger.exception("heartbeat write failed")
 
 
 async def _background_loop(stop_event: asyncio.Event) -> None:
     if os.environ.get("TAPE_PULSE_DISABLE_BG") == "1":
         return
-    try:
-        await asyncio.gather(
-            fetch_live_rss(ws_manager.broadcast),
-            fetch_live_calendar(),
-            fetch_live_macro_bls(),
-            fetch_live_market_pulse(),
-            fetch_live_world_signals(),
-            return_exceptions=True,
-        )
-    except Exception:
-        pass
+    initial = await asyncio.gather(
+        fetch_live_rss(ws_manager.broadcast),
+        fetch_live_calendar(),
+        fetch_live_macro_bls(),
+        fetch_live_market_pulse(),
+        fetch_live_world_signals(),
+        return_exceptions=True,
+    )
+    for outcome in initial:
+        if isinstance(outcome, Exception):
+            logger.warning("initial background fetch failed: %r", outcome)
+    _touch_heartbeat()
 
     ws_tasks = [
         asyncio.create_task(listen_okx_liquidations(stop_event, ws_manager.broadcast)),
@@ -135,8 +166,9 @@ async def _background_loop(stop_event: asyncio.Event) -> None:
                 if tick % 10 == 0:
                     await fetch_live_calendar()
                     await fetch_live_macro_bls()
+                _touch_heartbeat()
             except Exception:
-                pass
+                logger.exception("background tick failed (tick=%s)", tick)
     finally:
         for wt in ws_tasks:
             wt.cancel()
@@ -187,6 +219,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def cookie_origin_guard(request: Request, call_next):
+    """CSRF defense for cookie-authenticated calls.
+
+    The session cookie is SameSite=None (Vercel frontend, Render API), so a
+    browser attaches it to cross-site requests. Requests that carry the cookie
+    but no Authorization header must come from an allowed origin.
+    """
+    if request.cookies.get(SESSION_COOKIE) and not request.headers.get("authorization"):
+        origin = request.headers.get("origin", "")
+        if not origin:
+            referer = request.headers.get("referer", "")
+            if referer:
+                parsed = urlparse(referer)
+                origin = f"{parsed.scheme}://{parsed.netloc}"
+        if origin and not _origin_allowed(origin):
+            return JSONResponse(status_code=403, content={"detail": "Cross-origin request blocked"})
+    return await call_next(request)
 
 
 def _hash_password(password: str, salt: str) -> str:
@@ -261,7 +313,8 @@ def _current_user(session_token: str | None) -> dict[str, Any] | None:
 
         row = conn.execute(
             """
-            SELECT u.id, u.email, u.name, u.is_pro, u.stripe_customer_id, u.subscription_status, u.created_at
+            SELECT u.id, u.email, u.name, u.is_pro, u.stripe_customer_id, u.subscription_status, u.created_at,
+                   s.created_at AS session_created
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token = ?
@@ -271,6 +324,13 @@ def _current_user(session_token: str | None) -> dict[str, Any] | None:
         if not row:
             return None
         d = dict(row)
+        session_created = d.pop("session_created", "")
+        if session_created:
+            created = datetime.fromisoformat(str(session_created).replace("Z", "+00:00"))
+            if datetime.now(timezone.utc) - created > timedelta(days=30):
+                conn.execute("DELETE FROM sessions WHERE token = ?", (session_token,))
+                conn.commit()
+                return None
         d["is_pro"] = bool(d["is_pro"])
         return d
     finally:
@@ -413,14 +473,25 @@ def health() -> dict[str, Any]:
         alerts_count = conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0]
         liq_count = conn.execute("SELECT COUNT(*) FROM liquidations").fetchone()[0]
         cal_count = conn.execute("SELECT COUNT(*) FROM economic_events").fetchone()[0]
+        hb_row = conn.execute("SELECT value_json FROM kv_state WHERE key = 'bg_heartbeat'").fetchone()
         db_path = str(get_db_path())
         stock_pool = get_stock_pool()
+
+        if os.environ.get("TAPE_PULSE_DISABLE_BG") == "1":
+            background: Any = "disabled"
+        elif hb_row:
+            last_tick = datetime.fromisoformat(json.loads(hb_row["value_json"])["tick"])
+            background = round((datetime.now(timezone.utc) - last_tick).total_seconds())
+        else:
+            background = "starting"
+
         return {
             "status": "ok",
             "alerts": alerts_count,
             "liquidations": liq_count,
             "calendar_events": cal_count,
             "rss_feeds": len(RSS_FEEDS),
+            "background_tick_age_s": background,
             "stripe_configured": is_stripe_configured(),
             "dev_mode": is_dev_mode(),
             "persistence_mode": "configured_path" if os.environ.get("TAPE_PULSE_DB_PATH") else "local_sqlite",
@@ -607,7 +678,10 @@ async def billing_checkout(
         raise HTTPException(status_code=401, detail="Log in or sign up before upgrading to Pro")
     if not is_stripe_configured():
         raise HTTPException(status_code=503, detail="Stripe billing is not configured yet on this server")
-    origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
+    origin = request.headers.get("origin") or ""
+    if not _origin_allowed(origin):
+        # Never bounce a paying user to an attacker-supplied origin.
+        origin = os.environ.get("FRONTEND_ORIGIN", "https://tape-pulse.vercel.app").rstrip("/")
     success_url = body.success_url or f"{origin}/?billing=success"
     cancel_url = body.cancel_url or f"{origin}/?billing=cancelled"
     session = await create_checkout_session(
@@ -631,7 +705,10 @@ async def billing_portal(
         raise HTTPException(status_code=401, detail="Authentication required")
     if not user.get("stripe_customer_id"):
         raise HTTPException(status_code=400, detail="No active Stripe customer record found")
-    origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
+    origin = request.headers.get("origin") or ""
+    if not _origin_allowed(origin):
+        # Never bounce a paying user to an attacker-supplied origin.
+        origin = os.environ.get("FRONTEND_ORIGIN", "https://tape-pulse.vercel.app").rstrip("/")
     session = await create_portal_session(customer_id=user["stripe_customer_id"], return_url=f"{origin}/")
     return {"portal_url": session.get("url")}
 
@@ -658,11 +735,18 @@ async def billing_webhook(request: Request) -> dict[str, bool]:
             if claimed.rowcount == 0:
                 conn.commit()
                 return {"received": True}
-        if etype == "checkout.session.completed":
+        if etype in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}:
             uid = obj.get("client_reference_id") or obj.get("metadata", {}).get("user_id")
             cust_id = obj.get("customer") or ""
-            # Async payment methods can complete checkout before money settles.
-            if uid and obj.get("payment_status") in {"paid", "no_payment_required"}:
+            paid = obj.get("payment_status") in {"paid", "no_payment_required"}
+            if uid and cust_id:
+                # Store the customer id even while an async payment settles, so
+                # later subscription events can still find the user.
+                conn.execute(
+                    "UPDATE users SET stripe_customer_id = ? WHERE id = ? AND stripe_customer_id = ''",
+                    (cust_id, uid),
+                )
+            if uid and paid:
                 conn.execute(
                     "UPDATE users SET is_pro = 1, stripe_customer_id = ?, subscription_status = 'active' WHERE id = ?",
                     (cust_id, uid),
@@ -1055,7 +1139,9 @@ def list_alerts(
             params.append(cutoff_delay.isoformat())
 
         total_where_sql = "WHERE " + " AND ".join(where_parts) if where_parts else ""
-        sql_total = conn.execute(f"SELECT COUNT(*) FROM alerts {total_where_sql}", params).fetchone()[0]
+        sql_total = 0
+        if not effective_query:
+            sql_total = conn.execute(f"SELECT COUNT(*) FROM alerts {total_where_sql}", params).fetchone()[0]
 
         if cursor and sort == "latest":
             # Keyset pagination: continue after the last row of the previous page.
@@ -1068,7 +1154,8 @@ def list_alerts(
         if sort == "top":
             order_sql = "ORDER BY importance_feed DESC, importance_overall DESC, published_at DESC"
         else:
-            order_sql = "ORDER BY published_at DESC"
+            # id tiebreaker: the cursor predicate assumes this exact ordering.
+            order_sql = "ORDER BY published_at DESC, id DESC"
 
         if is_pro:
             hidden_realtime_count = 0
@@ -1128,7 +1215,7 @@ def list_alerts(
         page_slice = []
 
     next_cursor = None
-    if page_slice and sort == "latest" and len(page_slice) == limit:
+    if user and page_slice and sort == "latest" and len(page_slice) == limit:
         last = page_slice[-1]
         next_cursor = f"{last['published_at']}|{last['id']}"
     if not user and cursor:
@@ -1144,7 +1231,7 @@ def list_alerts(
         "items": page_slice,
         "total": effective_total,
         "next_cursor": next_cursor,
-        "has_more": (offset + len(page_slice)) < effective_total and (bool(user) or offset + len(page_slice) < 20),
+        "has_more": bool(next_cursor) if sort == "latest" else (offset + len(page_slice)) < effective_total,
         "anon_gated": anon_gated or (not user and effective_total > 20),
         "is_pro": is_pro,
         "delayed_minutes": 0 if is_pro else 5,
@@ -1483,7 +1570,7 @@ async def get_ai_playbook(
 
 
 @app.get("/api/conviction")
-def get_conviction(
+async def get_conviction(
     request: Request,
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
@@ -1498,7 +1585,9 @@ def get_conviction(
     user = _current_user(session_token)
     settings = _get_settings(user["id"] if user else "anon")
     is_pro = _is_user_pro(user, settings)
-    return compute_conviction_scores(delay_minutes=0 if is_pro else 5)
+    result = await asyncio.to_thread(compute_conviction_scores, 0 if is_pro else 5)
+    await flush_conviction_shifts()
+    return result
 
 
 @app.get("/mcp/tools")
@@ -1520,6 +1609,11 @@ async def mcp_endpoint(request: Request, session_token: str | None = Depends(_ex
     req_id = body.get("id")
     method = body.get("method", "")
     params = body.get("params") or {}
+    if not isinstance(params, dict):
+        return JSONResponse(
+            status_code=400,
+            content={"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}},
+        )
 
     if method == "initialize":
         return JSONResponse(
@@ -1549,6 +1643,11 @@ async def mcp_endpoint(request: Request, session_token: str | None = Depends(_ex
         rate_limiter.check(f"mcp:{user['id'] if user else client_ip(request)}", limit=60, window_seconds=60)
         tool_name = str(params.get("name", ""))
         tool_args = params.get("arguments") or {}
+        if not isinstance(tool_args, dict):
+            return JSONResponse(
+                status_code=400,
+                content={"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params"}},
+            )
         try:
             data = await execute_mcp_tool(tool_name, tool_args)
         except KeyError as exc:
@@ -1945,7 +2044,8 @@ async def websocket_stream(ws: WebSocket) -> None:
     token = ws.cookies.get(SESSION_COOKIE)
     user = _current_user(token) if token else None
     settings = _get_settings(user["id"] if user else "anon")
-    await ws_manager.connect(ws, _is_user_pro(user, settings))
+    if not await ws_manager.connect(ws, _is_user_pro(user, settings)):
+        return
     try:
         await ws.send_text(json.dumps({"type": "connected", "ts": datetime.now(timezone.utc).isoformat()}))
         while True:

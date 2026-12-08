@@ -334,20 +334,20 @@ def _save_shift_cooldowns(cooldowns: dict[str, str]) -> None:
         conn.close()
 
 
+_PENDING_SHIFTS: list[dict[str, Any]] = []
+
+
 def _dispatch_conviction_shifts(results: list[dict[str, Any]], previous: dict[str, int]) -> None:
     """Queue conviction_shift webhooks for themes that moved by >= 15 points.
 
-    The cooldown is persisted in kv_state so an oscillating score cannot spam
-    subscribers on every recompute.
+    This runs inside compute_conviction_scores, which may execute in a worker
+    thread (no event loop), so it only queues. The async layer calls
+    flush_conviction_shifts() to schedule the actual sends. The cooldown is
+    persisted in kv_state so an oscillating score cannot spam subscribers.
     """
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return  # sync context (e.g. a CLI call): nothing to dispatch on
-
     cooldowns = _load_shift_cooldowns()
     now = datetime.now(timezone.utc)
-    events: list[dict[str, Any]] = []
+    changed = False
     for r in results:
         old_score = previous.get(r["theme_key"])
         if old_score is None:
@@ -363,7 +363,8 @@ def _dispatch_conviction_shifts(results: list[dict[str, Any]], previous: dict[st
             except ValueError:
                 pass
         cooldowns[r["theme_key"]] = now.isoformat()
-        events.append(
+        changed = True
+        _PENDING_SHIFTS.append(
             {
                 "theme_key": r["theme_key"],
                 "theme_name": r["display_name"],
@@ -374,11 +375,15 @@ def _dispatch_conviction_shifts(results: list[dict[str, Any]], previous: dict[st
                 "updated_at": r["updated_at"],
             }
         )
-    if not events:
-        return
-    _save_shift_cooldowns(cooldowns)
-    for payload in events:
-        loop.create_task(
+    if changed:
+        _save_shift_cooldowns(cooldowns)
+
+
+async def flush_conviction_shifts() -> None:
+    """Schedule queued conviction_shift webhooks on the running event loop."""
+    while _PENDING_SHIFTS:
+        payload = _PENDING_SHIFTS.pop(0)
+        asyncio.create_task(
             dispatch_signal_webhooks(
                 "conviction_shift",
                 payload,

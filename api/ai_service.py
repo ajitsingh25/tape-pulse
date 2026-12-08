@@ -83,11 +83,19 @@ async def generate_market_brief(
                 [category, cutoff_iso, *upper_params],
             ).fetchall()
         if not rows:
+            conditions: list[str] = []
+            fallback_params: list[Any] = []
+            if category != "All":
+                conditions.append("category = ?")
+                fallback_params.append(category)
+            if upper:
+                conditions.append("published_at <= ?")
+                fallback_params.append(upper)
             rows = conn.execute(
                 "SELECT source_name, title, category FROM alerts "
-                + ("WHERE category = ? " if category != "All" else ("WHERE published_at <= ? " if upper else ""))
+                + (("WHERE " + " AND ".join(conditions) + " ") if conditions else "")
                 + "ORDER BY published_at DESC LIMIT 12",
-                ((category,) if category != "All" else tuple(upper_params)),
+                fallback_params,
             ).fetchall()
     finally:
         conn.close()

@@ -272,6 +272,7 @@ def test_api_keys_mcp_and_x402_gating(client: TestClient, monkeypatch: pytest.Mo
     assert len(list_rpc.json()["result"]["tools"]) == 7
 
     # Calling MCP tool without Pro key returns HTTP 402 x402 PaymentRequirements
+    monkeypatch.setenv("TAPE_PULSE_X402_PAY_TO", "0x1234567890123456789012345678901234567890")
     call_unauth = client.post(
         "/mcp",
         json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "get_realtime_wire", "arguments": {"limit": 5}}},

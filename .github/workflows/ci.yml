@@ -45,3 +45,9 @@ jobs:
 
       - name: Typecheck frontend
         run: npx --prefix web tsc -b
+
+      - name: Lint frontend
+        run: npm --prefix web run lint
+
+      - name: Build frontend
+        run: npm --prefix web run build

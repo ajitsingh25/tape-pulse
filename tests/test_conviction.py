@@ -109,6 +109,7 @@ async def test_conviction_shift_dispatches_once_then_cools_down(temp_db: None, m
         conn.close()
 
     conviction.compute_conviction_scores()
+    await conviction.flush_conviction_shifts()
     await asyncio.sleep(0)
     assert len(calls) == 1
     assert calls[0][0] == "conviction_shift"
@@ -123,5 +124,6 @@ async def test_conviction_shift_dispatches_once_then_cools_down(temp_db: None, m
         conn.close()
     conviction._CONVICTION_CACHE.clear()
     conviction.compute_conviction_scores()
+    await conviction.flush_conviction_shifts()
     await asyncio.sleep(0)
     assert len(calls) == 1

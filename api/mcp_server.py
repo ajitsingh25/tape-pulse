@@ -8,7 +8,7 @@ import os
 from typing import Any
 
 from api.ai_service import generate_market_brief, generate_market_playbook
-from api.conviction import compute_conviction_scores
+from api.conviction import compute_conviction_scores, flush_conviction_shifts
 from api.db import get_conn
 from api.query_parser import matches_query
 
@@ -82,24 +82,30 @@ MCP_TOOLS: list[dict[str, Any]] = [
 def x402_payment_requirements(resource_url: str) -> dict[str, Any]:
     """Return standard HTTP 402 x402 PaymentRequirements payload for autonomous agents."""
     pay_to = os.environ.get("TAPE_PULSE_X402_PAY_TO", "").strip()
-    return {
+    payload: dict[str, Any] = {
         "x402Version": 1,
         "error": "Payment or Pro X-API-Key required to execute TapePulse MCP tools.",
-        "accepts": [
-            {
-                "scheme": "exact",
-                "network": "eip155:8453",
-                "maxAmountRequired": "20000",
-                "resource": resource_url,
-                "description": "TapePulse real-time market intelligence tool call ($0.02 USDC on Base)",
-                "mimeType": "application/json",
-                "payTo": pay_to or "0x0000000000000000000000000000000000000000",
-                "maxTimeoutSeconds": 60,
-                "asset": USDC_BASE_ADDRESS,
-                "extra": {"name": "USD Coin", "version": "2"},
-            }
-        ],
+        "accepts": [],
     }
+    if not pay_to:
+        # Without a configured receiving address, advertising payment would
+        # send agents to the zero address (burned funds) with no access grant.
+        return payload
+    payload["accepts"].append(
+        {
+            "scheme": "exact",
+            "network": "eip155:8453",
+            "maxAmountRequired": "20000",
+            "resource": resource_url,
+            "description": "TapePulse real-time market intelligence tool call ($0.02 USDC on Base)",
+            "mimeType": "application/json",
+            "payTo": pay_to,
+            "maxTimeoutSeconds": 60,
+            "asset": USDC_BASE_ADDRESS,
+            "extra": {"name": "USD Coin", "version": "2"},
+        }
+    )
+    return payload
 
 
 async def execute_mcp_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -139,7 +145,10 @@ async def execute_mcp_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         cutoff = datetime.now(timezone.utc) - timedelta(minutes=mins)
         conn = get_conn()
         try:
-            rows = conn.execute("SELECT symbol, exchange, side, usd_value, occurred_at FROM liquidations ORDER BY occurred_at DESC LIMIT 500").fetchall()
+            rows = conn.execute(
+                "SELECT symbol, exchange, side, usd_value, occurred_at FROM liquidations WHERE occurred_at >= ? ORDER BY occurred_at DESC",
+                (cutoff.isoformat(),),
+            ).fetchall()
         finally:
             conn.close()
         total = 0.0
@@ -203,6 +212,8 @@ async def execute_mcp_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
     if name == "get_macro_conviction":
         # Sync SQLite-heavy computation: keep it off the event loop.
-        return await asyncio.to_thread(compute_conviction_scores)
+        data = await asyncio.to_thread(compute_conviction_scores)
+        await flush_conviction_shifts()
+        return data
 
     raise KeyError(f"Unknown MCP tool: {name}")

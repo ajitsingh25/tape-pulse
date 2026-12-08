@@ -22,14 +22,18 @@ def get_db_path() -> Path:
 
 
 def get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(get_db_path(), check_same_thread=False)
+    conn = sqlite3.connect(get_db_path(), check_same_thread=False, timeout=5.0)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
+    # Wait for a writer instead of failing instantly; NORMAL is durable under WAL.
+    conn.execute("PRAGMA busy_timeout=5000;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
     return conn
 
 
 def init_db(conn: sqlite3.Connection) -> None:
+    # journal_mode is persistent in the DB header: set it once, not per connection.
+    conn.execute("PRAGMA journal_mode=WAL;")
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS alerts (
@@ -250,6 +254,15 @@ def init_db(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_alerts_image_url ON alerts(image_url);
         CREATE INDEX IF NOT EXISTS idx_liquidations_occurred_at ON liquidations(occurred_at DESC);
         CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+        CREATE INDEX IF NOT EXISTS idx_alerts_top ON alerts(importance_feed DESC, importance_overall DESC, published_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_alerts_image_pub ON alerts(image_url, published_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_alerts_importance ON alerts(importance_overall, published_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_product_events_created ON product_events(created_at);
+        CREATE INDEX IF NOT EXISTS idx_econ_events_date ON economic_events(event_date, event_time);
+        CREATE INDEX IF NOT EXISTS idx_webhooks_user_event ON alert_webhooks(user_id, event_type, enabled);
+        CREATE INDEX IF NOT EXISTS idx_users_stripe_customer ON users(stripe_customer_id);
+        CREATE INDEX IF NOT EXISTS idx_custom_feeds_user ON custom_feeds(user_id);
+        CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
         """
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()}
@@ -264,9 +277,13 @@ def init_db(conn: sqlite3.Connection) -> None:
     if "event_type" not in wh_cols:
         conn.execute("ALTER TABLE alert_webhooks ADD COLUMN event_type TEXT NOT NULL DEFAULT 'news'")
 
-    # Only the last week of liquidations is ever queried; keep the table bounded.
-    liq_cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-    conn.execute("DELETE FROM liquidations WHERE occurred_at < ?", (liq_cutoff,))
+    # Housekeeping: keep the tables bounded (only recent rows are ever queried).
+    now_utc = datetime.now(timezone.utc)
+    conn.execute("DELETE FROM liquidations WHERE occurred_at < ?", ((now_utc - timedelta(days=7)).isoformat(),))
+    conn.execute("DELETE FROM sessions WHERE created_at < ?", ((now_utc - timedelta(days=30)).isoformat(),))
+    conn.execute("DELETE FROM product_events WHERE created_at < ?", ((now_utc - timedelta(days=90)).isoformat(),))
+    conn.execute("DELETE FROM stripe_events WHERE created_at < ?", ((now_utc - timedelta(days=90)).isoformat(),))
+    conn.execute("DELETE FROM short_summaries WHERE alert_id NOT IN (SELECT id FROM alerts)")
 
     # Seed default theme definitions (computed at query time; no theme_key column on alerts)
     existing_themes = {
