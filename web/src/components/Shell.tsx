@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { ShareLinks } from './ShareMenu'
 import { api } from '../api'
 import type { RouteKey, User, MarketPulseResponse } from '../types'
 import {
@@ -33,6 +34,7 @@ interface ShellProps {
   onLogout: () => void
   onOpenSettings: () => void
   onOpenPro: () => void
+  onNotify: (msg: string) => void
   children: ReactNode
 }
 
@@ -59,6 +61,7 @@ export function Shell({
   onLogout,
   onOpenSettings,
   onOpenPro,
+  onNotify,
   children,
 }: ShellProps) {
   const [marketPulse, setMarketPulse] = useState<MarketPulseResponse | null>(null)
@@ -231,6 +234,7 @@ export function Shell({
 
           {/* Right: Actions, Pro, Theme, Auth */}
           <div className="flex items-center gap-2 shrink-0">
+            <ShareLinks onNotify={onNotify} />
             {isPro ? (
               <button
                 type="button"

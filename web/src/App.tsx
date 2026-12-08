@@ -339,6 +339,7 @@ export function App() {
           api.trackEvent('pro_modal_open', window.location.pathname)
           setShowPro(true)
         }}
+        onNotify={notify}
       >
         {route === 'terminal' && (
           <NewsTerminalPage
