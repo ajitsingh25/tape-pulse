@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import time
@@ -8,6 +9,7 @@ import httpx
 from api.db import get_conn
 
 _BRIEF_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_REFRESHING: set[str] = set()
 CACHE_TTL = 300.0
 NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 MODEL_NAME = "nvidia/nemotron-3.5-bolt-e4b"
@@ -439,7 +441,14 @@ async def generate_market_playbook(refresh: bool = False, delay_minutes: int = 0
     now = time.time()
     cache_key = f"playbook:global:{delay_minutes}"
     cached = _BRIEF_CACHE.get(cache_key)
-    if not refresh and cached and (now - cached[0] < CACHE_TTL):
+    if not refresh and cached:
+        if (now - cached[0]) < CACHE_TTL:
+            return cached[1]
+        # Stale-while-revalidate: answer instantly and refresh in the background.
+        if cache_key not in _REFRESHING:
+            _REFRESHING.add(cache_key)
+            task = asyncio.create_task(generate_market_playbook(refresh=True, delay_minutes=delay_minutes))
+            task.add_done_callback(lambda t: (_REFRESHING.discard(cache_key), t.cancelled() or t.exception()))
         return cached[1]
     upper = _wire_upper_bound(delay_minutes)
 

@@ -30,6 +30,7 @@ export function BitcoinHalvingPage() {
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'Blocks' | 'Block Time' | 'Predicted Date' | 'Reward'>('Blocks')
   const [elapsed, setElapsed] = useState(0)
+  const [fetchedAt, setFetchedAt] = useState(0)
 
   const fetchData = async () => {
     try {
@@ -38,6 +39,7 @@ export function BitcoinHalvingPage() {
       // eta_seconds is recomputed server-side on each poll; restart the local tick
       // so elapsed time is not subtracted twice.
       setElapsed(0)
+      setFetchedAt(Date.now())
       setError(null)
     } catch (e: any) {
       setError(e.message || 'Failed to load halving data')
@@ -277,7 +279,8 @@ export function BitcoinHalvingPage() {
                 const mins = Math.floor(block.block_time_s / 60)
                 const secs = block.block_time_s % 60
                 const sizeMb = (block.size_bytes / (1024 * 1024)).toFixed(2)
-                const ageMin = Math.max(0, Math.floor((Date.now() - new Date(block.mined_at).getTime()) / 60000))
+                // Render-pure clock: last fetch time plus the ticking second counter.
+                const ageMin = Math.max(0, Math.floor((fetchedAt + elapsed * 1000 - new Date(block.mined_at).getTime()) / 60000))
                 const ageText = ageMin < 1 ? 'Just now' : ageMin < 60 ? `${ageMin}m ago` : `${Math.floor(ageMin / 60)}h ago`
 
                 return (

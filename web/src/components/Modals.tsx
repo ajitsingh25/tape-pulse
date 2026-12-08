@@ -264,7 +264,6 @@ export function AuthModal({
     setErr('')
     setBusy(true)
     try {
-      const { api } = await import('../api')
       if (activeMode === 'signup') {
         await api.signup(email, password, name)
       } else {

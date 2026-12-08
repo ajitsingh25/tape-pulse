@@ -220,3 +220,9 @@ export function formatCompactUsd(v: number): string {
   if (v >= 1e3) return `$${(v / 1e3).toFixed(v >= 1e4 ? 1 : 2)}K`
   return `$${v.toFixed(0)}`
 }
+
+/** Percentage already on a 0..100 scale; extra precision below 1%. */
+export function formatProbabilityPct(v: number): string {
+  if (!Number.isFinite(v)) return '--'
+  return `${v < 1 ? v.toFixed(2) : v.toFixed(1)}%`
+}

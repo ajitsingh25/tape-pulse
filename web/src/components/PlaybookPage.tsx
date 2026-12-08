@@ -12,7 +12,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react'
-import { api, formatAge, formatCompactUsd } from '../api'
+import { api, formatAge, formatCompactUsd, formatProbabilityPct } from '../api'
 import type { ConvictionResponse, ConvictionTheme, MarketPlaybookResponse } from '../types'
 
 function biasBadge(bias: string) {
@@ -220,8 +220,8 @@ export function PlaybookPage() {
               <Stat label="US10Y" value={`${fmtNum(data.snapshot.us10y)}%`} context={yieldZone(data.snapshot.us10y ?? 0)} delta={changes.us10y} />
               <Stat label="S&P 500" value={`${fmtNum(data.snapshot.spx_change_pct)}%`} context="24h change" />
               <Stat label="Fear & Greed" value={`${data.snapshot.fear_greed}/100`} context={fgZone(data.snapshot.fear_greed ?? 50)} delta={changes.fear_greed} />
-              <Stat label="BTC" value={`$${formatCompactUsd(data.snapshot.btc_price ?? 0)}`} context="spot" delta={changes.btc_price} />
-              <Stat label="24h Liquidations" value={`$${formatCompactUsd(data.snapshot.liq_24h_usd ?? 0)}`} context={`${fmtNum(data.snapshot.longs_pct, 1)}% longs`} />
+              <Stat label="BTC" value={data.snapshot.btc_price > 0 ? formatCompactUsd(data.snapshot.btc_price) : '--'} context="spot" delta={changes.btc_price} />
+              <Stat label="24h Liquidations" value={formatCompactUsd(data.snapshot.liq_24h_usd ?? 0)} context={`${fmtNum(data.snapshot.longs_pct, 1)}% longs`} />
               <Stat label="Positioning" value={data.positioning_skew.split(' (')[0]} context={data.positioning_skew.match(/\(([^)]+)\)/)?.[1] ?? 'derivatives skew'} />
             </div>
 
@@ -299,7 +299,7 @@ export function PlaybookPage() {
                   <span className="font-bold uppercase tracking-wider text-[var(--text-muted)]">Polymarket</span>
                   <div className="mt-1 text-[var(--text-secondary)]">
                     {data.top_polymarket.title}{' '}
-                    <span className="font-mono font-bold text-[var(--text-primary)]">{fmtNum(data.top_polymarket.yes_pct, 1)}% Yes</span>
+                    <span className="font-mono font-bold text-[var(--text-primary)]">{formatProbabilityPct(data.top_polymarket.yes_pct)} Yes</span>
                   </div>
                 </div>
               )}

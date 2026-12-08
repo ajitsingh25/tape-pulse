@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, Bell, ChevronLeft, ChevronRight, ExternalLink, EyeOff, Globe, Minus, Scale, Share2, Sparkles, Volume2, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Bell, Bookmark, ChevronLeft, ChevronRight, ExternalLink, EyeOff, Globe, Minus, Scale, Share2, Sparkles, Volume2, X } from 'lucide-react'
 import { api, formatAge } from '../api'
 import { loadMutedSources, saveMutedSources } from '../lib/forYou'
+import { isSaved, toggleSaved } from '../lib/savedAlerts'
 import type {
   AiAnalyzeResponse,
   AiPerspectiveResponse,
@@ -94,6 +95,10 @@ export function AlertModal({
   }, [alertId, onPrev, onNext])
 
   const alert = data?.alert
+  const [bookmarked, setBookmarked] = useState(false)
+  useEffect(() => {
+    setBookmarked(alert ? isSaved(alert.id) : false)
+  }, [alert])
 
   const handleShare = async () => {
     if (!alert) return
@@ -164,6 +169,22 @@ export function AlertModal({
             )}
             <button
               type="button"
+              onClick={() => {
+                if (!alert) return
+                const nowSaved = toggleSaved(alert)
+                setBookmarked(nowSaved)
+                onNotify(nowSaved ? 'Saved to reading list' : 'Removed from Saved')
+              }}
+              aria-label={bookmarked ? 'Remove from saved' : 'Save story'}
+              aria-pressed={bookmarked}
+              className={`rounded-lg p-1.5 hover:bg-[var(--bg-hover)] cursor-pointer ${
+                bookmarked ? 'text-[var(--accent-bright)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Bookmark className={`h-4 w-4 ${bookmarked ? 'fill-current' : ''}`} />
+            </button>
+            <button
+              type="button"
               onClick={handleShare}
               aria-label="Share alert"
               className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
@@ -223,7 +244,7 @@ export function AlertModal({
                       }}
                       className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] cursor-pointer"
                     >
-                      ${t}
+                      #{t}
                     </button>
                   ))}
                 </div>

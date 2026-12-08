@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { api, formatAge } from '../api'
 import { loadMutedSources, rankForYou, recordEngagement, saveMutedSources } from '../lib/forYou'
+import { loadSaved, SAVED_CHANGED_EVENT, toggleSaved } from '../lib/savedAlerts'
 import { AiFollowupBox } from './AiFollowupBox'
 import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { ModalDialog } from './ModalDialog'
@@ -54,7 +55,6 @@ interface NewsTerminalPageProps {
 }
 
 const DEFAULT_TABS = ['All', 'Finance', 'Stocks', 'Crypto', 'Tech', 'Energy', 'Politics']
-const SAVED_STORAGE_KEY = 'tapepulse_saved_alerts'
 
 /**
  * Break up long runs from one source without destroying recency: keep the
@@ -164,20 +164,14 @@ export function NewsTerminalPage({
   const [showThreshold, setShowThreshold] = useState(false)
   const [squawkEnabled, setSquawkEnabled] = useState(false)
   const spokenIdsRef = useRef<Set<string>>(new Set())
-  const [savedAlerts, setSavedAlerts] = useState<AlertItem[]>(() => {
-    try {
-      const raw = localStorage.getItem(SAVED_STORAGE_KEY)
-      return raw ? (JSON.parse(raw) as AlertItem[]) : []
-    } catch {
-      return []
-    }
-  })
+  const [savedAlerts, setSavedAlerts] = useState<AlertItem[]>(() => loadSaved())
 
   // Right docked Economic Calendar & WorldMonitor Signals (modal triggered from Polymarket / World Risk buttons)
   const [showCalDock, setShowCalDock] = useState(false)
   const [showPulse30d, setShowPulse30d] = useState(false)
   const [showCatalog, setShowCatalog] = useState(false)
-  const [showAiBrief, setShowAiBrief] = useState(true)
+  // Collapsed by default: stories should be above the fold on first load.
+  const [showAiBrief, setShowAiBrief] = useState(false)
   const [aiBriefHours, setAiBriefHours] = useState<4 | 24 | 168>(24)
   const [aiBrief, setAiBrief] = useState<AiBriefResponse | null>(null)
   const [aiBriefLoading, setAiBriefLoading] = useState(false)
@@ -411,17 +405,17 @@ export function NewsTerminalPage({
 
   const toggleSave = (e: MouseEvent, item: AlertItem) => {
     e.stopPropagation()
-    const exists = savedAlerts.some((a) => a.id === item.id)
-    const next = exists ? savedAlerts.filter((a) => a.id !== item.id) : [item, ...savedAlerts]
-    if (!exists) recordEngagement(item, 2)
-    try {
-      localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next.slice(0, 100)))
-    } catch {
-      // ignore storage quota
-    }
-    onNotify(exists ? 'Removed from Saved' : 'Saved to reading list')
-    setSavedAlerts(next)
+    const nowSaved = toggleSaved(item)
+    if (nowSaved) recordEngagement(item, 2)
+    onNotify(nowSaved ? 'Saved to reading list' : 'Removed from Saved')
   }
+
+  // The alert modal can also bookmark; keep this view in sync.
+  useEffect(() => {
+    const reload = () => setSavedAlerts(loadSaved())
+    window.addEventListener(SAVED_CHANGED_EVENT, reload)
+    return () => window.removeEventListener(SAVED_CHANGED_EVENT, reload)
+  }, [])
 
   const mergedAlerts = useMemo(() => {
     const mutedSet = new Set(mutedSources.map((s) => s.toLowerCase()))
@@ -701,7 +695,7 @@ export function NewsTerminalPage({
               >
                 <HelpCircle className="h-3.5 w-3.5" />
               </button>
-              <kbd className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">
+              <kbd className="hidden rounded border border-[var(--border-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] sm:inline">
                 ⌘K
               </kbd>
             </div>
@@ -956,7 +950,7 @@ export function NewsTerminalPage({
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>AI Market Brief · {activeTab === 'Saved' ? 'All' : activeTab}</span>
                   {aiBrief && (
-                    <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] normal-case">
+                    <span className="whitespace-nowrap rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] normal-case">
                       Tone: {aiBrief.tone}
                     </span>
                   )}

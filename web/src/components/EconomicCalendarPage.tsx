@@ -38,6 +38,19 @@ function localIsoDate(date: Date = new Date()): string {
   return `${y}-${m}-${d}`
 }
 
+/** Event timestamp; times are stored in UTC. TBA events use end of day. */
+function eventDateTime(ev: CalendarEvent): Date {
+  if (!ev.event_date) return new Date(0)
+  const day = new Date(`${ev.event_date}T00:00:00Z`)
+  if (Number.isNaN(day.getTime())) return new Date(0)
+  if (ev.event_time && /^\d{2}:\d{2}$/.test(ev.event_time)) {
+    const withTime = new Date(`${ev.event_date}T${ev.event_time}:00Z`)
+    if (!Number.isNaN(withTime.getTime())) return withTime
+  }
+  // No usable time (e.g. "TBA"): keep it upcoming until the day is over.
+  return new Date(`${ev.event_date}T23:59:59Z`)
+}
+
 export function EconomicCalendarPage() {
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [todayStr, setTodayStr] = useState<string>(() => localIsoDate())
@@ -126,7 +139,9 @@ export function EconomicCalendarPage() {
     filteredEvents.forEach((ev) => {
       const d = ev.event_date || todayStr
       if (timeRange !== 'all') {
-        const inFuture = d >= todayStr
+        // Compare the actual timestamp, not just the date: a 04:00 event is in
+        // the past at 09:00 even though its date is today.
+        const inFuture = eventDateTime(ev).getTime() >= Date.now() - 15 * 60_000
         if (timeRange === 'upcoming' ? !inFuture : inFuture) return
       }
       if (!map[d]) map[d] = []
