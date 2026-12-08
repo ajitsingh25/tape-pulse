@@ -189,6 +189,29 @@ input[type="range"].wg-slider::-moz-range-thumb {
   100% { background-position: -200% 0; }
 }
 
+/* Form controls don't inherit body color; without this they render the UA
+   default (black) on dark surfaces. */
+input,
+textarea,
+select {
+  color: var(--text-primary);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+/* Autofill paints its own background/text; keep it on-theme. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-elevated) inset;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
 /* Selection, focus and scrollbar polish */
 ::selection {
   background: var(--accent-pill);

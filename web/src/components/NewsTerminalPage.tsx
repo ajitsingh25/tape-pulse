@@ -56,6 +56,29 @@ interface NewsTerminalPageProps {
 const DEFAULT_TABS = ['All', 'Finance', 'Stocks', 'Crypto', 'Tech', 'Energy', 'Politics']
 const SAVED_STORAGE_KEY = 'tapepulse_saved_alerts'
 
+/**
+ * Break up long runs from one source without destroying recency: keep the
+ * order unless a source would repeat more than `maxRun` times in a row.
+ */
+function diversifyBySource(items: AlertItem[], maxRun = 2): AlertItem[] {
+  const out: AlertItem[] = []
+  const rest = [...items]
+  while (rest.length > 0) {
+    const last = out[out.length - 1]
+    let run = 0
+    if (last) {
+      for (let i = out.length - 1; i >= 0 && out[i].source_name === last.source_name; i--) run++
+    }
+    let idx = 0
+    if (last && run >= maxRun) {
+      const alt = rest.findIndex((x) => x.source_name !== last.source_name)
+      if (alt > 0) idx = alt
+    }
+    out.push(rest.splice(idx, 1)[0])
+  }
+  return out
+}
+
 const DESK_PRESETS: { label: string; query: string }[] = [
   { label: 'All Wire', query: '' },
   { label: 'Fed & Rates', query: 'Fed OR Powell OR FOMC OR Treasury OR rate' },
@@ -420,7 +443,10 @@ export function NewsTerminalPage({
       return [...matchingIncoming, ...alerts]
     })()
     const unmuted = mutedSet.size > 0 ? base.filter((a) => !mutedSet.has(a.source_name.toLowerCase())) : base
-    return sort === 'foryou' ? rankForYou(unmuted) : unmuted
+    if (sort === 'foryou') return rankForYou(unmuted)
+    if (sort === 'top') return unmuted
+    // Latest: keep chronology but don't show five Seeking Alpha cards in a row.
+    return diversifyBySource(unmuted)
   }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query, mutedSources, sort])
 
   useEffect(() => {
