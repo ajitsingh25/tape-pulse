@@ -121,21 +121,10 @@ export interface AlertsResponse {
   hidden_realtime_count: number
 }
 
-export interface InShortItem {
-  id: string
-  title: string
+export interface InShortItem extends AlertItem {
+  /** AI (or trimmed) 2-3 sentence summary. */
   short: string
   mode: string
-  source_name: string
-  source_url: string
-  category: string
-  country: string
-  tickers: string[]
-  impact_asset: string
-  impact_direction: 'up' | 'down' | 'neutral'
-  importance_overall: number
-  image_url?: string
-  published_at: string
 }
 
 export interface InShortResponse {

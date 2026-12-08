@@ -349,7 +349,6 @@ export function App() {
             liveIncoming={liveAlerts}
             wsStatus={wsStatus}
             onSelectAlert={openAlert}
-            onOpenSettings={() => setShowSettings(true)}
             onOpenPro={() => {
               api.trackEvent('pro_modal_open', window.location.pathname)
               setShowPro(true)

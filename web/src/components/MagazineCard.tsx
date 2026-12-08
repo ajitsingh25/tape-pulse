@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react'
-import { Bookmark, ExternalLink, Share2, Sparkles } from 'lucide-react'
+import { Bookmark, ExternalLink, Link2, Share2, Sparkles } from 'lucide-react'
 import { formatAge } from '../api'
 import { estimateReadMinutes } from '../lib/forYou'
 import type { AlertItem } from '../types'
@@ -16,6 +16,7 @@ interface CardProps {
   onFilterTicker: (ticker: string) => void
   onToggleSave: (e: MouseEvent, item: AlertItem) => void
   onShare: (e: MouseEvent, item: AlertItem) => void
+  onCopyLink: (e: MouseEvent, item: AlertItem) => void
 }
 
 export function LeadStoryCard({
@@ -29,6 +30,7 @@ export function LeadStoryCard({
   onFilterTicker,
   onToggleSave,
   onShare,
+  onCopyLink,
 }: CardProps) {
   const [imgError, setImgError] = useState(false)
   const [stockError, setStockError] = useState(false)
@@ -141,6 +143,15 @@ export function LeadStoryCard({
                 <Share2 className="h-4 w-4" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={(e) => onCopyLink(e, item)}
+              aria-label={`Copy link to ${item.title}`}
+              title="Copy alert link"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <Link2 className="h-4 w-4" />
+            </button>
             <a
               href={item.source_url}
               target="_blank"
@@ -211,6 +222,7 @@ export function MagazineCard({
   onFilterTicker,
   onToggleSave,
   onShare,
+  onCopyLink,
 }: CardProps) {
   const [imgError, setImgError] = useState(false)
   const [stockError, setStockError] = useState(false)
@@ -359,6 +371,15 @@ export function MagazineCard({
                 <Share2 className="h-3.5 w-3.5" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={(e) => onCopyLink(e, item)}
+              aria-label={`Copy link to ${item.title}`}
+              title="Copy alert link"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+            </button>
             <a
               href={item.source_url}
               target="_blank"

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import {
   AlignLeft,
   Bookmark,
+  ExternalLink,
+  Link2,
   Compass,
   Database,
   Flame,
@@ -10,7 +12,6 @@ import {
   LayoutGrid,
   LayoutList,
   Plus,
-  Radio,
   RefreshCw,
   Search,
   Share2,
@@ -41,7 +42,6 @@ interface NewsTerminalPageProps {
   liveIncoming: AlertItem[]
   wsStatus: 'connecting' | 'connected' | 'offline'
   onSelectAlert: (id: string) => void
-  onOpenSettings: () => void
   onOpenPro: () => void
   onOpenAuth: (mode: 'login' | 'signup') => void
   onOpenQueryHelp: () => void
@@ -124,7 +124,6 @@ export function NewsTerminalPage({
   liveIncoming,
   wsStatus,
   onSelectAlert,
-  onOpenSettings,
   onOpenPro,
   onOpenAuth,
   onOpenQueryHelp,
@@ -157,7 +156,6 @@ export function NewsTerminalPage({
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
-  const [popout] = useState(false)
   const [viewMode, setViewMode] = useState<'wire' | 'magazine' | 'short'>('magazine')
   const [shorts, setShorts] = useState<InShortItem[]>([])
   const [shortsLoading, setShortsLoading] = useState(false)
@@ -461,6 +459,16 @@ export function NewsTerminalPage({
     }))
   }, [calEvents, calToday])
 
+  const handleCopyLink = (e: MouseEvent, item: AlertItem) => {
+    e.stopPropagation()
+    e.preventDefault()
+    const url = `${window.location.origin}/alert/${item.id}`
+    navigator.clipboard
+      .writeText(url)
+      .then(() => onNotify('Alert link copied'))
+      .catch(() => onNotify(url))
+  }
+
   const handleShare = async (e: MouseEvent, item: AlertItem) => {
     e.stopPropagation()
     const shareUrl = `${window.location.origin}/alert/${item.id}`
@@ -472,124 +480,9 @@ export function NewsTerminalPage({
     }
   }
 
-  const showLeftRail = !popout && viewMode === 'wire'
-  const gridClass = showLeftRail
-    ? 'grid grid-cols-1 gap-4 xl:grid-cols-[220px_1fr]'
-    : 'grid grid-cols-1 gap-5'
-
   return (
-    <div className={gridClass}>
+    <div className="min-w-0">
       <h1 className="sr-only">TapePulse News Terminal</h1>
-      {/* Left Pane: Wire Desks & Saved Feeds (shown in Wire mode on xl+) */}
-      {showLeftRail && (
-        <aside className="hidden xl:flex flex-col gap-4 self-start rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Signal Desks
-              </span>
-              <Radio className="h-3.5 w-3.5 text-[var(--accent)]" />
-            </div>
-            <div className="space-y-1">
-              {DESK_PRESETS.map((preset) => {
-                const active = query === preset.query && !activeFeedId
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      setActiveFeedId(undefined)
-                      setActiveTab('All')
-                      if (!preset.query) setCountry('All')
-                      setQuery(preset.query)
-                      setLimit(20)
-                    }}
-                    className={`w-full flex items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)] font-semibold'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span className="truncate">{preset.label}</span>
-                    {preset.query && <Flame className="h-3 w-3 shrink-0 opacity-60" />}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="border-t border-[var(--border-subtle)] pt-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                Custom Feeds
-              </span>
-              <button
-                type="button"
-                onClick={onOpenNewFeed}
-                aria-label="New custom feed"
-                className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            {customFeeds.length === 0 ? (
-              <button
-                type="button"
-                onClick={onOpenNewFeed}
-                className="w-full rounded-lg border border-dashed border-[var(--border-strong)] px-2.5 py-2 text-xs text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                + Build rule-based feed
-              </button>
-            ) : (
-              <div className="space-y-1">
-                {customFeeds.map((cf) => (
-                  <button
-                    key={cf.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveFeedId(cf.id)
-                      setLimit(20)
-                    }}
-                    className={`w-full truncate rounded-lg px-2.5 py-1.5 text-left text-xs font-medium cursor-pointer ${
-                      activeFeedId === cf.id
-                        ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)] font-semibold'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                    }`}
-                  >
-                    {cf.name}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="border-t border-[var(--border-subtle)] pt-3 space-y-1">
-            <button
-              type="button"
-              onClick={onOpenQueryHelp}
-              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <HelpCircle className="h-3.5 w-3.5" /> Boolean Query Syntax
-            </button>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" /> Display Settings
-            </button>
-            {!isPro && (
-              <button
-                type="button"
-                onClick={onOpenPro}
-                className="mt-2 w-full flex items-center justify-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-bold text-[#07111a] hover:bg-[var(--accent-bright)] cursor-pointer"
-              >
-                <Zap className="h-3.5 w-3.5" /> Unlock Real-Time Wire
-              </button>
-            )}
-          </div>
-        </aside>
-      )}
 
       {/* Center Pane: Real-Time Market Wire */}
       <section className="min-w-0 space-y-3">
@@ -750,6 +643,30 @@ export function NewsTerminalPage({
                   {COUNTRY_OPTIONS.map((c) => (
                     <option key={c} value={c} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
                       {c === 'All' ? 'All Countries' : c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Desk presets lived in the removed left rail; keep them as one compact select. */}
+              <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs">
+                <Flame className="h-3.5 w-3.5 text-[var(--amber)] shrink-0" />
+                <select
+                  aria-label="Signal desk preset"
+                  value={DESK_PRESETS.find((d) => d.query === query)?.label ?? 'All Wire'}
+                  onChange={(e) => {
+                    const preset = DESK_PRESETS.find((d) => d.label === e.target.value)
+                    setActiveFeedId(undefined)
+                    setActiveTab('All')
+                    if (!preset?.query) setCountry('All')
+                    setQuery(preset?.query ?? '')
+                    setLimit(20)
+                  }}
+                  className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none cursor-pointer"
+                >
+                  {DESK_PRESETS.map((d) => (
+                    <option key={d.label} value={d.label} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
+                      {d.label}
                     </option>
                   ))}
                 </select>
@@ -1193,26 +1110,39 @@ export function NewsTerminalPage({
                           <span className="font-bold tracking-wide text-[var(--accent-bright)]">{item.source_name}</span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono-num tabular-nums">{formatAge(item.published_at, settings.clock_times)}</span>
-                          <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5">{item.category}</span>
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setActiveTab(item.category); setLimit(20) }} className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 hover:text-[var(--accent-bright)] cursor-pointer">
+                            {item.category}
+                          </button>
+                          {item.country && (
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setCountry(item.country === 'European Union' ? 'Europe' : item.country); setLimit(20) }} className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 hover:text-[var(--accent-bright)] cursor-pointer">
+                              {item.country}
+                            </button>
+                          )}
                           {item.tickers.slice(0, 3).map((t) => (
-                            <span key={t} className="rounded bg-[var(--accent-pill)] px-1.5 py-0.5 font-semibold text-[var(--accent-bright)]">
+                            <button key={t} type="button" onClick={(e) => { e.stopPropagation(); setQuery(`filter.ticker:${t}`); setLimit(20) }} className="rounded bg-[var(--accent-pill)] px-1.5 py-0.5 font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer">
                               #{t}
-                            </span>
+                            </button>
                           ))}
                           {item.mode === 'nvidia-nim' && (
                             <span title="AI-shortened by TapePulse" className="inline-flex items-center gap-0.5 rounded bg-[var(--accent-pill)] px-1.5 py-0.5 text-[var(--accent-bright)]">
                               <Sparkles className="h-2.5 w-2.5" /> AI short
                             </span>
                           )}
-                          <a
-                            href={item.source_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="ml-auto hover:text-[var(--text-primary)]"
-                          >
-                            Read more ↗
-                          </a>
+                          {/* Same actions as wire rows and magazine cards */}
+                          <div className="ml-auto flex items-center gap-0.5">
+                            <button type="button" onClick={(e) => toggleSave(e, item)} aria-label={savedIds.has(item.id) ? `Remove ${item.title} from saved` : `Save ${item.title}`} className={`rounded-lg p-1 cursor-pointer ${savedIds.has(item.id) ? 'text-[var(--accent-bright)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}>
+                              <Bookmark className={`h-3.5 w-3.5 ${savedIds.has(item.id) ? 'fill-current' : ''}`} />
+                            </button>
+                            <button type="button" onClick={(e) => handleShare(e, item)} aria-label={`Share ${item.title}`} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
+                              <Share2 className="h-3.5 w-3.5" />
+                            </button>
+                            <button type="button" onClick={(e) => handleCopyLink(e, item)} aria-label={`Copy link to ${item.title}`} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
+                              <Link2 className="h-3.5 w-3.5" />
+                            </button>
+                            <a href={item.source_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={`Read original on ${item.source_name}`} className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1244,6 +1174,7 @@ export function NewsTerminalPage({
                   }}
                   onToggleSave={toggleSave}
                   onShare={handleShare}
+                  onCopyLink={handleCopyLink}
                 />
               )}
 
@@ -1272,6 +1203,7 @@ export function NewsTerminalPage({
                     }}
                     onToggleSave={toggleSave}
                     onShare={handleShare}
+                    onCopyLink={handleCopyLink}
                   />
                 ))}
               </div>
@@ -1382,14 +1314,7 @@ export function NewsTerminalPage({
                           </button>
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              e.preventDefault()
-                              const url = `${window.location.origin}/alert/${item.id}`
-                              navigator.clipboard.writeText(url).then(() => {
-                                onNotify('Alert link copied')
-                              })
-                            }}
+                            onClick={(e) => handleCopyLink(e, item)}
                             aria-label={`Copy link to ${item.title}`}
                             className="rounded-lg p-1.5 text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
                             title="Copy alert link"

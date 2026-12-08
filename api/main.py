@@ -1874,10 +1874,7 @@ async def get_in_short(
     conn = get_conn()
     try:
         rows = conn.execute(
-            "SELECT id, title, summary, source_name, source_url, category, country,"
-            " tickers_json, impact_asset, impact_direction, importance_overall,"
-            " image_url, published_at"
-            f" FROM alerts {where_sql} ORDER BY published_at DESC LIMIT ?",
+            f"SELECT * FROM alerts {where_sql} ORDER BY published_at DESC, id DESC LIMIT ?",
             params + [limit if not q.strip() else limit * 5],
         ).fetchall()
         if q.strip():
@@ -1913,26 +1910,12 @@ async def get_in_short(
 
     items: list[dict[str, Any]] = []
     for r in rows:
-        d = dict(r)
+        d = _format_alert(r)
         short = cached.get(d["id"]) or {}
-        items.append(
-            {
-                "id": d["id"],
-                "title": d["title"],
-                "short": short.get("summary") or d["summary"] or d["title"],
-                "mode": short.get("mode", "fallback"),
-                "source_name": d["source_name"],
-                "source_url": d["source_url"],
-                "category": d["category"],
-                "country": d["country"],
-                "tickers": json.loads(d["tickers_json"] or "[]"),
-                "impact_asset": d["impact_asset"],
-                "impact_direction": d["impact_direction"],
-                "importance_overall": d["importance_overall"],
-                "image_url": normalize_image_url(d["image_url"] or ""),
-                "published_at": d["published_at"],
-            }
-        )
+        # Full alert shape + the short text, so every view shares the same features.
+        d["short"] = short.get("summary") or d.get("summary") or d["title"]
+        d["mode"] = short.get("mode", "fallback")
+        items.append(d)
     return {
         "items": items,
         "updated_at": now.isoformat(),
