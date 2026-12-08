@@ -1,6 +1,7 @@
 import { useState, type MouseEvent } from 'react'
 import { Bookmark, ExternalLink, Link2, Share2, Sparkles } from 'lucide-react'
 import { formatAge } from '../api'
+import { AskInMenu } from './AskInMenu'
 import { estimateReadMinutes } from '../lib/forYou'
 import type { AlertItem } from '../types'
 
@@ -17,6 +18,7 @@ interface CardProps {
   onToggleSave: (e: MouseEvent, item: AlertItem) => void
   onShare: (e: MouseEvent, item: AlertItem) => void
   onCopyLink: (e: MouseEvent, item: AlertItem) => void
+  onNotify: (msg: string) => void
 }
 
 export function LeadStoryCard({
@@ -31,6 +33,7 @@ export function LeadStoryCard({
   onToggleSave,
   onShare,
   onCopyLink,
+  onNotify,
 }: CardProps) {
   const [imgError, setImgError] = useState(false)
   const [stockError, setStockError] = useState(false)
@@ -152,6 +155,7 @@ export function LeadStoryCard({
             >
               <Link2 className="h-4 w-4" />
             </button>
+            <AskInMenu item={item} onNotify={onNotify} compact />
             <a
               href={item.source_url}
               target="_blank"
@@ -223,6 +227,7 @@ export function MagazineCard({
   onToggleSave,
   onShare,
   onCopyLink,
+  onNotify,
 }: CardProps) {
   const [imgError, setImgError] = useState(false)
   const [stockError, setStockError] = useState(false)
@@ -380,6 +385,7 @@ export function MagazineCard({
             >
               <Link2 className="h-3.5 w-3.5" />
             </button>
+            <AskInMenu item={item} onNotify={onNotify} compact />
             <a
               href={item.source_url}
               target="_blank"

@@ -8,24 +8,10 @@ import type {
   AiPerspectiveResponse,
   AiTranslateResponse,
   AlertDetailResponse,
-  AlertItem,
 } from '../types'
 import { AiFollowupBox } from './AiFollowupBox'
+import { AskInMenu } from './AskInMenu'
 import { ModalDialog } from './ModalDialog'
-
-/** Prompt for handing a story to an external assistant (works even if it can't fetch the SPA). */
-function buildAskPrompt(alert: AlertItem): string {
-  const lines = [
-    'Summarize and analyze this market news item, then help me reason about it.',
-    `Title: ${alert.title}`,
-  ]
-  if (alert.summary && alert.summary !== alert.title) lines.push(`Summary: ${alert.summary}`)
-  if (alert.source_name) {
-    lines.push(`Source: ${alert.source_name}${alert.source_url ? ` (${alert.source_url})` : ''}`)
-  }
-  lines.push(`TapePulse: ${window.location.origin}/alert/${alert.id}`)
-  return lines.join('\n')
-}
 
 interface AlertModalProps {
   alertId: string | null
@@ -111,10 +97,8 @@ export function AlertModal({
 
   const alert = data?.alert
   const [bookmarked, setBookmarked] = useState(false)
-  const [askMenuOpen, setAskMenuOpen] = useState(false)
   useEffect(() => {
     setBookmarked(alert ? isSaved(alert.id) : false)
-    setAskMenuOpen(false)
   }, [alert])
 
   const handleShare = async () => {
@@ -184,59 +168,7 @@ export function AlertModal({
                 <Volume2 className="h-4 w-4" />
               </button>
             )}
-            {alert && (
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-haspopup="menu"
-                  aria-expanded={askMenuOpen}
-                  onClick={() => setAskMenuOpen((v) => !v)}
-                  aria-label="Ask in an AI assistant"
-                  title="Ask in ChatGPT or Claude"
-                  className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <Sparkles className="h-4 w-4" />
-                </button>
-                {askMenuOpen && (
-                  <div role="menu" className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] text-xs shadow-[var(--shadow-elevated)]">
-                    <a
-                      role="menuitem"
-                      href={`https://chatgpt.com/?hints=search&q=${encodeURIComponent(buildAskPrompt(alert))}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={() => setAskMenuOpen(false)}
-                      className="block px-3 py-2 text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                    >
-                      Ask in ChatGPT
-                    </a>
-                    <a
-                      role="menuitem"
-                      href={`https://claude.ai/new?q=${encodeURIComponent(buildAskPrompt(alert))}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={() => setAskMenuOpen(false)}
-                      className="block px-3 py-2 text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                    >
-                      Ask in Claude
-                    </a>
-                    <button
-                      role="menuitem"
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard
-                          .writeText(buildAskPrompt(alert))
-                          .then(() => onNotify('Context copied'))
-                          .catch(() => onNotify('Copy failed'))
-                        setAskMenuOpen(false)
-                      }}
-                      className="block w-full px-3 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                    >
-                      Copy context
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+            {alert && <AskInMenu item={alert} onNotify={onNotify} />}
             <button
               type="button"
               onClick={() => {

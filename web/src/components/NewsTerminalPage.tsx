@@ -1046,6 +1046,7 @@ export function NewsTerminalPage({
                   onToggleSave={toggleSave}
                   onShare={handleShare}
                   onCopyLink={handleCopyLink}
+                  onNotify={onNotify}
                 />
               )}
 
@@ -1075,6 +1076,7 @@ export function NewsTerminalPage({
                     onToggleSave={toggleSave}
                     onShare={handleShare}
                     onCopyLink={handleCopyLink}
+                    onNotify={onNotify}
                   />
                 ))}
               </div>
