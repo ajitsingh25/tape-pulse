@@ -206,3 +206,24 @@ a:focus-visible,
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
+
+/* Semantic utility colors are tuned for the dark surface. In the light theme
+   the same hues on 10-15% tints fall below WCAG AA, so darken them centrally
+   instead of editing every badge. */
+html.light .text-emerald-400,
+html.light .text-emerald-500 {
+  color: #047857;
+}
+html.light .text-rose-400 {
+  color: #be123c;
+}
+html.light .text-red-400 {
+  color: #b91c1c;
+}
+html.light .text-amber-400,
+html.light .text-yellow-400 {
+  color: #b45309;
+}
+html.light .text-zinc-400 {
+  color: #475569;
+}
