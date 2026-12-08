@@ -7,6 +7,10 @@
     <meta name="description" content="Real-time financial news terminal, economic calendar, live macro releases, crypto liquidations, Bitcoin halving tracker, and global sovereign debt tracker." />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="theme-color" content="#0b0d11" />
+    <script>
+      // Apply the saved theme before first paint to avoid a dark flash.
+      try { document.documentElement.className = localStorage.getItem('tp-theme') || 'dark' } catch (e) {}
+    </script>
     <link rel="canonical" href="https://tape-pulse.vercel.app/" />
     <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM site guide" />
     <meta property="og:type" content="website" />

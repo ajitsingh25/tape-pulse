@@ -181,11 +181,16 @@ export function App() {
     refreshSession()
   }, [refreshSession])
 
-  // Apply theme class to <html>
+  // Apply theme class to <html> and remember it for the pre-paint script.
   useEffect(() => {
     const html = document.documentElement
     html.classList.remove('dark', 'light')
     html.classList.add(settings.theme)
+    try {
+      localStorage.setItem('tp-theme', settings.theme)
+    } catch {
+      // ignore storage errors
+    }
   }, [settings.theme])
 
   // Browser back/forward sync
@@ -269,6 +274,7 @@ export function App() {
     setRoute(next)
     setSelectedAlertId(null)
     window.history.pushState({}, '', ROUTE_PATHS[next])
+    window.scrollTo({ top: 0 })
   }
 
   const openAlert = (id: string) => {
@@ -278,7 +284,8 @@ export function App() {
 
   const closeAlert = () => {
     setSelectedAlertId(null)
-    window.history.pushState({}, '', ROUTE_PATHS[route])
+    // Replace, not push: otherwise Back reopens the alert that was just closed.
+    window.history.replaceState({}, '', ROUTE_PATHS[route])
   }
 
   const saveSettings = async (patch: Partial<UserSettings>) => {
@@ -310,7 +317,15 @@ export function App() {
         route={route}
         onNavigate={navigate}
         theme={settings.theme}
-        onToggleTheme={() => saveSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+        onToggleTheme={() => {
+          const next = settings.theme === 'dark' ? 'light' : 'dark'
+          // Optimistic: the theme should flip instantly, not after a round-trip.
+          setSettings((s) => ({ ...s, theme: next }))
+          saveSettings({ theme: next }).catch(() => {
+            setSettings((s) => ({ ...s, theme: next === 'dark' ? 'light' : 'dark' }))
+            notify('Theme could not be saved')
+          })
+        }}
         user={user}
         isPro={isPro}
         onOpenAuth={(m) => setAuthMode(m)}

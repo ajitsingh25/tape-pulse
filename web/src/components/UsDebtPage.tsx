@@ -41,7 +41,7 @@ export function UsDebtPage() {
 
   useEffect(() => {
     fetchData()
-    const timer = setInterval(() => setElapsed((prev) => prev + 0.1), 100)
+    const timer = setInterval(() => setElapsed((prev) => prev + 1), 1000)
     return () => clearInterval(timer)
   }, [])
 
@@ -160,7 +160,7 @@ export function UsDebtPage() {
                     onClick={() => setChartMode(mode)}
                     className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                       chartMode === mode
-                        ? 'bg-[var(--accent)] text-white shadow-sm'
+                        ? 'bg-[var(--accent)] text-[#09120d] shadow-sm'
                         : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >

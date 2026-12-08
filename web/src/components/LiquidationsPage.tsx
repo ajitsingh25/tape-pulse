@@ -413,7 +413,7 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
         </div>
 
         {/* Right Live Liquidations Stream */}
-        <aside className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden h-fit sticky top-[72px]">
+        <aside className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden h-fit sticky top-[88px]">
           <div className="space-y-2 border-b border-[var(--border-subtle)] px-4 py-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-[var(--text-primary)]">Live Liquidations</h2>

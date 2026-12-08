@@ -155,7 +155,7 @@ export function PlaybookPage() {
             <Compass className="h-4 w-4" />
             <span>Cross-Signal Market Playbook</span>
           </div>
-          <h1 className="mt-1 font-editorial text-2xl font-bold text-[var(--text-primary)]">
+          <h1 className="mt-1 font-display text-2xl font-bold text-[var(--text-primary)]">
             Daily Macro, Positioning & Catalyst Synthesis
           </h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]">
@@ -208,7 +208,7 @@ export function PlaybookPage() {
                   <Gauge className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
                   <span>Market Regime</span>
                 </div>
-                <h2 className="mt-1 font-editorial text-2xl font-bold text-[var(--text-primary)]">{data.regime}</h2>
+                <h2 className="mt-1 font-display text-2xl font-bold text-[var(--text-primary)]">{data.regime}</h2>
                 {data.regime_context && (
                   <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)]">{data.regime_context}</p>
                 )}

@@ -50,6 +50,8 @@ export function Shell({
   children,
 }: ShellProps) {
   const [marketPulse, setMarketPulse] = useState<MarketPulseResponse | null>(null)
+  const [pulseError, setPulseError] = useState(false)
+  const [pulseNonce, setPulseNonce] = useState(0)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [macroMenuOpen, setMacroMenuOpen] = useState(false)
   const mobileDialogRef = useRef<HTMLDialogElement>(null)
@@ -66,12 +68,13 @@ export function Shell({
 
   useEffect(() => {
     let mounted = true
+    setPulseError(false)
     const fetchPulse = async () => {
       try {
         const data = await api.getMarketPulse()
         if (mounted) setMarketPulse(data)
-      } catch (err) {
-        console.error('Failed to fetch market pulse:', err)
+      } catch {
+        if (mounted) setPulseError(true)
       }
     }
     fetchPulse()
@@ -80,7 +83,24 @@ export function Shell({
       mounted = false
       clearInterval(timer)
     }
-  }, [])
+  }, [pulseNonce])
+
+  // Close the Macro Data menu on outside click or Escape.
+  useEffect(() => {
+    if (!macroMenuOpen) return
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest('[data-macro-menu]')) setMacroMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMacroMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [macroMenuOpen])
 
   const primaryNavItems: { key: RouteKey; label: string; icon: any }[] = [
     { key: 'terminal', label: 'News', icon: Terminal },
@@ -122,7 +142,7 @@ export function Shell({
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 13h2l3-6 4 12 4-8 3 4h2" />
               </svg>
             </div>
-            <span className="font-editorial font-bold text-xl tracking-tight text-[var(--text-primary)]">
+            <span className="font-display font-bold text-xl tracking-tight text-[var(--text-primary)]">
               TapePulse
             </span>
           </button>
@@ -136,6 +156,7 @@ export function Shell({
                 <button
                   key={item.key}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => {
                     setMacroMenuOpen(false)
                     onNavigate(item.key)
@@ -151,10 +172,11 @@ export function Shell({
                 </button>
               )
             })}
-            <div className="relative">
+            <div className="relative" data-macro-menu>
               <button
                 type="button"
                 aria-expanded={macroMenuOpen}
+                aria-haspopup="menu"
                 onClick={() => setMacroMenuOpen((v) => !v)}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition whitespace-nowrap cursor-pointer ${
                   isMacroActive
@@ -174,6 +196,7 @@ export function Shell({
                       <button
                         key={item.key}
                         type="button"
+                        aria-current={active ? 'page' : undefined}
                         onClick={() => {
                           setMacroMenuOpen(false)
                           onNavigate(item.key)
@@ -312,7 +335,22 @@ export function Shell({
                 )
               })
             ) : (
-              <div className="text-[var(--text-muted)]">Loading market tickers...</div>
+              <div className="flex items-center gap-2 text-[var(--text-muted)]">
+                {pulseError ? (
+                  <>
+                    <span>Market data unavailable</span>
+                    <button
+                      type="button"
+                      onClick={() => setPulseNonce((n) => n + 1)}
+                      className="font-semibold text-[var(--accent-bright)] hover:underline cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  </>
+                ) : (
+                  <span>Loading market tickers...</span>
+                )}
+              </div>
             )}
           </div>
         </div>

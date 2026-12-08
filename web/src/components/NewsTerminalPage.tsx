@@ -99,6 +99,7 @@ export function NewsTerminalPage({
   isPro,
   customFeeds,
   liveIncoming,
+  wsStatus,
   onSelectAlert,
   onOpenSettings,
   onOpenPro,
@@ -453,6 +454,7 @@ export function NewsTerminalPage({
 
   return (
     <div className={gridClass}>
+      <h1 className="sr-only">TapePulse News Terminal</h1>
       {/* Left Pane: Wire Desks & Saved Feeds (shown in Wire mode on xl+) */}
       {showLeftRail && (
         <aside className="hidden xl:flex flex-col gap-4 self-start rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
@@ -676,6 +678,12 @@ export function NewsTerminalPage({
 
           {/* Inline wire status: replaces the old full-width delayed banner */}
           <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] lg:shrink-0">
+            <span
+              className={`inline-block h-1.5 w-1.5 rounded-full ${
+                wsStatus === 'connected' ? 'bg-[var(--up)]' : wsStatus === 'connecting' ? 'bg-[var(--amber)]' : 'bg-[var(--danger)]'
+              }`}
+              title={`Live stream: ${wsStatus}`}
+            />
             <span className="tabular-nums">{total} stories</span>
             <span aria-hidden="true">·</span>
             {delayedMin > 0 ? (
@@ -878,7 +886,7 @@ export function NewsTerminalPage({
                 <span>785 Sources</span>
               </button>
 
-              <div className="hidden sm:flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
+              <div className="flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
                 {([
                   { key: 'polymarket', label: 'Polymarket' },
                   { key: 'risk', label: 'World Risk' },
@@ -1118,8 +1126,17 @@ export function NewsTerminalPage({
                         {String(idx + 1).padStart(2, '0')}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-editorial text-[15px] font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)]">
-                          {item.title}
+                        <h3 className="font-display text-[15px] font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)]">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onSelectAlert(item.id)
+                            }}
+                            className="text-left cursor-pointer"
+                          >
+                            {item.title}
+                          </button>
                         </h3>
                         <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">{item.short}</p>
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-[var(--text-muted)]">
@@ -1277,7 +1294,16 @@ export function NewsTerminalPage({
                           settings.compact_view ? 'text-[13px]' : 'text-[14px]'
                         } ${settings.uppercase_headlines ? 'uppercase' : ''}`}
                       >
-                        {item.title}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onSelectAlert(item.id)
+                          }}
+                          className="text-left cursor-pointer"
+                        >
+                          {item.title}
+                        </button>
                       </h2>
                     </div>
 

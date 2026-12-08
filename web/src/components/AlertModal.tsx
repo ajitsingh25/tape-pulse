@@ -78,6 +78,9 @@ export function AlertModal({
   useEffect(() => {
     if (!alertId) return
     const onKey = (e: KeyboardEvent) => {
+      // Don't hijack arrows while the user is editing text in the follow-up box.
+      const target = e.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
       if (e.key === 'ArrowLeft' && onPrev) {
         e.preventDefault()
         onPrev()
@@ -118,7 +121,7 @@ export function AlertModal({
           <div className="flex items-center gap-1.5">
             {alert && (
               <span className="text-xs tabular-nums text-[var(--text-muted)] mr-1">
-                {formatAge(alert.published_at)} ago
+                {formatAge(alert.published_at) === 'now' ? 'just now' : `${formatAge(alert.published_at)} ago`}
               </span>
             )}
             <button
@@ -289,7 +292,7 @@ export function AlertModal({
                       <span className="text-[var(--text-muted)]">{alert.source_domain}</span>
                     </div>
                     <span className="flex items-center gap-1 text-[var(--text-muted)]">
-                      {formatAge(alert.published_at)} ago
+                      {formatAge(alert.published_at) === 'now' ? 'just now' : `${formatAge(alert.published_at)} ago`}
                       <ExternalLink className="h-3.5 w-3.5" />
                     </span>
                   </div>

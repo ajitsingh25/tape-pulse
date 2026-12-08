@@ -80,11 +80,20 @@ export function LeadStoryCard({
           </div>
 
           <h2
-            className={`font-editorial text-2xl sm:text-[28px] font-semibold leading-[1.18] tracking-[-0.025em] text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] ${
+            className={`font-display text-2xl sm:text-[28px] font-semibold leading-[1.18] tracking-[-0.025em] text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] ${
               uppercase ? 'uppercase' : ''
             }`}
           >
-            {item.title}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onSelect(item.id)
+              }}
+              className="text-left cursor-pointer"
+            >
+              {item.title}
+            </button>
           </h2>
 
           {item.summary && item.summary !== item.title && (
@@ -284,11 +293,20 @@ export function MagazineCard({
           </div>
 
           <h2
-            className={`font-editorial text-[18px] font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] line-clamp-3 ${
+            className={`font-display text-[18px] font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] line-clamp-3 ${
               uppercase ? 'uppercase' : ''
             }`}
           >
-            {item.title}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onSelect(item.id)
+              }}
+              className="text-left cursor-pointer"
+            >
+              {item.title}
+            </button>
           </h2>
 
           {item.summary && item.summary !== item.title && (

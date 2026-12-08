@@ -13,7 +13,7 @@ html.dark {
   --shadow-elevated: 0 12px 32px -8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --text-primary: #f4f6f9;
   --text-secondary: #b8c2d0;
-  --text-muted: #7c8798;
+  --text-muted: #8a94a6;
   --accent: #38bdf8;
   --accent-bright: #7dd3fc;
   --accent-amber: #f59e0b;
@@ -22,6 +22,7 @@ html.dark {
   --up: #10b981;
   --danger: #ef4444;
   --amber: #f59e0b;
+  --amber-pill: rgba(245, 158, 11, 0.15);
   --bg-surface: var(--bg-card);
   --accent-red: var(--danger);
 }
@@ -38,8 +39,8 @@ html.light {
   --shadow-elevated: 0 12px 28px -6px rgba(15, 23, 42, 0.12);
   --text-primary: #0f172a;
   --text-secondary: #334155;
-  --text-muted: #64748b;
-  --accent: #0284c7;
+  --text-muted: #526077;
+  --accent: #0369a1;
   --accent-bright: #0369a1;
   --accent-amber: #d97706;
   --accent-pill: rgba(2, 132, 199, 0.09);
@@ -47,6 +48,7 @@ html.light {
   --up: #059669;
   --danger: #dc2626;
   --amber: #d97706;
+  --amber-pill: rgba(217, 119, 6, 0.12);
   --bg-surface: var(--bg-card);
   --accent-red: var(--danger);
 }
