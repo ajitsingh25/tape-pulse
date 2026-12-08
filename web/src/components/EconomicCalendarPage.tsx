@@ -52,6 +52,7 @@ export function EconomicCalendarPage() {
   const [selectedCategories, setSelectedCategories] = useState<string[]>(CATEGORIES)
   const [liveOnly, setLiveOnly] = useState(false)
   const [selectedDateFilter, setSelectedDateFilter] = useState<string | null>(null)
+  const [timeRange, setTimeRange] = useState<'upcoming' | 'all' | 'past'>('upcoming')
 
   // Calendar month navigation
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear())
@@ -124,11 +125,15 @@ export function EconomicCalendarPage() {
     const map: Record<string, CalendarEvent[]> = {}
     filteredEvents.forEach((ev) => {
       const d = ev.event_date || todayStr
+      if (timeRange !== 'all') {
+        const inFuture = d >= todayStr
+        if (timeRange === 'upcoming' ? !inFuture : inFuture) return
+      }
       if (!map[d]) map[d] = []
       map[d].push(ev)
     })
     return Object.entries(map).sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
-  }, [filteredEvents])
+  }, [filteredEvents, timeRange, todayStr])
 
   // Calendar days grid for current month
   const calendarDays = useMemo(() => {
@@ -281,6 +286,34 @@ export function EconomicCalendarPage() {
             </div>
           </div>
 
+          {/* Time range + freshness */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs" role="group" aria-label="Event time range">
+              {([
+                { key: 'upcoming', label: 'Upcoming' },
+                { key: 'all', label: 'All' },
+                { key: 'past', label: 'Past' },
+              ] as const).map((seg) => (
+                <button
+                  key={seg.key}
+                  type="button"
+                  onClick={() => setTimeRange(seg.key)}
+                  aria-pressed={timeRange === seg.key}
+                  className={`rounded-full px-3 py-1 font-semibold cursor-pointer ${
+                    timeRange === seg.key
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {seg.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Times in UTC · {events.length} events loaded
+            </span>
+          </div>
+
           {/* Events List */}
           {loading ? (
             <div className="p-12 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -311,11 +344,7 @@ export function EconomicCalendarPage() {
                     {dateEvents.map((ev) => (
                       <div
                         key={ev.id}
-                        className="p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all hover:translate-x-0.5"
-                        style={{
-                          backgroundColor: 'var(--bg-card)',
-                          border: '1px solid var(--border-subtle)',
-                        }}
+                        className="p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]"
                       >
                         <div className="flex items-start gap-3.5">
                           <div

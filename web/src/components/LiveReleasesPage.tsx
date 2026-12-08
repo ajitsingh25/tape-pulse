@@ -24,7 +24,7 @@ interface LiveReleasesPageProps {
 const FAQS = [
   {
     q: 'How fast are live macro releases delivered?',
-    a: 'Pro subscribers receive real-time updates within milliseconds of official publication via automated data feeds. Free tier accounts experience a 10-second delay.'
+    a: 'Pro subscribers receive real-time updates within milliseconds of official publication via automated data feeds. Free tier accounts experience the standard 5-minute wire delay.'
   },
   {
     q: 'What sources are tracked for live releases?',
@@ -106,6 +106,9 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
     ? releases
     : releases.filter((r) => r.status === statusFilter)
 
+  const todayKey = new Date().toDateString()
+  const todaysReleases = releases.filter((r) => new Date(r.release_at).toDateString() === todayKey)
+
   return (
     <div className="w-full min-w-0 p-4 md:p-6 max-w-7xl mx-auto space-y-6">
       {/* Top Bar / Header */}
@@ -134,7 +137,7 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
           ) : (
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold" style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--amber)', border: '1px solid var(--border-strong)' }}>
               <Lock className="w-3.5 h-3.5" />
-              <span>DELAYED 10s</span>
+              <span>5 MIN DELAY</span>
               <button
                 onClick={onOpenPro}
                 className="ml-2 px-2.5 py-1 rounded-md text-xs font-bold text-black transition-opacity hover:opacity-90"
@@ -168,23 +171,23 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
             <Activity className="w-3.5 h-3.5" />
           </div>
           <div className="text-2xl font-bold font-mono" style={{ color: 'var(--text-primary)' }}>
-            {releases.length}
+            {todaysReleases.length}
           </div>
           <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            {releases.filter(r => r.status === 'released').length} released, {releases.filter(r => r.status === 'upcoming').length} upcoming
+            {todaysReleases.filter(r => r.status === 'released').length} released, {todaysReleases.filter(r => r.status === 'upcoming').length} upcoming
           </div>
         </div>
 
         <div className="p-4 rounded-xl space-y-2" style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
           <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
-            <span>Stream Latency</span>
+            <span>Update Cadence</span>
             <TrendingUp className="w-3.5 h-3.5" />
           </div>
           <div className="text-2xl font-bold font-mono" style={{ color: 'var(--accent)' }}>
-            {isPro ? '18ms' : '10,000ms'}
+            5s
           </div>
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {isPro ? 'Direct WebSocket connection' : 'Delayed feed tier'}
+            {isPro ? 'Auto-refresh · real-time tier' : 'Auto-refresh · 5-min delayed tier'}
           </div>
         </div>
       </div>
@@ -246,6 +249,13 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                {filteredReleases.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="p-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+                      No {statusFilter === 'all' ? '' : `${statusFilter} `}releases right now.
+                    </td>
+                  </tr>
+                )}
                 {filteredReleases.map((item) => {
                   const isPositive = item.impact === 'positive'
                   const isNegative = item.impact === 'negative'
@@ -336,12 +346,14 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
                   onClick={() => setOpenFaq(isOpen ? null : idx)}
                   className="w-full p-4 text-left flex items-center justify-between gap-4 font-semibold text-sm transition-colors"
                   style={{ color: 'var(--text-primary)' }}
+                  aria-expanded={isOpen}
+                  aria-controls={`faq-panel-${idx}`}
                 >
                   <span>{faq.q}</span>
                   {isOpen ? <ChevronUp className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} /> : <ChevronDown className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />}
                 </button>
                 {isOpen && (
-                  <div className="px-4 pb-4 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  <div id={`faq-panel-${idx}`} className="px-4 pb-4 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                     {faq.a}
                   </div>
                 )}
