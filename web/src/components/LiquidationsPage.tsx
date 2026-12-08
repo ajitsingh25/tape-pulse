@@ -131,6 +131,7 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
 
   return (
     <div className="space-y-4">
+      <h1 className="sr-only">Crypto Liquidations Heatmap</h1>
       {/* Top KPI + Timeframe Strip */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-4">
         <div className="flex flex-wrap items-center gap-6">

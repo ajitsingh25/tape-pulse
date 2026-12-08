@@ -220,7 +220,10 @@ input:-webkit-autofill:focus {
 
 button:focus-visible,
 a:focus-visible,
-[role="tab"]:focus-visible {
+[role="tab"]:focus-visible,
+[role="switch"]:focus-visible,
+select:focus-visible,
+summary:focus-visible {
   outline: 2px solid var(--accent-border);
   outline-offset: 2px;
 }
