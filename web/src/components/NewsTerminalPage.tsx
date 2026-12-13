@@ -52,7 +52,7 @@ interface NewsTerminalPageProps {
   onVisibleAlertIds?: (ids: string[]) => void
 }
 
-const DEFAULT_TABS = ['All', 'Finance', 'Stocks', 'Crypto', 'Tech', 'Energy', 'Politics']
+const DEFAULT_TABS = ['All', 'Finance', 'Crypto', 'Tech', 'Energy', 'Politics']
 
 /**
  * Break up long runs from one source without destroying recency: keep the

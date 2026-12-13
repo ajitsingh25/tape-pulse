@@ -1205,8 +1205,11 @@ def list_alerts(
             where_parts.append(f"category IN ({placeholders})")
             params.extend(effective_cats)
         elif category != "All" and (scope == "feed" or not effective_query):
-            where_parts.append("LOWER(category) = LOWER(?)")
-            params.append(category)
+            if category.lower() == "finance":
+                where_parts.append("LOWER(category) IN ('finance', 'stocks')")
+            else:
+                where_parts.append("LOWER(category) = LOWER(?)")
+                params.append(category)
 
         if country != "All":
             aliases = _COUNTRY_ALIASES.get(country)

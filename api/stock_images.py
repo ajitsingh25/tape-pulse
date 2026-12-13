@@ -20,7 +20,7 @@ from api.db import get_conn, get_db_path
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/v1/search"
 STOCK_TTL = timedelta(days=7)
-PER_CATEGORY = 20
+PER_CATEGORY = 80
 DEFAULT_CATEGORY = "Finance"
 _POOL_CACHE_TTL = 60.0
 

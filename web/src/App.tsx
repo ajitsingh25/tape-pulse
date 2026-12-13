@@ -75,7 +75,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   highlight_threshold: 88,
   theme: 'dark',
   pro_preview: false,
-  visible_tabs: ['All', 'Finance', 'Crypto', 'Stocks', 'Politics', 'Tech'],
+  visible_tabs: ['All', 'Finance', 'Crypto', 'Tech', 'Energy', 'Politics'],
 }
 
 function parseLocation(): { route: RouteKey; alertId: string | null } {
