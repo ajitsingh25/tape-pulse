@@ -504,10 +504,16 @@ export function NewsTerminalPage({
     })()
     const unmuted = mutedSet.size > 0 ? base.filter((a) => !mutedSet.has(a.source_name.toLowerCase())) : base
     const scoped = blindspotOnly ? unmuted.filter((a) => a.extra_sources_count === 0 && a.importance_overall >= 65) : unmuted
-    if (sort === 'foryou') return rankForYou(scoped)
     if (sort === 'top') return scoped
-    // Latest: keep chronology but don't show two cards from one source in a row.
-    return diversifyBySource(scoped, 1)
+    if (sort === 'foryou') {
+      // Curated mode: rank, then break up runs of one source.
+      return diversifyBySource(rankForYou(scoped), 2)
+    }
+    // Latest is strictly newest-first (id as tiebreaker, same as the API).
+    return [...scoped].sort((a, b) => {
+      const diff = new Date(b.published_at).getTime() - new Date(a.published_at).getTime()
+      return diff !== 0 ? diff : b.id.localeCompare(a.id)
+    })
   }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query, mutedSources, sort, blindspotOnly])
 
   useEffect(() => {
