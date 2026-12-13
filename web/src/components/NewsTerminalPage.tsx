@@ -3,6 +3,8 @@ import {
   Bell,
   Bookmark,
   Compass,
+  Copy,
+  EyeOff,
   Flame,
   Globe,
   HelpCircle,
@@ -148,6 +150,7 @@ export function NewsTerminalPage({
   const [scope] = useState<'all' | 'feed'>('all')
   const [minImportance, setMinImportance] = useState(50)
   const [sort, setSort] = useState<'latest' | 'top' | 'foryou'>('latest')
+  const [blindspotOnly, setBlindspotOnly] = useState(false)
   const [mutedSources, setMutedSources] = useState<string[]>(() => loadMutedSources())
   const [timeWindow, setTimeWindow] = useState<'1h' | '4h' | '12h' | '24h' | '48h' | 'all'>('all')
   const [alerts, setAlerts] = useState<AlertItem[]>([])
@@ -433,11 +436,12 @@ export function NewsTerminalPage({
       return [...matchingIncoming, ...alerts]
     })()
     const unmuted = mutedSet.size > 0 ? base.filter((a) => !mutedSet.has(a.source_name.toLowerCase())) : base
-    if (sort === 'foryou') return rankForYou(unmuted)
-    if (sort === 'top') return unmuted
+    const scoped = blindspotOnly ? unmuted.filter((a) => a.extra_sources_count === 0 && a.importance_overall >= 65) : unmuted
+    if (sort === 'foryou') return rankForYou(scoped)
+    if (sort === 'top') return scoped
     // Latest: keep chronology but don't show two cards from one source in a row.
-    return diversifyBySource(unmuted, 1)
-  }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query, mutedSources, sort])
+    return diversifyBySource(scoped, 1)
+  }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query, mutedSources, sort, blindspotOnly])
 
   useEffect(() => {
     onVisibleAlertIds?.(mergedAlerts.map((a) => a.id))
@@ -793,6 +797,20 @@ export function NewsTerminalPage({
 
               <button
                 type="button"
+                onClick={() => setBlindspotOnly((b) => !b)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                  blindspotOnly
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+                title="Under-reported high-signal stories covered by a single source (Ground News style)"
+              >
+                <EyeOff className="h-3 w-3" />
+                <span>Blindspot</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowThreshold((s) => !s)}
                 aria-expanded={showThreshold}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
@@ -939,6 +957,21 @@ export function NewsTerminalPage({
                   )}
                 </div>
                 <div className="flex items-center gap-1.5">
+                  {aiBrief && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const top5 = mergedAlerts.slice(0, 5).map((a, i) => `${i + 1}. ${a.title} (${a.source_name})`).join('\n')
+                        const text = `TapePulse ${activeTab} Brief (${aiBriefHours}h · ${aiBrief.tone})\n\n${aiBrief.summary}\n\nTop Headlines:\n${top5}\n\nhttps://tape-pulse.vercel.app/`
+                        navigator.clipboard?.writeText(text).then(() => onNotify('Copied briefing digest')).catch(() => onNotify('Copy failed'))
+                      }}
+                      title="Copy shareable digest for Slack, WhatsApp, or newsletters"
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <Copy className="h-3 w-3" />
+                      <span>Copy</span>
+                    </button>
+                  )}
                   <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-[11px] font-semibold">
                     {([
                       { h: 4 as const, label: '4h' },
