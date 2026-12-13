@@ -8,7 +8,7 @@ declare global {
   }
 }
 
-const GA_ID = (import.meta.env.VITE_GA_MEASUREMENT_ID || 'GTM-MTWCPLPF').trim()
+const GA_ID = (import.meta.env.VITE_GA_MEASUREMENT_ID || 'G-KS9P7L09HM').trim()
 let gaInitialized = false
 
 export function initAnalytics(): void {
