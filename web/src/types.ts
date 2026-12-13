@@ -214,23 +214,24 @@ export interface BtcBlock {
 }
 
 export interface HalvingResponse {
-  current_height: number
-  target_block: number
-  blocks_remaining: number
-  progress_pct: number
-  current_reward_btc: number
-  next_reward_btc: number
-  btc_price_usd: number
-  avg_block_time_s: number
-  eta_seconds: number
-  predicted_date: string
+  // Null when the live source has no data: never show an invented number.
+  current_height: number | null
+  target_block: number | null
+  blocks_remaining: number | null
+  progress_pct: number | null
+  current_reward_btc: number | null
+  next_reward_btc: number | null
+  btc_price_usd: number | null
+  avg_block_time_s: number | null
+  eta_seconds: number | null
+  predicted_date: string | null
   blocks: BtcBlock[]
   chart_series: {
     height: string
     block_time_min: number
     tx_count: number
     reward_btc: number
-    predicted_days: number
+    predicted_days: number | null
   }[]
 }
 
@@ -281,14 +282,14 @@ export interface ConvictionResponse {
 
 export interface DebtResponse {
   live_debt_usd: number
-  debt_per_second: number
-  reported_debt_t: number
-  fy_spending_usd: number
-  spending_per_second: number
-  reported_spending_b: number
-  past_year_change_t: number
-  debt_ceiling_t: number
-  below_ceiling_b: number
+  debt_per_second: number | null
+  reported_debt_t: number | null
+  fy_spending_usd: number | null
+  spending_per_second: number | null
+  reported_spending_b: number | null
+  past_year_change_t: number | null
+  debt_ceiling_t: number | null
+  below_ceiling_b: number | null
   reports: {
     report_date: string
     reported_debt_t: number | null
@@ -296,11 +297,12 @@ export interface DebtResponse {
     daily_change_b: number
     status: string
   }[]
+  monthly_fiscal: { month: string; spending_usd: number; deficit_usd: number | null }[]
   history_series: {
     year: string
     debt_t: number
     daily_change_b: number
-    deficit_b: number
+    deficit_b: number | null
   }[]
 }
 

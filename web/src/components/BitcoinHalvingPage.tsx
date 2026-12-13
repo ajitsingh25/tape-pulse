@@ -74,7 +74,8 @@ export function BitcoinHalvingPage() {
     )
   }
 
-  const currentEta = Math.max(0, (data?.eta_seconds || 0) - elapsed)
+  const hasEta = data?.eta_seconds != null
+  const currentEta = hasEta ? Math.max(0, (data.eta_seconds as number) - elapsed) : 0
   const days = Math.floor(currentEta / 86400)
   const hours = Math.floor((currentEta % 86400) / 3600)
   const mins = Math.floor((currentEta % 3600) / 60)
@@ -88,31 +89,31 @@ export function BitcoinHalvingPage() {
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 relative z-10">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--accent)] mb-1">
-              <Zap className="w-4 h-4" /> Bitcoin Halving Epoch 5
+              <Zap className="w-4 h-4" /> Bitcoin Halving Era {data?.current_height != null ? Math.floor(data.current_height / 210000) + 1 : '--'}
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
               Halving Countdown & Network Metrics
             </h1>
             <p className="text-sm text-[var(--text-muted)] mt-1">
-              Target Block: <span className="text-[var(--text-primary)] font-medium">#{data?.target_block?.toLocaleString()}</span> • Predicted Date: <span className="text-[var(--text-primary)] font-medium">{data?.predicted_date}</span>
+              Target Block: <span className="text-[var(--text-primary)] font-medium">#{data?.target_block?.toLocaleString() ?? '--'}</span> • Predicted Date: <span className="text-[var(--text-primary)] font-medium">{data?.predicted_date ?? '--'}</span>
             </p>
           </div>
 
           <div className="grid grid-cols-4 gap-2 text-center bg-[var(--bg-elevated)] p-3 rounded-xl border border-[var(--border-subtle)]">
             <div className="px-3">
-              <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">{days}</div>
+              <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">{hasEta ? days : '--'}</div>
               <div className="text-[11px] uppercase text-[var(--text-muted)]">Days</div>
             </div>
             <div className="px-3 border-l border-[var(--border-subtle)]">
-              <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">{String(hours).padStart(2, '0')}</div>
+              <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">{hasEta ? String(hours).padStart(2, '0') : '--'}</div>
               <div className="text-[11px] uppercase text-[var(--text-muted)]">Hours</div>
             </div>
             <div className="px-3 border-l border-[var(--border-subtle)]">
-              <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">{String(mins).padStart(2, '0')}</div>
+              <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--text-primary)]">{hasEta ? String(mins).padStart(2, '0') : '--'}</div>
               <div className="text-[11px] uppercase text-[var(--text-muted)]">Mins</div>
             </div>
             <div className="px-3 border-l border-[var(--border-subtle)]">
-              <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--accent-bright)]">{String(secs).padStart(2, '0')}</div>
+              <div className="text-xl sm:text-2xl font-bold font-mono text-[var(--accent-bright)]">{hasEta ? String(secs).padStart(2, '0') : '--'}</div>
               <div className="text-[11px] uppercase text-[var(--text-muted)]">Secs</div>
             </div>
           </div>
@@ -121,9 +122,9 @@ export function BitcoinHalvingPage() {
         {/* Progress bar */}
         <div className="mt-6">
           <div className="flex justify-between text-xs text-[var(--text-muted)] mb-2">
-            <span>Height: #{data?.current_height?.toLocaleString()}</span>
-            <span>Progress: <strong className="text-[var(--text-primary)]">{data?.progress_pct?.toFixed(2)}%</strong></span>
-            <span>Remaining: #{data?.blocks_remaining?.toLocaleString()} blocks</span>
+            <span>Height: #{data?.current_height?.toLocaleString() ?? '--'}</span>
+            <span>Progress: <strong className="text-[var(--text-primary)]">{data?.progress_pct != null ? `${data.progress_pct.toFixed(2)}%` : '--'}</strong></span>
+            <span>Remaining: #{data?.blocks_remaining?.toLocaleString() ?? '--'} blocks</span>
           </div>
           <div className="w-full bg-[var(--bg-elevated)] h-3 rounded-full overflow-hidden p-0.5 border border-[var(--border-subtle)]">
             <div
@@ -142,9 +143,9 @@ export function BitcoinHalvingPage() {
             <TrendingUp className="w-4 h-4 text-[var(--accent)]" />
           </div>
           <div className="text-2xl font-bold font-mono text-[var(--text-primary)] mt-2 tabular-nums">
-            ${data?.btc_price_usd?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {data?.btc_price_usd != null ? `$${data.btc_price_usd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '--'}
           </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-1">Updated in real-time</div>
+          <div className="text-[11px] text-[var(--text-muted)] mt-1">{data?.btc_price_usd != null ? 'Live spot price' : 'Price unavailable'}</div>
         </div>
 
         <div className="bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded-xl p-4">
@@ -153,7 +154,7 @@ export function BitcoinHalvingPage() {
             <Award className="w-4 h-4 text-[var(--accent)]" />
           </div>
           <div className="text-xl font-bold font-mono text-[var(--text-primary)] mt-2">
-            {data?.current_reward_btc} → {data?.next_reward_btc} <span className="text-xs font-normal text-[var(--text-muted)]">BTC</span>
+            {data?.current_reward_btc ?? '--'} → {data?.next_reward_btc ?? '--'} <span className="text-xs font-normal text-[var(--text-muted)]">BTC</span>
           </div>
           <div className="text-[11px] text-[var(--text-muted)] mt-1">Halving reward cut in half</div>
         </div>
@@ -164,7 +165,7 @@ export function BitcoinHalvingPage() {
             <Clock className="w-4 h-4 text-[var(--accent)]" />
           </div>
           <div className="text-2xl font-bold font-mono text-[var(--text-primary)] mt-2 tabular-nums">
-            {(data?.avg_block_time_s || 0).toFixed(1)}s
+            {data?.avg_block_time_s != null ? `${data.avg_block_time_s.toFixed(1)}s` : '--'}
           </div>
           <div className="text-[11px] text-[var(--text-muted)] mt-1">Target is 600.0s (10m)</div>
         </div>
@@ -175,7 +176,7 @@ export function BitcoinHalvingPage() {
             <Layers className="w-4 h-4 text-[var(--accent)]" />
           </div>
           <div className="text-2xl font-bold font-mono text-[var(--text-primary)] mt-2 tabular-nums">
-            {data?.blocks_remaining?.toLocaleString()}
+            {data?.blocks_remaining?.toLocaleString() ?? '--'}
           </div>
           <div className="text-[11px] text-[var(--text-muted)] mt-1">Out of 210,000 cycle blocks</div>
         </div>

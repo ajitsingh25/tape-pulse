@@ -70,7 +70,7 @@ export function UsDebtPage() {
   const faqs = [
     {
       q: 'How are US National Debt live estimates calculated?',
-      a: 'Live estimates are derived from the official daily Treasury statements published by the Bureau of the Fiscal Service. When official statements report intergovernmental and public debt holdings, our tracker computes real-time accrual rates based on historical second-by-second deficit expansion.',
+      a: 'The counter starts from the latest official Treasury \'Debt to the Penny\' print and adds elapsed time at the rate implied by the last two daily statements. Fiscal-year outlays and monthly deficits come from the Monthly Treasury Statement, so every figure on this page is sourced from Treasury data.',
     },
     {
       q: 'What is the statutory Debt Ceiling and what happens when reached?',
@@ -117,8 +117,8 @@ export function UsDebtPage() {
             {formatFullDollars(liveDebt)}
           </div>
           <div className="flex items-center justify-between mt-4 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)] pt-3">
-            <span>Reported: <strong className="text-[var(--text-primary)]">${data?.reported_debt_t?.toFixed(2)}T</strong></span>
-            <span className="text-[var(--danger)] font-medium tabular-nums">{formatPerSec(data?.debt_per_second || 0)}</span>
+            <span>Reported: <strong className="text-[var(--text-primary)]">{data?.reported_debt_t != null ? `$${data.reported_debt_t.toFixed(2)}T` : '--'}</strong></span>
+            <span className="text-[var(--danger)] font-medium tabular-nums">{data?.debt_per_second != null ? formatPerSec(data.debt_per_second) : 'rate unavailable'}</span>
           </div>
         </div>
 
@@ -131,8 +131,8 @@ export function UsDebtPage() {
             {formatFullDollars(liveSpending)}
           </div>
           <div className="flex items-center justify-between mt-4 text-xs text-[var(--text-muted)] border-t border-[var(--border-subtle)] pt-3">
-            <span>Reported: <strong className="text-[var(--text-primary)]">${data?.reported_spending_b?.toFixed(2)}B</strong></span>
-            <span className="text-[var(--accent)] font-medium tabular-nums">{formatPerSec(data?.spending_per_second || 0)}</span>
+            <span>Reported: <strong className="text-[var(--text-primary)]">{data?.reported_spending_b != null ? `$${data.reported_spending_b.toFixed(2)}B` : '--'}</strong></span>
+            <span className="text-[var(--accent)] font-medium tabular-nums">{data?.spending_per_second != null ? formatPerSec(data.spending_per_second) : 'MTS total'}</span>
           </div>
         </div>
       </div>
@@ -146,9 +146,10 @@ export function UsDebtPage() {
               <div>
                 <h2 className="text-lg font-bold text-[var(--text-primary)]">Historical Debt & Deficit Trajectory</h2>
                 <div className="flex items-center gap-4 text-xs text-[var(--text-muted)] mt-1">
-                  <span>Past year <strong className="text-[var(--text-primary)]">+${data?.past_year_change_t}T</strong></span>
-                  <span>Debt ceiling <strong className="text-[var(--text-primary)]">${data?.debt_ceiling_t}T</strong></span>
-                  <span>Below ceiling <strong className="text-[var(--accent)]">${data?.below_ceiling_b}B</strong></span>
+                  {data?.past_year_change_t != null && (
+                    <span>Past year <strong className="text-[var(--text-primary)]">+${data.past_year_change_t}T</strong></span>
+                  )}
+                  <span>Latest reports <strong className="text-[var(--text-primary)]">{data?.reports?.length ?? 0}</strong></span>
                 </div>
               </div>
 

@@ -145,8 +145,9 @@ def test_calendar_releases_liquidations_halving_debt(client: TestClient) -> None
 
     mp = client.get("/api/market-pulse")
     assert mp.status_code == 200
-    assert len(mp.json()["market_tickers"]) >= 4
-    assert "value" in mp.json()["fear_greed"]
+    # With no live market data the endpoint must return an empty list, not invented prices.
+    assert isinstance(mp.json()["market_tickers"], list)
+    assert mp.json()["fear_greed"] is None or "value" in mp.json()["fear_greed"]
 
     dt = client.get("/api/debt-tracker")
     assert dt.status_code == 200

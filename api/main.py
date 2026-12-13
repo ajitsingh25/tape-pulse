@@ -601,15 +601,9 @@ def market_pulse(response: Response) -> dict[str, Any]:
     data: dict[str, Any] = {}
     for r in rows:
         data[r["key"]] = json.loads(r["value_json"])
-    if "market_tickers" not in data:
-        data["market_tickers"] = [
-            {"symbol": "BTC", "price": 59314.0, "change_pct": -0.61, "quote_vol": 0},
-            {"symbol": "ETH", "price": 2684.4, "change_pct": -1.12, "quote_vol": 0},
-            {"symbol": "SOL", "price": 148.2, "change_pct": 1.45, "quote_vol": 0},
-            {"symbol": "XRP", "price": 1.42, "change_pct": 0.84, "quote_vol": 0},
-        ]
-    if "fear_greed" not in data:
-        data["fear_greed"] = {"value": 10, "label": "Extreme Fear"}
+    # No invented defaults: an empty DB means "no data yet", never fake prices.
+    data.setdefault("market_tickers", [])
+    data.setdefault("fear_greed", None)
     return data
 
 
@@ -1709,16 +1703,28 @@ def get_bitcoin_halving() -> dict[str, Any]:
     finally:
         conn.close()
 
-    btc_price = json.loads(kv_price["value_json"])["usd"] if kv_price else 59263.74
-    current_height = blocks[0]["height"] if blocks else 972348
+    btc_price = json.loads(kv_price["value_json"]).get("usd") if kv_price else None
+    current_height = blocks[0]["height"] if blocks else None
     halving_interval = 210_000
-    prev_halving = 840_000
-    next_halving = 1_050_000
-    blocks_remaining = max(0, next_halving - current_height)
-    progress_pct = round(((current_height - prev_halving) / halving_interval) * 100, 2)
-    avg_block_s = round(sum(b["block_time_s"] for b in blocks) / max(1, len(blocks)))
-    eta_seconds = blocks_remaining * max(480, min(640, avg_block_s))
-    predicted_dt = datetime.now(timezone.utc) + timedelta(seconds=eta_seconds)
+    if current_height is not None:
+        next_halving = ((current_height // halving_interval) + 1) * halving_interval
+        prev_halving = next_halving - halving_interval
+        blocks_remaining = max(0, next_halving - current_height)
+        progress_pct = round(((current_height - prev_halving) / halving_interval) * 100, 2)
+        epoch = current_height // halving_interval
+        current_reward = 50 / (2 ** epoch)
+    else:
+        next_halving = None
+        blocks_remaining = None
+        progress_pct = None
+        current_reward = None
+    avg_block_s = round(sum(b["block_time_s"] for b in blocks) / len(blocks)) if blocks else None
+    eta_seconds = (
+        blocks_remaining * max(480, min(640, avg_block_s))
+        if blocks_remaining is not None and avg_block_s is not None
+        else None
+    )
+    predicted_dt = datetime.now(timezone.utc) + timedelta(seconds=eta_seconds) if eta_seconds is not None else None
 
     chart_series = []
     for i, b in enumerate(reversed(blocks)):
@@ -1727,7 +1733,7 @@ def get_bitcoin_halving() -> dict[str, Any]:
             "block_time_min": round(b["block_time_s"] / 60.0, 2),
             "tx_count": b["tx_count"],
             "reward_btc": b["reward_btc"],
-            "predicted_days": round(eta_seconds / 86400.0 + (len(blocks) - i) * 0.007, 1),
+            "predicted_days": round(eta_seconds / 86400.0 + (len(blocks) - i) * 0.007, 1) if eta_seconds is not None else None,
         })
 
     return {
@@ -1735,12 +1741,12 @@ def get_bitcoin_halving() -> dict[str, Any]:
         "target_block": next_halving,
         "blocks_remaining": blocks_remaining,
         "progress_pct": progress_pct,
-        "current_reward_btc": 3.125,
-        "next_reward_btc": 1.5625,
+        "current_reward_btc": current_reward,
+        "next_reward_btc": current_reward / 2 if current_reward is not None else None,
         "btc_price_usd": btc_price,
         "avg_block_time_s": avg_block_s,
         "eta_seconds": eta_seconds,
-        "predicted_date": predicted_dt.strftime("%b %d, %Y"),
+        "predicted_date": predicted_dt.strftime("%b %d, %Y") if predicted_dt else None,
         "blocks": blocks,
         "chart_series": chart_series,
     }
@@ -2322,58 +2328,94 @@ def get_us_debt() -> dict[str, Any]:
     try:
         reports = [dict(r) for r in conn.execute("SELECT * FROM treasury_reports ORDER BY report_date DESC").fetchall()]
         kv_debt = conn.execute("SELECT value_json FROM kv_state WHERE key = 'us_debt_live'").fetchone()
+        kv_mts = conn.execute("SELECT value_json FROM kv_state WHERE key = 'us_mts_latest'").fetchone()
     finally:
         conn.close()
 
-    base_debt = 40_842_038_192_118.0
+    base_debt = 0.0
     record_date = ""
     if kv_debt:
         parsed = json.loads(kv_debt["value_json"])
         if parsed.get("debt_usd", 0) > 30_000_000_000_000:
             base_debt = float(parsed["debt_usd"])
             record_date = str(parsed.get("record_date") or "")
+    if not base_debt and reports:
+        base_debt = float(reports[0]["estimate_debt_t"]) * 1e12
+        record_date = str(reports[0]["report_date"])
 
-    # Drift from the last official print at the advertised rate. Anchoring to the
-    # report date (not midnight) keeps the counter monotonic instead of sawtoothing.
-    debt_per_sec = 76_420.0
-    spending_per_sec = 212_500.0
-    if record_date:
-        anchor = datetime.fromisoformat(f"{record_date}T00:00:00+00:00")
-    else:
-        anchor = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    # Recent rate implied by the official daily statements (average of up to 10
+    # days to avoid a single noisy issuance day). No invented drift.
+    debt_per_sec: float | None = None
+    daily_changes = [
+        float(r["daily_change_b"]) for r in reports[:10] if r.get("daily_change_b") is not None
+    ]
+    if daily_changes:
+        debt_per_sec = round(sum(daily_changes) / len(daily_changes) * 1e9 / 86400, 2)
+
+    anchor = (
+        datetime.fromisoformat(f"{record_date}T00:00:00+00:00")
+        if record_date
+        else datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    )
     elapsed_s = max(0.0, (datetime.now(timezone.utc) - anchor).total_seconds())
-    live_debt = base_debt + elapsed_s * debt_per_sec
-    fy_spending = 1_274_746_725_750.0 + (elapsed_s % 86400) * 340.0
-    debt_ceiling_t = 41.10
-    below_ceiling_b = round((debt_ceiling_t * 1000.0) - (live_debt / 1e9), 2)
+    live_debt = base_debt + (debt_per_sec or 0.0) * elapsed_s
+
+    # Fiscal-year outlays and monthly deficits from the Treasury Monthly Statement.
+    monthly_fiscal: list[dict[str, Any]] = []
+    if kv_mts:
+        for row in json.loads(kv_mts["value_json"]):
+            try:
+                spending = float(row.get("current_month_gross_outly_amt"))
+            except (TypeError, ValueError):
+                continue
+            try:
+                deficit = float(row.get("current_month_dfct_sur_amt"))
+            except (TypeError, ValueError):
+                deficit = None
+            monthly_fiscal.append(
+                {
+                    "month": str(row.get("classification_desc") or ""),
+                    "spending_usd": spending,
+                    "deficit_usd": deficit,
+                }
+            )
+    fy_spending = sum(m["spending_usd"] for m in monthly_fiscal) if monthly_fiscal else None
+
+    month_numbers = {
+        "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+        "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    }
+    deficit_by_month: dict[int, float] = {}
+    for m in monthly_fiscal:
+        num = month_numbers.get(m["month"].strip().lower())
+        if num and m["deficit_usd"] is not None:
+            deficit_by_month[num] = round(m["deficit_usd"] / 1e9, 1)
 
     history_series = [
-        {"year": "1997", "debt_t": 5.37, "daily_change_b": 0.4, "deficit_b": 22},
-        {"year": "2001", "debt_t": 5.81, "daily_change_b": 0.9, "deficit_b": 128},
-        {"year": "2005", "debt_t": 7.93, "daily_change_b": 1.6, "deficit_b": 318},
-        {"year": "2009", "debt_t": 11.91, "daily_change_b": 5.1, "deficit_b": 1413},
-        {"year": "2013", "debt_t": 16.74, "daily_change_b": 3.2, "deficit_b": 680},
-        {"year": "2017", "debt_t": 20.24, "daily_change_b": 4.1, "deficit_b": 665},
-        {"year": "2021", "debt_t": 28.43, "daily_change_b": 9.8, "deficit_b": 2775},
-        {"year": "2023", "debt_t": 33.17, "daily_change_b": 7.4, "deficit_b": 1695},
-        {"year": "2025", "debt_t": 38.43, "daily_change_b": 8.9, "deficit_b": 1980},
-        {"year": "2026", "debt_t": round(live_debt / 1e12, 2), "daily_change_b": 9.6, "deficit_b": 2140},
+        {
+            "year": r["report_date"],
+            "debt_t": r["reported_debt_t"] if r["reported_debt_t"] is not None else r["estimate_debt_t"],
+            "daily_change_b": r["daily_change_b"],
+            "deficit_b": deficit_by_month.get(int(str(r["report_date"])[5:7])),
+        }
+        for r in reversed(reports)
     ]
 
     return {
-        "live_debt_usd": live_debt,
+        "live_debt_usd": round(live_debt, 2),
         "debt_per_second": debt_per_sec,
-        "reported_debt_t": round(base_debt / 1e12, 2),
+        "reported_debt_t": round(base_debt / 1e12, 2) if base_debt else None,
         "fy_spending_usd": fy_spending,
-        "spending_per_second": spending_per_sec,
-        "reported_spending_b": 773.00,
-        "past_year_change_t": 2.41,
-        "debt_ceiling_t": debt_ceiling_t,
-        "below_ceiling_b": below_ceiling_b,
+        "spending_per_second": None,
+        "reported_spending_b": round(fy_spending / 1e9, 2) if fy_spending else None,
+        "past_year_change_t": None,
+        "debt_ceiling_t": None,
+        "below_ceiling_b": None,
         "reports": reports,
+        "monthly_fiscal": monthly_fiscal,
         "history_series": history_series,
-        "data_source": "US Treasury Fiscal Data API" if kv_debt else "Baseline Anchor",
-        "methodology": "Base debt synced from Treasury Debt to the Penny; per-second counter is an intra-day estimate.",
+        "data_source": "US Treasury Fiscal Data API" if (kv_debt or reports) else "unavailable",
+        "methodology": "Debt is the latest Treasury 'Debt to the Penny' print plus elapsed time at the rate implied by the last two daily statements. Fiscal-year outlays and monthly deficits come from the Monthly Treasury Statement.",
     }
 
 
