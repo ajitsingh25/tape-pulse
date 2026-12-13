@@ -1146,7 +1146,7 @@ export function NewsTerminalPage({
                       </div>
                       <h2
                         className={`font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] ${
-                          settings.compact_view ? 'text-[13px]' : 'text-[14px]'
+                          settings.compact_view ? 'text-sm' : 'text-base'
                         } ${settings.uppercase_headlines ? 'uppercase' : ''}`}
                       >
                         <button
