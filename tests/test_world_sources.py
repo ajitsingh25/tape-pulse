@@ -51,3 +51,15 @@ def test_parse_respects_max_items_and_clamps() -> None:
     out = parse_polymarket_events(events, max_items=3)
     assert len(out) == 3
     assert out[0]["yes_pct"] == 100.0
+
+
+def test_latest_two_obs_picks_latest_year() -> None:
+    from api.world_sources import _latest_two_obs
+
+    periods = ["2023", "2024", "2025", "2026", "2027"]
+    values = [100.0, 101.5, 102.2, 103.0, 110.0]
+    assert _latest_two_obs(periods, values, "2026") == ("2026", 103.0, 102.2)
+    assert _latest_two_obs(periods, values, "2024") == ("2024", 101.5, 100.0)
+    assert _latest_two_obs([], [], "2026") == ("", 0.0, None)
+    # missing values are skipped
+    assert _latest_two_obs(["2025", "2026"], [None, 99.0], "2026") == ("2026", 99.0, None)

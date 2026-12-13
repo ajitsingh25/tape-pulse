@@ -19,7 +19,7 @@ TapePulse is a real-time financial news terminal and macro/crypto market intelli
 4. **Live Releases (`/releases`)**
    - Real-time macro print comparison (`Actual`, `Forecast`, `Previous`, delta) sorted with released BLS/macro prints first, live upcoming countdown, and `All` / `Released` / `Upcoming` tabs.
 5. **Crypto Liquidations (`/liquidations`)**
-   - 24h KPI strip, interactive Treemap heatmap (`Assets`, `Exchanges`, `Exchange > Asset`), per-minute & historical charts, 12-exchange breakdown, and live OKX + Bybit WebSocket liquidation stream.
+   - 24h KPI strip, interactive Treemap heatmap (`Assets`, `Exchanges`, `Exchange > Asset`), per-minute & historical charts, per-exchange breakdown, and live OKX + Bybit WebSocket liquidation stream.
 6. **Bitcoin Halving (`/bitcoin-halving`)**
    - Live countdown to block `#1,050,000`, cycle progress bar, live BTC price, interactive chart (`Blocks`, `Block Time`, `Predicted Date`, `Reward`), and `Latest Blocks Mined` table.
 7. **Global Debt Tracker (`/debt-tracker`) & US Debt (`/us-debt`)**

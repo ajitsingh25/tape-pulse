@@ -127,3 +127,9 @@ async def test_conviction_shift_dispatches_once_then_cools_down(temp_db: None, m
     await conviction.flush_conviction_shifts()
     await asyncio.sleep(0)
     assert len(calls) == 1
+
+
+def test_detect_divergences_flags_opposing_components() -> None:
+    out = conviction.detect_divergences({"news": 0.6, "polymarket": -0.5, "price": 0.0, "liquidation": None})
+    assert out and out[0]["type"] == "contrarian"
+    assert conviction.detect_divergences({"news": 0.4, "polymarket": 0.2, "price": 0.1, "liquidation": 0.0}) == []

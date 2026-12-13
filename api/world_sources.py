@@ -363,18 +363,59 @@ async def fetch_world_signals_payload() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 _WB_BASE = "https://api.worldbank.org/v2"
-_DBNOMICS_BASE = "https://api.db.nomics.world/v22/series"
+_DBNOMICS_API = "https://api.db.nomics.world/v22"
+_DBNOMICS_BASE = f"{_DBNOMICS_API}/series"
 _DEBT_ISO2 = "US;JP;DE;GB;FR;IN;CN;CA;AU;KR;BR;IT;MX;ES;SA"
 
 _ISO3_LIST = [c[0] for c in DEBT_TRACKER_COUNTRIES]
 _ISO3_SET = set(_ISO3_LIST)
 
+_WEO_VINTAGE: str | None = None
+
+
+async def _latest_weo_vintage(client: httpx.AsyncClient) -> str:
+    """Resolve the newest IMF WEO vintage on DBnomics, cached per process.
+
+    Probes candidate datasets (October/April of recent years) because the
+    dataset listing endpoint is paginated and rate-limited.
+    """
+    global _WEO_VINTAGE
+    if _WEO_VINTAGE:
+        return _WEO_VINTAGE
+    fallback = "WEO:2024-10"
+    year = datetime.now(timezone.utc).year
+    for candidate_year in range(year, year - 3, -1):
+        for month in ("10", "04"):
+            code = f"WEO:{candidate_year}-{month}"
+            try:
+                resp = await client.get(
+                    f"{_DBNOMICS_BASE}/IMF/{code}/USA.GGXWDG_NGDP.pcent_gdp",
+                    params={"observations": 0},
+                )
+                if resp.status_code == 200:
+                    _WEO_VINTAGE = code
+                    return code
+            except Exception:
+                continue
+    return fallback
+
+
+def _latest_two_obs(periods: list[Any], values: list[Any], max_year: str) -> tuple[str, float, float | None]:
+    """Latest numeric observation up to max_year plus the previous year's value."""
+    obs = {
+        str(p): float(v)
+        for p, v in zip(periods, values)
+        if isinstance(v, (int, float)) and str(p).isdigit() and str(p) <= max_year
+    }
+    if not obs:
+        return "", 0.0, None
+    latest_year = max(obs, key=int)
+    return latest_year, obs[latest_year], obs.get(str(int(latest_year) - 1))
+
 
 async def fetch_debt_tracker() -> list[dict[str, Any]]:
     """Fetch government debt-to-GDP (IMF WEO + WB fallback) and GDP (WB) for top 15 economies."""
     client_headers = {"User-Agent": "TapePulse/2.0"}
-    series_ids = ",".join(f"IMF/WEO:2024-10/{iso3}.GGXWDG_NGDP.pcent_gdp" for iso3 in _ISO3_LIST)
-    imf_url = f"{_DBNOMICS_BASE}?series_ids={series_ids}&observations=1"
     wb_debt_url = (
         f"{_WB_BASE}/country/{_DEBT_ISO2}/indicator/GC.DOD.TOTL.GD.ZS"
         "?format=json&mrv=2&per_page=100"
@@ -385,6 +426,9 @@ async def fetch_debt_tracker() -> list[dict[str, Any]]:
     )
 
     async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers=client_headers) as client:
+        vintage = await _latest_weo_vintage(client)
+        series_ids = ",".join(f"IMF/{vintage}/{iso3}.GGXWDG_NGDP.pcent_gdp" for iso3 in _ISO3_LIST)
+        imf_url = f"{_DBNOMICS_BASE}?series_ids={series_ids}&observations=1"
         try:
             imf_resp, debt_resp, gdp_resp = await asyncio.gather(
                 client.get(imf_url),
@@ -401,26 +445,20 @@ async def fetch_debt_tracker() -> list[dict[str, Any]]:
     if not isinstance(imf_resp, Exception) and imf_resp.status_code == 200:
         try:
             docs = imf_resp.json().get("series", {}).get("docs", [])
-            target_year = str(min(datetime.now(timezone.utc).year, 2025))
+            max_year = str(datetime.now(timezone.utc).year)
             for doc in docs:
                 iso3 = doc.get("series_code", "").split(".")[0]
                 if iso3 not in _ISO3_SET:
                     continue
-                periods = doc.get("period") or []
-                values = doc.get("value") or []
-                obs = {
-                    str(p): float(v)
-                    for p, v in zip(periods, values)
-                    if isinstance(v, (int, float)) and str(p) <= target_year
-                }
-                if not obs:
+                latest_yr, current, prev = _latest_two_obs(
+                    doc.get("period") or [], doc.get("value") or [], max_year
+                )
+                if not latest_yr:
                     continue
-                latest_yr = max(obs.keys())
-                prev_yr = str(int(latest_yr) - 1)
                 debt_map[iso3] = {
-                    "current": round(obs[latest_yr], 2),
+                    "current": round(current, 2),
                     "date": latest_yr,
-                    "prev": round(obs[prev_yr], 2) if prev_yr in obs else None,
+                    "prev": round(prev, 2) if prev is not None else None,
                 }
         except Exception:
             pass

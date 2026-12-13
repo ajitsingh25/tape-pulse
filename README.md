@@ -7,7 +7,7 @@ Real-time financial news terminal and macro/crypto market intelligence suite bui
 - **Editorial Magazine & Wire Desk (`/`):** Flipboard-inspired `Magazine` default view (50/50 split Lead Story + 2-column photo cards with `Newsreader` serif headlines and OpenGraph `og:image` thumbnails) plus compact `Wire` mode, 67 verified zero-key RSS feeds, clickable `#Topic` strip, country filter, `Saved` reading list, browser Audio Squawk, boolean/structured query parser, and right-docked `Calendar` | `Polymarket` | `World Risk` tabs.
 - **Economic Calendar (`/economic-calendar`):** Searchable macro schedule with country and category filters, monthly calendar grid, and live release indicators.
 - **Live Releases (`/releases`):** Real-time macro indicator prints (`Actual`, `Forecast`, `Previous`, delta).
-- **Crypto Liquidations (`/liquidations`):** 24h KPI strip, interactive Treemap heatmap, per-minute & historical charts, 12-exchange breakdown, and live liquidation stream.
+- **Crypto Liquidations (`/liquidations`):** 24h KPI strip, interactive Treemap heatmap, per-minute & historical charts, per-exchange breakdown (live OKX + Bybit streams), and live liquidation stream.
 - **Bitcoin Halving (`/bitcoin-halving`):** Live countdown to block `#1,050,000`, cycle progress, BTC price, and mined blocks table.
 - **Debt Tracker (`/debt-tracker`) & US Debt (`/us-debt`):** Global Debt-to-GDP and estimated sovereign debt for the top 15 GDP economies (IMF WEO via DBnomics + World Bank API), plus live ticking US national debt and Treasury comparison reports.
 

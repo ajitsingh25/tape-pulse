@@ -271,6 +271,8 @@ def init_db(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_users_stripe_customer ON users(stripe_customer_id);
         CREATE INDEX IF NOT EXISTS idx_custom_feeds_user ON custom_feeds(user_id);
         CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
+        CREATE INDEX IF NOT EXISTS idx_alerts_country ON alerts(country);
+        CREATE INDEX IF NOT EXISTS idx_alerts_category_importance ON alerts(category, importance_overall DESC);
         """
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(alerts)").fetchall()}
