@@ -99,9 +99,41 @@ export function AlertModal({
 
   const alert = data?.alert
   const [bookmarked, setBookmarked] = useState(false)
+  const [imgError, setImgError] = useState(false)
+  const [stockError, setStockError] = useState(false)
   useEffect(() => {
     setBookmarked(alert ? isSaved(alert.id) : false)
+    setImgError(false)
+    setStockError(false)
     if (alert) recordReadStory(alert)
+  }, [alert])
+
+  // Article image first, labeled stock photo if it is missing or blocked.
+  const articleImage = alert?.image_url && !imgError ? alert.image_url : ''
+  const stockImage = !articleImage && alert?.fallback_image_url && !stockError ? alert.fallback_image_url : ''
+  const mediaSrc = articleImage || stockImage
+
+  // Keep social meta in sync while a story is open. Crawlers get the
+  // server-rendered /share page; this covers JS-capable preview clients.
+  useEffect(() => {
+    if (!alert) return
+    const setMeta = (selector: string, attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.head.querySelector<HTMLMetaElement>(selector)
+      if (!el) {
+        el = document.createElement('meta')
+        el.setAttribute(attr, key)
+        document.head.appendChild(el)
+      }
+      el.setAttribute('content', content)
+    }
+    const image = alert.image_url || alert.fallback_image_url || `${window.location.origin}/og.png`
+    setMeta('meta[property="og:image"]', 'property', 'og:image', image)
+    setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', image)
+    return () => {
+      const fallback = `${window.location.origin}/og.png`
+      setMeta('meta[property="og:image"]', 'property', 'og:image', fallback)
+      setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', fallback)
+    }
   }, [alert])
 
   return (
@@ -203,6 +235,19 @@ export function AlertModal({
             </div>
           ) : (
             <>
+              {mediaSrc && (
+                <figure className="mb-3 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+                  <img
+                    src={mediaSrc}
+                    alt={alert.title}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => (articleImage ? setImgError(true) : setStockError(true))}
+                    className="h-44 w-full object-cover sm:h-52"
+                  />
+                </figure>
+              )}
               <div>
                 <h1 id="alert-modal-title" className="text-lg font-bold leading-snug text-[var(--text-primary)]">
                   {alert.title}
