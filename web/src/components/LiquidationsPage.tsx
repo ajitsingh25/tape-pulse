@@ -427,7 +427,7 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
               <h2 className="text-sm font-bold text-[var(--text-primary)]">Liquidations by Exchange</h2>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs tabular-nums">
                 <thead className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Exchange</th>
@@ -489,7 +489,11 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
 
           <div className="max-h-[760px] overflow-y-auto divide-y divide-[var(--border-subtle)]">
             {mergedStream.map((row) => (
-              <div key={row.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-[var(--bg-hover)]">
+              <div
+                key={row.id}
+                style={{ backgroundColor: row.side === 'Long' ? 'rgba(56, 189, 248, 0.04)' : 'rgba(239, 68, 68, 0.04)' }}
+                className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs tabular-nums hover:bg-[var(--bg-hover)]"
+              >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-[var(--text-primary)]">{row.symbol}</span>

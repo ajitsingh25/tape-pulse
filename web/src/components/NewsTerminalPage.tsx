@@ -1411,11 +1411,11 @@ export function NewsTerminalPage({
                       isFocused ? 'ring-1 ring-inset ring-[var(--accent-bright)] bg-[var(--bg-hover)]/60' : ''
                     }`}
                   >
+                    <span className="w-9 shrink-0 pt-0.5 text-right font-mono-num text-[11px] tabular-nums text-[var(--text-muted)]">
+                      {formatAge(item.published_at, settings.clock_times)}
+                    </span>
                     <div className="min-w-0 flex-1">
                       <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px]">
-                        <span className="font-mono-num font-medium tabular-nums text-[var(--text-muted)]">
-                          {formatAge(item.published_at, settings.clock_times)}
-                        </span>
                         <span className="font-bold tracking-wide text-[var(--accent-bright)]">
                           {item.source_name}
                         </span>

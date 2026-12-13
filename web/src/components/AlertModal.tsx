@@ -204,7 +204,7 @@ export function AlertModal({
           ) : (
             <>
               <div>
-                <h1 id="alert-modal-title" className="text-lg font-extrabold leading-snug text-[var(--text-primary)]">
+                <h1 id="alert-modal-title" className="text-lg font-bold leading-snug text-[var(--text-primary)]">
                   {alert.title}
                 </h1>
                 <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -230,7 +230,7 @@ export function AlertModal({
                         onFilterTopic(`filter.ticker:${t}`)
                         onClose()
                       }}
-                      className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)] cursor-pointer"
+                      className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
                     >
                       #{t}
                     </button>

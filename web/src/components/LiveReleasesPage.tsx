@@ -300,7 +300,7 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse text-xs tabular-nums">
               <thead>
                 <tr style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)' }}>
                   <th className="p-3 font-semibold">Time</th>
@@ -324,9 +324,17 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
                 {filteredReleases.map((item) => {
                   const isPositive = item.impact === 'positive'
                   const isNegative = item.impact === 'negative'
+                  const surprise = formatSurprise(item.actual, item.forecast)
+                  const tint =
+                    surprise && surprise !== 'in line'
+                      ? surprise.startsWith('+')
+                        ? 'rgba(16, 185, 129, 0.06)'
+                        : 'rgba(239, 68, 68, 0.06)'
+                      : undefined
                   return (
                     <tr
                       key={item.id}
+                      style={tint ? { backgroundColor: tint } : undefined}
                       className="transition-colors hover:bg-[var(--bg-hover)]"
                     >
                       <td className="p-3 font-mono whitespace-nowrap" style={{ color: 'var(--text-secondary)' }}>
@@ -365,16 +373,14 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
                         ) : (
                           <span style={{ color: 'var(--text-muted)' }}>—</span>
                         )}
-                        {(() => {
-                          const surprise = formatSurprise(item.actual, item.forecast)
-                          if (!surprise) return null
-                          const tone = surprise.startsWith('+') ? 'var(--up)' : surprise.startsWith('-') ? 'var(--danger)' : 'var(--text-muted)'
-                          return (
-                            <div className="mt-1 font-mono text-[11px]" style={{ color: tone }}>
-                              vs FCST {surprise}
-                            </div>
-                          )
-                        })()}
+                        {surprise && (
+                          <div
+                            className="mt-1 font-mono text-[11px]"
+                            style={{ color: surprise.startsWith('+') ? 'var(--up)' : surprise.startsWith('-') ? 'var(--danger)' : 'var(--text-muted)' }}
+                          >
+                            vs FCST {surprise}
+                          </div>
+                        )}
                       </td>
                       <td className="p-3 text-center">
                         <span

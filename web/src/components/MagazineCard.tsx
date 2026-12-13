@@ -107,7 +107,7 @@ export function LeadStoryCard({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)]/80 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--divider)] pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {item.tickers?.slice(0, 4).map((t) => (
               <button
@@ -310,7 +310,7 @@ export function MagazineCard({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)]/70 pt-2.5">
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--divider)] pt-2.5">
           <div className="flex flex-wrap items-center gap-1">
             {item.tickers?.slice(0, 3).map((t) => (
               <button
@@ -327,7 +327,7 @@ export function MagazineCard({
             ))}
             {item.source_bias && (
               <span
-                className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--bg-elevated)] text-[var(--text-secondary)] border border-[var(--border-subtle)]"
+                className="rounded px-1.5 py-0.5 text-[11px] font-semibold bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
                 title={`Factuality: ${item.source_factuality || 'High'}`}
               >
                 {item.source_bias}
