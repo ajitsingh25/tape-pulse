@@ -66,8 +66,13 @@ const ROUTE_SEO: Record<RouteKey, { title: string; description: string; path: st
   },
 }
 
-const DEFAULT_SETTINGS: UserSettings = {
-  uppercase_headlines: false,
+/** Theme already applied to <html> before first paint by /theme-init.js. */
+function initialTheme(): 'dark' | 'light' {
+  if (typeof document === 'undefined') return 'dark'
+  return document.documentElement.classList.contains('light') ? 'light' : 'dark'
+}
+
+const DEFAULT_SETTINGS: UserSettings = {  uppercase_headlines: false,
   compact_view: false,
   grouped_alerts: true,
   clock_times: false,
@@ -111,7 +116,7 @@ export function App() {
   const [selectedAlertId, setSelectedAlertId] = useState<string | null>(initial.alertId)
   const [visibleAlertIds, setVisibleAlertIds] = useState<string[]>([])
   const [user, setUser] = useState<User | null>(null)
-  const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS)
+  const [settings, setSettings] = useState<UserSettings>(() => ({ ...DEFAULT_SETTINGS, theme: initialTheme() }))
   const [customFeeds, setCustomFeeds] = useState<CustomFeed[]>([])
   const [liveAlerts, setLiveAlerts] = useState<AlertItem[]>([])
   const [liveLiqs, setLiveLiqs] = useState<LiquidationRow[]>([])
@@ -190,8 +195,10 @@ export function App() {
   // Apply theme class to <html> and remember it for the pre-paint script.
   useEffect(() => {
     const html = document.documentElement
-    html.classList.remove('dark', 'light')
-    html.classList.add(settings.theme)
+    if (!html.classList.contains(settings.theme)) {
+      html.classList.remove('dark', 'light')
+      html.classList.add(settings.theme)
+    }
     try {
       localStorage.setItem('tp-theme', settings.theme)
     } catch {
