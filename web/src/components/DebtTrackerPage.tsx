@@ -64,6 +64,9 @@ export function DebtTrackerPage() {
             <p className="text-sm text-[var(--text-muted)] mt-1">
               General government gross debt-to-GDP ratio and estimated debt for the top 15 GDP economies, sourced from IMF WEO &amp; World Bank.
             </p>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              In plain terms: debt-to-GDP compares what a government owes with what its economy produces in a year. 100% means the debt equals a full year of output; higher means more debt per unit of output.
+            </p>
           </div>
           <div className="flex items-center gap-2 bg-[var(--bg-elevated)] px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
             <span className="w-2 h-2 rounded-full bg-[var(--accent-bright)] animate-pulse" />

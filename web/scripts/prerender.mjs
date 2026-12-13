@@ -20,7 +20,7 @@ const ROUTES = [
     description:
       'Real-time financial news terminal: global macro and crypto wire, economic calendar, live releases, liquidation heatmap and AI market briefs.',
     blurb:
-      'TapePulse is a real-time financial news terminal. It aggregates 84 public RSS feeds across finance, crypto, stocks, politics, tech and energy, and pairs them with live market data: crypto prices, major indices, gold, oil, Treasury yields, VIX and the Fear & Greed index. Every story is scored for importance, tagged with tickers and a country, and deduplicated across sources. The wire is readable without an account; signing in adds history, saved stories and real-time delivery.',
+      'TapePulse is a real-time financial news terminal. It reads 84 public RSS feeds across finance, crypto, stocks, politics, tech and energy. It also shows live market data: crypto prices, major indices, gold, oil, Treasury yields, VIX and the Fear & Greed index. Each story gets an importance score, ticker tags and a country. Near-duplicates are merged across sources. You can read the wire without an account. Signing in adds history, saved stories and real-time delivery.',
   },
   {
     path: '/playbook',
@@ -29,7 +29,7 @@ const ROUTES = [
     h1: 'Cross-Signal Market Playbook',
     description: 'AI synthesis of live prices, Polymarket odds, liquidation skew, macro catalysts and breaking headlines into a daily market playbook.',
     blurb:
-      'The Market Playbook combines live index and rate prices, Polymarket implied odds, 24-hour liquidation skew, upcoming economic calendar prints and the highest-importance wire headlines into one cross-signal view. It states the current market regime, what changed since the last update, the next catalysts, the stories driving the read, and scenario rows for major assets with explicit triggers and invalidation levels. It is educational synthesis, not personalized investment advice.',
+      'The Market Playbook combines live prices, Polymarket odds, 24-hour liquidation skew, upcoming calendar prints and top wire headlines. It states the current market regime and what changed since the last update. It lists the next catalysts and the stories behind the read. It also adds scenario rows for major assets, with triggers and the levels that would change the view. It is educational synthesis, not personalized investment advice.',
   },
   {
     path: '/economic-calendar',
@@ -38,7 +38,7 @@ const ROUTES = [
     h1: 'Economic & Macro Calendar',
     description: 'Upcoming and released macro events with forecast, previous and actual prints, filterable by country and category.',
     blurb:
-      'The economic calendar tracks central-bank decisions, inflation reports, employment data and other macro indicators with forecast, previous and actual values. Events are grouped by day in UTC, filterable by country, category and importance, with a monthly grid for browsing. Live-release flags mark events that TapePulse is tracking in real time, so you can see which print is about to move markets before it lands.',
+      'The economic calendar tracks central-bank decisions, inflation reports, jobs data and other macro indicators. Each event shows forecast, previous and actual values. You can filter by country, category and importance. A monthly grid helps you browse the schedule. Live-release flags mark events that TapePulse follows in real time.',
   },
   {
     path: '/releases',
@@ -47,7 +47,7 @@ const ROUTES = [
     h1: 'Live Macro Releases',
     description: 'Real-time macro indicator releases with actual vs forecast deltas from BLS and scheduled prints.',
     blurb:
-      'Live Macro Releases streams official macro prints as they publish: unemployment, CPI and nonfarm payrolls from the BLS, plus scheduled releases across countries. Each row shows the actual value beside its forecast and previous reading with the resulting delta, so the surprise is obvious at a glance. The table auto-refreshes and separates released prints from upcoming ones.',
+      'Live Macro Releases streams official macro prints as they publish. It covers BLS series such as unemployment, CPI and nonfarm payrolls, plus scheduled releases across countries. Each row shows the actual value beside its forecast and previous reading. It also shows the resulting delta and the surprise. The table refreshes automatically and separates released prints from upcoming ones.',
   },
   {
     path: '/liquidations',
@@ -56,7 +56,7 @@ const ROUTES = [
     h1: 'Crypto Liquidations Heatmap',
     description: '24h crypto futures liquidation totals, asset and exchange heatmaps, and a live OKX/Bybit liquidation stream.',
     blurb:
-      'Crypto Liquidations aggregates forced closures from perpetual futures venues and presents them as a 24-hour KPI strip, an interactive treemap by asset, exchange or both, per-minute and historical charts, and a live stream from the OKX and Bybit public WebSockets. Longs versus shorts are split explicitly, so you can see which side is being carried out of the market and where the largest notional clusters sit.',
+      'Crypto Liquidations aggregates forced closures from crypto futures exchanges. It shows a 24-hour KPI strip and an interactive treemap by asset, exchange or both. Per-minute and historical charts add timing. A live stream comes from the OKX and Bybit public streams. Longs and shorts are split explicitly, so you can see which side is being carried out.',
   },
   {
     path: '/bitcoin-halving',
@@ -65,7 +65,7 @@ const ROUTES = [
     h1: 'Bitcoin Halving Countdown',
     description: 'Live countdown to the next Bitcoin halving, cycle progress, BTC price and recent mined blocks.',
     blurb:
-      'The Bitcoin halving tracker counts down to block 1,050,000, shows progress through the current 210,000-block cycle, live BTC price and the block reward step from 3.125 to 1.5625 BTC. Recent blocks from Mempool.space are charted by block time, transaction count and predicted date, so you can watch the network slow down or speed up against its ten-minute target.',
+      'The Bitcoin halving tracker counts down to the next halving. It derives the target block and the cycle progress from the live chain height. It shows the live BTC price and the current block reward. Recent blocks from Mempool.space are charted by block time, transaction count and predicted date. That makes it easy to see the network run faster or slower than its ten-minute target.',
   },
   {
     path: '/debt-tracker',
@@ -74,7 +74,7 @@ const ROUTES = [
     h1: 'Global Sovereign Debt Tracker',
     description: 'Debt-to-GDP, estimated sovereign debt and risk tiers for the top 15 GDP economies (IMF WEO, World Bank).',
     blurb:
-      'This tracker ranks the fifteen largest economies by debt-to-GDP using IMF World Economic Outlook data through DBnomics and World Bank figures, alongside absolute debt and GDP in trillions and year-over-year change. Each country is assigned a risk tier so structural leverage is comparable at a glance. It refreshes from the same public sources the rest of the terminal uses, with no key required.',
+      'This tracker ranks the fifteen largest economies by debt-to-GDP (debt compared with economic output). It uses IMF World Economic Outlook data through DBnomics and World Bank figures. Each country also shows absolute debt, GDP and year-over-year change. A risk tier makes structural leverage easy to compare. All sources are public and need no API key.',
   },
   {
     path: '/us-debt',
@@ -83,7 +83,7 @@ const ROUTES = [
     h1: 'US National Debt Clock',
     description: 'Live US national debt and fiscal-year spending counters with Treasury debt reports and historical context.',
     blurb:
-      'The US national debt clock anchors to the latest Treasury "Debt to the Penny" print and accrues at the published rate, next to fiscal-year government spending and the distance to the debt ceiling. Recent daily Treasury reports are tableted with daily change, and a long-run history chart puts the current level in context. Everything comes from the public Treasury Fiscal Data API.',
+      'The US national debt clock starts from the latest Treasury debt print. It then adds time at the rate implied by recent daily statements. Fiscal-year outlays and monthly deficits come from the Treasury\'s monthly statement. Recent daily Treasury reports are listed with their daily change. A long-run history chart puts today\'s level in context.',
   },
 ]
 
@@ -114,10 +114,14 @@ for (const route of ROUTES) {
     `<h2>How TapePulse works</h2>` +
     `<p>Public feeds and APIs are ingested continuously into a local SQLite store. Headlines are classified, ` +
     `deduplicated across sources and scored for importance before they reach the wire. Market quotes, ` +
-    `liquidation events from exchange WebSockets and the macro calendar update alongside them. ` +
-    `The Market Playbook synthesizes the same inputs into a regime read with explicit catalysts and ` +
-    `invalidation levels, and the conviction engine scores themes from news, price, prediction-market ` +
+    `liquidation events from exchange streams and the macro calendar update alongside them. ` +
+    `The Market Playbook turns the same inputs into a regime read with explicit catalysts and ` +
+    `invalidation levels, and the theme engine scores markets from news, price, prediction-market ` +
     `and liquidation signals.</p>` +
+    `<h2>Original signals</h2>` +
+    `<p>TapePulse computes its own signals from this data. They include an geopolitical stress index, ` +
+    `theme scores and a market playbook that combines signals. Each signal is explained on the page ` +
+    `where it appears, with its inputs and its limits.</p>` +
     `<h2>Free and Pro</h2>` +
     `<p>The wire, calendar, releases, liquidations, halving and debt pages are free to read. ` +
     `A Pro account removes the five-minute wire delay and unlocks webhook delivery (Discord, Slack, ` +

@@ -143,6 +143,9 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Crypto Liquidations Heatmap</h1>
+      <p className="text-xs text-[var(--text-secondary)]">
+        A liquidation is a leveraged position that an exchange closes by force once losses exceed its margin. Longs are closed when price falls; shorts when price rises.
+      </p>
       {error && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 text-xs">
           <span className="text-[var(--danger)]">Liquidations unavailable: {error}</span>
