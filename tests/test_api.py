@@ -395,6 +395,13 @@ def test_signed_tokens_and_auth_validation(client: TestClient) -> None:
     assert me.json()["user"]["id"] == uid
     assert verify_session_token(sign_session_token(uid)) == uid
 
+    # normalize_pg_url safely encodes raw passwords containing %, $, &, @
+    from api.user_store import normalize_pg_url
+
+    raw_pg = "postgresql://postgres.ref:ab%U$c&d@aws-0-us-west-2.pooler.supabase.com:5432/postgres"
+    norm = normalize_pg_url(raw_pg)
+    assert "%25U%24c%26d@" in norm
+
     # Conviction endpoint works
     conv_res = client.get("/api/conviction")
     assert conv_res.status_code == 200

@@ -9,12 +9,32 @@ import json
 import os
 import time
 from typing import Any
+from urllib.parse import quote
 
 from api.db import get_conn
 
 
 def database_url() -> str:
     return os.environ.get("DATABASE_URL", "").strip()
+
+
+def normalize_pg_url(url: str) -> str:
+    """Ensure special characters (like %, $, @, &) in a raw Postgres password are URL-encoded."""
+    if "://" not in url or "@" not in url:
+        return url
+    scheme, rest = url.split("://", 1)
+    userinfo, hostpart = rest.rsplit("@", 1)
+    if ":" not in userinfo:
+        return url
+    user, password = userinfo.split(":", 1)
+    try:
+        from psycopg.conninfo import conninfo_to_dict
+
+        conninfo_to_dict(url)
+        return url
+    except Exception:
+        encoded_pw = quote(password, safe="")
+        return f"{scheme}://{quote(user, safe='')}:{encoded_pw}@{hostpart}"
 
 
 def is_postgres() -> bool:
@@ -100,7 +120,7 @@ def get_user_conn() -> UserConnWrapper:
         import psycopg
         from psycopg.rows import dict_row
 
-        conn = psycopg.connect(database_url(), row_factory=dict_row)
+        conn = psycopg.connect(normalize_pg_url(database_url()), row_factory=dict_row)
         return UserConnWrapper(conn, pg=True)
     return UserConnWrapper(get_conn(), pg=False)
 
