@@ -1,3 +1,4 @@
+import { trackGaEvent } from './lib/analytics'
 import type {
   AlertDetailResponse,
   AlertsResponse,
@@ -183,6 +184,7 @@ export const api = {
   getPlaybook: (refresh = false) =>
     req<import('./types').MarketPlaybookResponse>(`/api/ai/playbook?refresh=${refresh}`),
   trackEvent: (event: string, page = '/', meta: Record<string, unknown> = {}) => {
+    trackGaEvent(event, { page_path: page, ...meta })
     req<{ ok: boolean }>('/api/events', {
       method: 'POST',
       body: JSON.stringify({ event, page, meta }),

@@ -13,6 +13,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { api, formatAge, formatCompactUsd, formatProbabilityPct } from '../api'
+import { AdSlot } from './AdSlot'
 import type { ConvictionResponse, ConvictionTheme, MarketPlaybookResponse } from '../types'
 
 function biasBadge(bias: string) {
@@ -501,6 +502,7 @@ export function PlaybookPage() {
               </p>
             </div>
           </details>
+          <AdSlot format="horizontal" />
         </>
       ) : null}
     </div>

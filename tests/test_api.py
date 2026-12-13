@@ -359,6 +359,42 @@ def test_api_keys_mcp_and_x402_gating(client: TestClient, monkeypatch: pytest.Mo
     assert sum_res.json()["total"] >= 1
     assert any(e["event"] == "playbook_open" for e in sum_res.json()["events"])
 
+
+def test_signed_tokens_and_auth_validation(client: TestClient) -> None:
+    from api.user_store import get_user_conn, sign_session_token, verify_session_token
+
+    # Health exposes user_store mode
+    h = client.get("/api/health").json()
+    assert h["user_store"] == "sqlite"
+
+    # Reject invalid email or short password
+    bad_email = client.post("/api/auth/signup", json={"email": "notanemail", "password": "secret123"})
+    assert bad_email.status_code == 400
+    bad_pw = client.post("/api/auth/signup", json={"email": "valid@watch.test", "password": "12345"})
+    assert bad_pw.status_code == 400
+
+    # Valid signup issues signed tp1.* token
+    su = client.post("/api/auth/signup", json={"email": "persist@watch.test", "password": "secret123", "name": "Persist"})
+    assert su.status_code == 200
+    tok = su.json()["token"]
+    uid = su.json()["user"]["id"]
+    assert tok.startswith("tp1.")
+    assert verify_session_token(tok) == uid
+
+    # Even if sessions table is wiped, signed token still resolves user from users table
+    uconn = get_user_conn()
+    try:
+        uconn.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
+        uconn.commit()
+    finally:
+        uconn.close()
+
+    client.cookies.clear()
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {tok}"})
+    assert me.status_code == 200
+    assert me.json()["user"]["id"] == uid
+    assert verify_session_token(sign_session_token(uid)) == uid
+
     # Conviction endpoint works
     conv_res = client.get("/api/conviction")
     assert conv_res.status_code == 200

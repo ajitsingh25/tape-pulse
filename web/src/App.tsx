@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { api, getWsUrl } from './api'
+import { initAnalytics, trackPageView } from './lib/analytics'
 import { AlertModal } from './components/AlertModal'
 import {
   AuthModal,
@@ -127,11 +128,16 @@ export function App() {
   const notifiedIdsRef = useRef<Set<string>>(new Set())
   const settingsRequestRef = useRef(0)
 
+  useEffect(() => {
+    initAnalytics()
+  }, [])
+
   // Keep the document head in sync per route (SEO + AI/social crawlers).
   useEffect(() => {
     const seo = ROUTE_SEO[route]
     const path = selectedAlertId ? `/alert/${selectedAlertId}` : seo.path
     document.title = seo.title
+    trackPageView(path, seo.title)
     const setMeta = (selector: string, attr: 'name' | 'property', key: string, content: string) => {
       let el = document.head.querySelector<HTMLMetaElement>(selector)
       if (!el) {

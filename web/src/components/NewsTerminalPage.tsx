@@ -24,6 +24,7 @@ import { api, formatAge } from '../api'
 import { loadMutedSources, rankForYou, recordEngagement, saveMutedSources } from '../lib/forYou'
 import { loadSaved, SAVED_CHANGED_EVENT, toggleSaved } from '../lib/savedAlerts'
 import { AiFollowupBox } from './AiFollowupBox'
+import { AdSlot } from './AdSlot'
 import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { ModalDialog } from './ModalDialog'
 import { Pulse30dModal } from './Pulse30dModal'
@@ -915,6 +916,8 @@ export function NewsTerminalPage({
               <span>Ask AI</span>
             </button>
           )}
+
+          <AdSlot format="fluid" />
 
           {showThreshold && (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2.5">

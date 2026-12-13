@@ -9,6 +9,7 @@ import httpx
 from api.db import get_conn
 from api.net_safety import validate_public_url
 from api.query_parser import matches_query
+from api.user_store import get_user_conn
 
 
 def validate_webhook_url(url: str) -> str:
@@ -73,7 +74,7 @@ async def send_test_webhook(row: dict[str, Any]) -> tuple[bool, int]:
 
 async def dispatch_alert_webhooks(alert: dict[str, Any]) -> int:
     """Send matching news alert to all active Pro user webhooks."""
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         rows = conn.execute(
             """
@@ -108,7 +109,7 @@ async def dispatch_alert_webhooks(alert: dict[str, Any]) -> int:
 
 async def dispatch_signal_webhooks(event_type: str, signal: dict[str, Any], min_score: int = 0) -> int:
     """Send algorithmic signal alerts (liquidation_spike, osint_risk_high) to Pro subscribers."""
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         rows = conn.execute(
             """

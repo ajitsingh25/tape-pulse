@@ -48,6 +48,7 @@ from api.mcp_server import MCP_TOOLS, execute_mcp_tool, x402_payment_requirement
 from api.notifier import send_test_webhook, validate_webhook_url
 from api.pulse_30d import fetch_pulse_30d
 from api.rate_limit import client_ip, rate_limiter
+from api.user_store import get_user_conn, init_user_tables, is_postgres, sign_session_token, verify_session_token
 from api.ingestor import (
     RSS_FEEDS,
     fetch_live_calendar,
@@ -215,13 +216,11 @@ async def lifespan(_app: FastAPI):
     conn = get_conn()
     try:
         init_db(conn)
-        # Demo/synthetic wire content is for local development and tests only:
-        # in production it reappears after every deploy (ephemeral disk) and
-        # looks like stale news. Real feeds fill the wire on startup.
         if is_dev_mode() or os.environ.get("TAPE_PULSE_SEED_DEMO") == "1":
             seed_all(conn)
     finally:
         conn.close()
+    init_user_tables()
     stop_event = asyncio.Event()
     if os.environ.get("TAPE_PULSE_DISABLE_BG") != "1":
         # Warm stock-image fallbacks without blocking startup; no key means no-op.
@@ -324,7 +323,7 @@ def _is_user_pro(user: dict[str, Any] | None, settings: dict[str, Any]) -> bool:
 def _current_user(session_token: str | None) -> dict[str, Any] | None:
     if not session_token:
         return None
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         if session_token.startswith("apikey:"):
             raw_key = session_token[7:]
@@ -361,7 +360,18 @@ def _current_user(session_token: str | None) -> dict[str, Any] | None:
             (session_token,),
         ).fetchone()
         if not row:
-            return None
+            signed_uid = verify_session_token(session_token)
+            if not signed_uid:
+                return None
+            urow = conn.execute(
+                "SELECT id, email, name, is_pro, stripe_customer_id, subscription_status, created_at FROM users WHERE id = ?",
+                (signed_uid,),
+            ).fetchone()
+            if not urow:
+                return None
+            d = dict(urow)
+            d["is_pro"] = bool(d["is_pro"])
+            return d
         d = dict(row)
         session_created = d.pop("session_created", "")
         if session_created:
@@ -377,7 +387,7 @@ def _current_user(session_token: str | None) -> dict[str, Any] | None:
 
 
 def _get_settings(user_id: str) -> dict[str, Any]:
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         row = conn.execute("SELECT * FROM user_settings WHERE user_id = ?", (user_id,)).fetchone()
         if not row:
@@ -484,7 +494,7 @@ def track_product_event(
     uid = user["id"] if user else "anon"
     eid = "evt_" + secrets.token_hex(6)
     now_iso = datetime.now(timezone.utc).isoformat()
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         conn.execute(
             "INSERT INTO product_events (id, event, page, user_id, meta_json, created_at) VALUES (?,?,?,?,?,?)",
@@ -500,7 +510,7 @@ def track_product_event(
 def product_events_summary() -> dict[str, Any]:
     """Return 7-day product event counts for activation & feature usage measurement."""
     cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         rows = conn.execute(
             "SELECT event, COUNT(*) AS count FROM product_events WHERE created_at >= ? GROUP BY event ORDER BY count DESC",
@@ -540,7 +550,8 @@ def health() -> dict[str, Any]:
             "background_tick_age_s": background,
             "stripe_configured": is_stripe_configured(),
             "dev_mode": is_dev_mode(),
-            "persistence_mode": "configured_path" if os.environ.get("TAPE_PULSE_DB_PATH") else "local_sqlite",
+            "user_store": "postgres" if is_postgres() else "sqlite",
+            "persistence_mode": "postgres_user_store" if is_postgres() else ("configured_path" if os.environ.get("TAPE_PULSE_DB_PATH") else "local_sqlite"),
             "db_path": db_path if is_dev_mode() else "redacted",
             "pexels_configured": bool(os.environ.get("PEXELS_API_KEY", "").strip()),
             "stock_images": {category: len(items) for category, items in stock_pool.items()},
@@ -596,8 +607,12 @@ def world_signals() -> dict[str, Any]:
 def signup(body: AuthRequest, request: Request, response: Response) -> dict[str, Any]:
     rate_limiter.check(f"auth:signup:{client_ip(request)}", limit=15, window_seconds=60)
     email = body.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Enter a valid email address")
+    if len(body.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
     name = (body.name or email.split("@")[0]).strip() or "Trader"
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
             raise HTTPException(status_code=409, detail="Email already registered")
@@ -609,12 +624,15 @@ def signup(body: AuthRequest, request: Request, response: Response) -> dict[str,
             "INSERT INTO users (id, email, name, password_hash, salt, is_pro, subscription_status, created_at) VALUES (?,?,?,?,?,0,'free',?)",
             (uid, email, name, pw_hash, salt, now_iso),
         )
-        token = secrets.token_urlsafe(32)
+        token = sign_session_token(uid)
         conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)", (token, uid, now_iso))
         conn.commit()
-    except sqlite3.IntegrityError as exc:
-        # Lost the check-then-insert race to a concurrent signup.
-        raise HTTPException(status_code=409, detail="Email already registered") from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        if "unique" in str(exc).lower() or isinstance(exc, sqlite3.IntegrityError):
+            raise HTTPException(status_code=409, detail="Email already registered") from exc
+        raise
     finally:
         conn.close()
     _set_session_cookie(response, request, token)
@@ -625,12 +643,12 @@ def signup(body: AuthRequest, request: Request, response: Response) -> dict[str,
 def login(body: AuthRequest, request: Request, response: Response) -> dict[str, Any]:
     rate_limiter.check(f"auth:login:{client_ip(request)}", limit=20, window_seconds=60)
     email = body.email.strip().lower()
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
         if not row or not hmac.compare_digest(_hash_password(body.password, row["salt"]), row["password_hash"]):
             raise HTTPException(status_code=401, detail="Invalid email or password")
-        token = secrets.token_urlsafe(32)
+        token = sign_session_token(row["id"])
         conn.execute(
             "INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)",
             (token, row["id"], datetime.now(timezone.utc).isoformat()),
@@ -641,7 +659,7 @@ def login(body: AuthRequest, request: Request, response: Response) -> dict[str, 
             "email": row["email"],
             "name": row["name"],
             "is_pro": bool(row["is_pro"]),
-            "subscription_status": row["subscription_status"] if "subscription_status" in row.keys() else "free",
+            "subscription_status": row.get("subscription_status", "free") if isinstance(row, dict) else (row["subscription_status"] if "subscription_status" in row.keys() else "free"),
         }
     finally:
         conn.close()
@@ -652,7 +670,7 @@ def login(body: AuthRequest, request: Request, response: Response) -> dict[str, 
 @app.post("/api/auth/logout")
 def logout(request: Request, response: Response, session_token: str | None = Depends(_extract_token)) -> dict[str, bool]:
     if session_token:
-        conn = get_conn()
+        conn = get_user_conn()
         try:
             conn.execute("DELETE FROM sessions WHERE token = ?", (session_token,))
             conn.commit()
@@ -679,14 +697,14 @@ def upgrade_pro(body: ProTogglePayload, session_token: str | None = Depends(_ext
             detail="Direct Pro toggle is disabled in production. Use Stripe Checkout.",
         )
     user = _current_user(session_token)
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         if user:
             conn.execute("UPDATE users SET is_pro = ? WHERE id = ?", (1 if body.enabled else 0, user["id"]))
             uid = user["id"]
         else:
             uid = "anon"
-        conn.execute("INSERT OR IGNORE INTO user_settings (user_id) VALUES (?)", (uid,))
+        conn.execute("INSERT INTO user_settings (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING", (uid,))
         conn.execute("UPDATE user_settings SET pro_preview = ? WHERE user_id = ?", (1 if body.enabled else 0, uid))
         conn.commit()
     finally:
@@ -771,6 +789,7 @@ async def billing_webhook(request: Request) -> dict[str, bool]:
     event_id = event.get("id")
     obj = event.get("data", {}).get("object", {})
     conn = get_conn()
+    uconn = get_user_conn()
     try:
         # Idempotency: claim the event id atomically before processing it.
         if event_id:
@@ -786,14 +805,12 @@ async def billing_webhook(request: Request) -> dict[str, bool]:
             cust_id = obj.get("customer") or ""
             paid = obj.get("payment_status") in {"paid", "no_payment_required"}
             if uid and cust_id:
-                # Store the customer id even while an async payment settles, so
-                # later subscription events can still find the user.
-                conn.execute(
+                uconn.execute(
                     "UPDATE users SET stripe_customer_id = ? WHERE id = ? AND stripe_customer_id = ''",
                     (cust_id, uid),
                 )
             if uid and paid:
-                conn.execute(
+                uconn.execute(
                     "UPDATE users SET is_pro = 1, stripe_customer_id = ?, subscription_status = 'active' WHERE id = ?",
                     (cust_id, uid),
                 )
@@ -802,12 +819,14 @@ async def billing_webhook(request: Request) -> dict[str, bool]:
             status = obj.get("status") or ("canceled" if etype.endswith("deleted") else "active")
             active = 1 if status in {"active", "trialing"} else 0
             if cust_id:
-                conn.execute(
+                uconn.execute(
                     "UPDATE users SET is_pro = ?, subscription_status = ? WHERE stripe_customer_id = ?",
                     (active, status, cust_id),
                 )
+        uconn.commit()
         conn.commit()
     finally:
+        uconn.close()
         conn.close()
     return {"received": True}
 
@@ -834,14 +853,24 @@ def update_settings(payload: SettingsPayload, session_token: str | None = Depend
         "pro_preview": (payload.pro_preview if (is_dev_mode() and payload.pro_preview is not None) else current["pro_preview"]),
         "visible_tabs": payload.visible_tabs if payload.visible_tabs is not None else current["visible_tabs"],
     }
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         conn.execute(
             """
-            INSERT OR REPLACE INTO user_settings (
+            INSERT INTO user_settings (
                 user_id, uppercase_headlines, compact_view, grouped_alerts,
                 clock_times, show_share, highlight_threshold, theme, pro_preview, visible_tabs_json
             ) VALUES (?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT (user_id) DO UPDATE SET
+                uppercase_headlines = excluded.uppercase_headlines,
+                compact_view = excluded.compact_view,
+                grouped_alerts = excluded.grouped_alerts,
+                clock_times = excluded.clock_times,
+                show_share = excluded.show_share,
+                highlight_threshold = excluded.highlight_threshold,
+                theme = excluded.theme,
+                pro_preview = excluded.pro_preview,
+                visible_tabs_json = excluded.visible_tabs_json
             """,
             (
                 uid,
@@ -867,7 +896,7 @@ def list_feeds(session_token: str | None = Depends(_extract_token)) -> dict[str,
     user = _current_user(session_token)
     if not user:
         return {"items": []}
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         rows = conn.execute("SELECT * FROM custom_feeds WHERE user_id = ? ORDER BY created_at DESC", (user["id"],)).fetchall()
         items = []
@@ -887,7 +916,7 @@ def create_feed(body: FeedPayload, session_token: str | None = Depends(_extract_
         raise HTTPException(status_code=401, detail="Log in or sign up to create custom feeds")
     fid = "feed_" + secrets.token_hex(4)
     now_iso = datetime.now(timezone.utc).isoformat()
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         conn.execute(
             "INSERT INTO custom_feeds (id, user_id, name, query, categories_json, min_importance, created_at) VALUES (?,?,?,?,?,?,?)",
@@ -904,7 +933,7 @@ def delete_feed(feed_id: str, session_token: str | None = Depends(_extract_token
     user = _current_user(session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         conn.execute("DELETE FROM custom_feeds WHERE id = ? AND user_id = ?", (feed_id, user["id"]))
         conn.commit()
@@ -927,7 +956,7 @@ def list_webhooks(session_token: str | None = Depends(_extract_token)) -> dict[s
     user = _current_user(session_token)
     if not user:
         return {"items": []}
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         rows = conn.execute(
             "SELECT id, name, kind, url, query, min_importance, event_type, enabled, created_at FROM alert_webhooks WHERE user_id = ? ORDER BY created_at DESC",
@@ -956,7 +985,7 @@ def create_webhook(body: WebhookPayload, session_token: str | None = Depends(_ex
 
     wid = "wh_" + secrets.token_hex(4)
     now_iso = datetime.now(timezone.utc).isoformat()
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         conn.execute(
             "INSERT INTO alert_webhooks (id, user_id, name, kind, url, query, min_importance, event_type, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,1,?)",
@@ -986,7 +1015,7 @@ async def test_webhook(webhook_id: str, session_token: str | None = Depends(_ext
     settings = _get_settings(user["id"])
     if not _is_user_pro(user, settings):
         raise HTTPException(status_code=403, detail="Webhook testing requires TapePulse Pro")
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         row = conn.execute(
             "SELECT id, kind, url FROM alert_webhooks WHERE id = ? AND user_id = ?",
@@ -1005,7 +1034,7 @@ def delete_webhook(webhook_id: str, session_token: str | None = Depends(_extract
     user = _current_user(session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         conn.execute("DELETE FROM alert_webhooks WHERE id = ? AND user_id = ?", (webhook_id, user["id"]))
         conn.commit()
@@ -1023,7 +1052,7 @@ def list_api_keys(session_token: str | None = Depends(_extract_token)) -> dict[s
     user = _current_user(session_token)
     if not user:
         return {"items": []}
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         rows = conn.execute(
             "SELECT id, name, key_prefix, calls_count, last_used_at, created_at FROM api_keys WHERE user_id = ? ORDER BY created_at DESC",
@@ -1047,7 +1076,7 @@ def create_api_key(body: ApiKeyPayload, session_token: str | None = Depends(_ext
     key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
     kid = "key_" + secrets.token_hex(4)
     now_iso = datetime.now(timezone.utc).isoformat()
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         conn.execute(
             "INSERT INTO api_keys (id, user_id, name, key_prefix, key_hash, created_at) VALUES (?,?,?,?,?,?)",
@@ -1072,7 +1101,7 @@ def delete_api_key(key_id: str, session_token: str | None = Depends(_extract_tok
     user = _current_user(session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Authentication required")
-    conn = get_conn()
+    conn = get_user_conn()
     try:
         conn.execute("DELETE FROM api_keys WHERE id = ? AND user_id = ?", (key_id, user["id"]))
         conn.commit()
@@ -1129,19 +1158,24 @@ def list_alerts(
     settings = _get_settings(uid)
     is_pro = _is_user_pro(user, settings)
 
+    effective_query = q.strip()
+    effective_cats: list[str] = []
+    if feed_id and user:
+        uconn = get_user_conn()
+        try:
+            frow = uconn.execute("SELECT * FROM custom_feeds WHERE id = ? AND user_id = ?", (feed_id, user["id"])).fetchone()
+        finally:
+            uconn.close()
+        if frow:
+            effective_cats = json.loads(frow["categories_json"])
+            if frow["query"] and not effective_query:
+                effective_query = frow["query"]
+            elif frow["query"] and effective_query:
+                effective_query = f"({frow['query']}) ({effective_query})"
+            min_importance = max(min_importance, int(frow["min_importance"]))
+
     conn = get_conn()
     try:
-        effective_query = q.strip()
-        effective_cats: list[str] = []
-        if feed_id and user:
-            frow = conn.execute("SELECT * FROM custom_feeds WHERE id = ? AND user_id = ?", (feed_id, user["id"])).fetchone()
-            if frow:
-                effective_cats = json.loads(frow["categories_json"])
-                if frow["query"] and not effective_query:
-                    effective_query = frow["query"]
-                elif frow["query"] and effective_query:
-                    effective_query = f"({frow['query']}) ({effective_query})"
-                min_importance = max(min_importance, int(frow["min_importance"]))
 
         now = datetime.now(timezone.utc)
         cutoff_delay = now - timedelta(minutes=5)
