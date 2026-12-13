@@ -388,19 +388,22 @@ async def _latest_weo_vintage(client: httpx.AsyncClient) -> str:
         return _WEO_VINTAGE
     fallback = "WEO:2024-10"
     year = datetime.now(timezone.utc).year
-    for candidate_year in range(year, year - 3, -1):
-        for month in ("10", "04"):
-            code = f"WEO:{candidate_year}-{month}"
-            try:
-                resp = await client.get(
-                    f"{_DBNOMICS_BASE}/IMF/{code}/USA.GGXWDG_NGDP.pcent_gdp",
-                    params={"observations": 0},
-                )
-                if resp.status_code == 200:
-                    _WEO_VINTAGE = code
-                    return code
-            except Exception:
-                continue
+    candidates = [f"WEO:{y}-{m}" for y in range(year, year - 3, -1) for m in ("10", "04")]
+    try:
+        # Probe in parallel: this runs once per process and shouldn't stall tests.
+        responses = await asyncio.gather(
+            *[
+                client.get(f"{_DBNOMICS_BASE}/IMF/{code}/USA.GGXWDG_NGDP.pcent_gdp", params={"observations": 0})
+                for code in candidates
+            ],
+            return_exceptions=True,
+        )
+        for code, resp in zip(candidates, responses):
+            if not isinstance(resp, Exception) and resp.status_code == 200:
+                _WEO_VINTAGE = code
+                return code
+    except Exception:
+        pass
     return fallback
 
 

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -13,7 +14,16 @@ _REFRESHING: set[str] = set()
 CACHE_TTL = 300.0
 NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 MODEL_NAME = "nvidia/nemotron-3.5-bolt-e4b"
-TIMEOUT = 15.0
+# Try each model in order: NIM marks models DEGRADED without warning, and an
+# end-of-life model returns 410, which used to silently degrade every AI feature.
+MODEL_CHAIN = [
+    m.strip()
+    for m in os.environ.get(
+        "NVIDIA_MODELS", "nvidia/nemotron-3-ultra-550b-a55b,nvidia/nemotron-3.5-bolt-e4b"
+    ).split(",")
+    if m.strip()
+]
+TIMEOUT = 30.0
 
 
 def _load_nvidia_key() -> str:
@@ -25,25 +35,44 @@ def _load_nvidia_key() -> str:
     return os.environ.get("NVIDIA_API_KEY", "").strip()
 
 
-async def _call_nim_json(prompt: str, system: str, max_tokens: int = 500) -> dict[str, Any]:
-    """Call NVIDIA NIM chat completions and parse JSON response."""
+async def _nim_chat(prompt: str, system: str, max_tokens: int = 500) -> str:
+    """Call the first healthy model in MODEL_CHAIN and return the raw content."""
     api_key = _load_nvidia_key()
     if not api_key:
         raise RuntimeError("NVIDIA_API_KEY not configured")
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    payload = {
-        "model": MODEL_NAME,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-        "max_tokens": max_tokens,
-        "temperature": 0.2,
-    }
+    errors: list[str] = []
     async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-        resp = await client.post(NVIDIA_API_URL, headers=headers, json=payload)
-        resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"].strip()
+        for model in MODEL_CHAIN:
+            payload = {
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                ],
+                "max_tokens": max_tokens,
+                "temperature": 0.2,
+            }
+            try:
+                resp = await client.post(NVIDIA_API_URL, headers=headers, json=payload)
+                if resp.status_code != 200:
+                    errors.append(f"{model}: HTTP {resp.status_code}")
+                    continue
+                message = resp.json()["choices"][0]["message"]
+                content = (message.get("content") or "").strip()
+                if not content:
+                    # Reasoning models can spend the budget on reasoning only.
+                    errors.append(f"{model}: empty content")
+                    continue
+                return content
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"{model}: {type(exc).__name__}")
+    raise RuntimeError("All NIM models failed: " + "; ".join(errors))
+
+
+async def _call_nim_json(prompt: str, system: str, max_tokens: int = 500) -> dict[str, Any]:
+    """Call NVIDIA NIM chat completions and parse JSON response."""
+    content = await _nim_chat(prompt, system, max_tokens=max_tokens)
     if content.startswith("```"):
         content = content.split("\n", 1)[1].rsplit("```", 1)[0].strip()
     return json.loads(content)
@@ -338,16 +367,26 @@ async def translate_alert(alert_id: str, lang: str = "Spanish") -> dict[str, Any
     if not row:
         return {"title": "", "summary": "", "lang": lang, "mode": "fallback"}
     try:
-        parsed = await _call_nim_json(
-            prompt=f"Target language: {lang}\nTitle: {row['title']}\nSummary: {row['summary']}",
+        # Plain-text translation with markers (like nemotron-nexus): asking a
+        # translating model for JSON is fragile and used to fail silently.
+        content = await _nim_chat(
+            prompt=f"===TITLE===\n{row['title']}\n===SUMMARY===\n{row['summary']}",
             system=(
-                "Translate accurately into the target language. Return ONLY valid JSON with keys: "
-                '"title" (string), "summary" (string).'
+                f"You are a professional translator. Translate the text into {lang}. "
+                "Never explain, never summarize, never add labels. Output only:\n"
+                "===TITLE===\n<translation>\n===SUMMARY===\n<translation>"
             ),
+            max_tokens=600,
         )
+        title_match = re.search(r"===TITLE===\s*(.*?)\s*(?:===SUMMARY===|$)", content, re.S)
+        summary_match = re.search(r"===SUMMARY===\s*(.*)$", content, re.S)
+        title = (title_match.group(1).strip().strip('"').strip("'") if title_match else "")
+        summary = (summary_match.group(1).strip().strip('"').strip("'") if summary_match else "")
+        if not title and not summary:
+            raise ValueError("no translation in model output")
         return {
-            "title": str(parsed.get("title") or row["title"]),
-            "summary": str(parsed.get("summary") or row["summary"]),
+            "title": title or row["title"],
+            "summary": summary or row["summary"],
             "lang": lang,
             "mode": "nvidia-nim",
         }
