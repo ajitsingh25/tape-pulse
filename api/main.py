@@ -180,9 +180,9 @@ async def _background_loop(stop_event: asyncio.Event) -> None:
             logger.warning("fast boot fetch failed: %r", outcome)
     _touch_heartbeat()
 
-    # Phase 2: backfill remaining RSS feeds without blocking fast boot
+    # Phase 2: backfill next 24 feeds without spiking free-tier RAM/CPU
     initial = await asyncio.gather(
-        fetch_live_rss(ws_manager.broadcast, offset_feeds=16),
+        fetch_live_rss(ws_manager.broadcast, limit_feeds=24, offset_feeds=16),
         return_exceptions=True,
     )
     for outcome in initial:
@@ -207,7 +207,8 @@ async def _background_loop(stop_event: asyncio.Event) -> None:
             try:
                 await fetch_live_market_pulse()
                 if tick % 2 == 0:
-                    await fetch_live_rss(ws_manager.broadcast)
+                    rss_offset = ((tick // 2) % 3) * 28
+                    await fetch_live_rss(ws_manager.broadcast, limit_feeds=28, offset_feeds=rss_offset)
                 if tick % 4 == 0:
                     await fetch_live_world_signals()
                 if tick % 10 == 0:

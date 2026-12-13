@@ -160,12 +160,23 @@ export function NewsTerminalPage({
   const [blindspotOnly, setBlindspotOnly] = useState(false)
   const [mutedSources, setMutedSources] = useState<string[]>(() => loadMutedSources())
   const [timeWindow, setTimeWindow] = useState<'1h' | '4h' | '12h' | '24h' | '48h' | 'all'>('all')
-  const [alerts, setAlerts] = useState<AlertItem[]>([])
+  const [alerts, setAlerts] = useState<AlertItem[]>(() => {
+    try {
+      const raw = sessionStorage.getItem('tapepulse_alerts_cache')
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed?.items)) return parsed.items
+      }
+    } catch {
+      // ignore
+    }
+    return []
+  })
   const [total, setTotal] = useState(0)
   const [anonGated, setAnonGated] = useState(false)
   const [delayedMin, setDelayedMin] = useState(5)
   const [hiddenRtCount, setHiddenRtCount] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => alerts.length === 0)
   const [feedError, setFeedError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
   const [limit, setLimit] = useState(20)
@@ -230,11 +241,11 @@ export function NewsTerminalPage({
       return
     }
     let cancelled = false
-    setLoading(true)
+    if (alerts.length === 0) setLoading(true)
     setFeedError(null)
     // A filter change invalidates the previous page chain.
     setNextCursor(null)
-    const timer = window.setTimeout(() => {
+    const runFetch = () => {
       api
         .getAlerts({
           category: activeFeedId ? 'All' : activeTab,
@@ -257,17 +268,25 @@ export function NewsTerminalPage({
           setDelayedMin(res.delayed_minutes)
           setHiddenRtCount(res.hidden_realtime_count)
           setLoading(false)
+          if (activeTab === 'All' && !activeFeedId && country === 'All' && !query.trim() && minImportance === 50) {
+            try {
+              sessionStorage.setItem('tapepulse_alerts_cache', JSON.stringify({ items: res.items.slice(0, 20) }))
+            } catch {
+              // ignore quota errors
+            }
+          }
         })
         .catch((e) => {
           if (cancelled) return
           setFeedError(e instanceof Error ? e.message : 'Wire unavailable')
           setLoading(false)
         })
-    }, 120)
+    }
+    const timer = query.trim() ? window.setTimeout(runFetch, 120) : (runFetch(), undefined)
 
     return () => {
       cancelled = true
-      window.clearTimeout(timer)
+      if (timer !== undefined) window.clearTimeout(timer)
     }
   }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user, reloadNonce])
 
