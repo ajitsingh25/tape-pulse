@@ -29,7 +29,7 @@ export function AdSlot({ slot, format = 'fluid', className = '' }: AdSlotProps) 
     }
   }, [resolvedSlot])
 
-  if (!ADSENSE_CLIENT) return null
+  if (!ADSENSE_CLIENT || !resolvedSlot) return null
 
   return (
     <div
@@ -40,20 +40,14 @@ export function AdSlot({ slot, format = 'fluid', className = '' }: AdSlotProps) 
         <span>Sponsored</span>
         <span>Market Partner</span>
       </div>
-      {resolvedSlot ? (
-        <ins
-          className="adsbygoogle block w-full"
-          style={{ display: 'block' }}
-          data-ad-client={ADSENSE_CLIENT}
-          data-ad-slot={resolvedSlot}
-          data-ad-format={format}
-          data-full-width-responsive="true"
-        />
-      ) : (
-        <div className="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
-          <span>AdSense Auto Ads active ({ADSENSE_CLIENT}) — add VITE_ADSENSE_SLOT for dedicated in-feed placement.</span>
-        </div>
-      )}
+      <ins
+        className="adsbygoogle block w-full"
+        style={{ display: 'block' }}
+        data-ad-client={ADSENSE_CLIENT}
+        data-ad-slot={resolvedSlot}
+        data-ad-format={format}
+        data-full-width-responsive="true"
+      />
     </div>
   )
 }
