@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, X, Zap } from 'lucide-react'
+import { Check, Coffee, X, Zap } from 'lucide-react'
 import { api } from '../api'
 import type { CustomFeed, User, UserSettings } from '../types'
 import { ModalDialog } from './ModalDialog'
@@ -624,6 +624,18 @@ export function ProModal({
               Stripe Checkout is not configured yet on this server. Add Stripe keys in Render to enable live subscriptions.
             </div>
           )}
+        </div>
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 flex items-center justify-between gap-3 text-xs">
+          <span className="text-[var(--text-secondary)]">Want to support TapePulse without a monthly plan?</span>
+          <a
+            href="https://ko-fi.com/Q4Y02CDHA8"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 shrink-0 rounded-full border border-sky-500/30 bg-sky-500/15 px-3 py-1.5 font-semibold text-sky-300 hover:bg-sky-500/25"
+          >
+            <Coffee className="h-3.5 w-3.5" />
+            <span>Support on Ko-fi</span>
+          </a>
         </div>
           </>
         )}

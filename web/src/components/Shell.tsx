@@ -21,6 +21,7 @@ import {
   Shield,
   ChevronRight,
   ChevronDown,
+  Coffee,
   Compass,
   Zap,
 } from 'lucide-react'
@@ -241,6 +242,16 @@ export function Shell({
           {/* Right: Actions, Pro, Theme, Auth */}
           <div className="flex items-center gap-2 shrink-0">
             <ShareLinks onNotify={onNotify} />
+            <a
+              href="https://ko-fi.com/Q4Y02CDHA8"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[13px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-border)] hover:text-[var(--text-primary)] transition"
+              title="Support TapePulse on Ko-fi"
+            >
+              <Coffee className="w-3.5 h-3.5 text-sky-400" />
+              <span>Support</span>
+            </a>
             {isPro ? (
               <button
                 type="button"
@@ -422,6 +433,15 @@ export function Shell({
             </a>
           </div>
           <div className="flex items-center gap-3 text-[11px]">
+            <a
+              href="https://ko-fi.com/Q4Y02CDHA8"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-sky-400 hover:underline"
+            >
+              <Coffee className="w-3 h-3" />
+              <span>Support on Ko-fi</span>
+            </a>
             <a
               href="https://twitter.com/intent/tweet?url=https%3A%2F%2Ftape-pulse.vercel.app%2F&text=TapePulse%20-%20real-time%20market%20%26%20macro%20wire"
               target="_blank"
