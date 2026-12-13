@@ -9,7 +9,6 @@ import {
   Flame,
   Globe,
   HelpCircle,
-  Layers,
   LayoutGrid,
   LayoutList,
   Plus,
@@ -44,7 +43,6 @@ import { ModalDialog } from './ModalDialog'
 import { MoversModal } from './MoversPanel'
 import { Pulse30dModal } from './Pulse30dModal'
 import { ReadingPulseModal } from './ReadingPulseModal'
-import { ShortsReader } from './ShortsReader'
 import { SourceCatalogModal } from './SourceCatalogModal'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
 import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
@@ -183,7 +181,7 @@ export function NewsTerminalPage({
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
-  const [viewMode, setViewMode] = useState<'wire' | 'magazine' | 'shorts'>('magazine')
+  const [viewMode, setViewMode] = useState<'wire' | 'magazine'>('magazine')
   const [showMovers, setShowMovers] = useState(false)
   const [showReadingPulse, setShowReadingPulse] = useState(false)
   const [showThreshold, setShowThreshold] = useState(false)
@@ -769,19 +767,6 @@ export function NewsTerminalPage({
                   }`}
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('shorts')}
-                  aria-label="60-word Shorts swipe view"
-                  title="60-word Shorts view"
-                  className={`rounded-full p-1 cursor-pointer ${
-                    viewMode === 'shorts'
-                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Layers className="h-3.5 w-3.5" />
                 </button>
               </div>
 
@@ -1369,22 +1354,6 @@ export function NewsTerminalPage({
                 ))}
               </div>
             </div>
-          ) : viewMode === 'shorts' ? (
-            <ShortsReader
-              items={mergedAlerts}
-              savedIds={savedIds}
-              clockTimes={settings.clock_times}
-              onSelect={(id) => {
-                const found = mergedAlerts.find((a) => a.id === id)
-                if (found) {
-                  recordEngagement(found, 1)
-                  recordReadStory(found)
-                }
-                onSelectAlert(id)
-              }}
-              onToggleSave={toggleSave}
-              onNotify={onNotify}
-            />
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
               {mergedAlerts.map((item, idx) => {
