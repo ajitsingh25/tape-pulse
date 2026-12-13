@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import html
 import json
+import logging
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -24,6 +25,20 @@ from api.world_sources import (
     fetch_world_signals_payload,
     fetch_yahoo_macro_tickers,
 )
+
+logger = logging.getLogger("tapepulse.ingestor")
+
+
+def _to_float(val: Any) -> float | None:
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s.lower() == "null":
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
 
 BASE_RSS_FEEDS: list[tuple[str, str, str, str]] = [
     ("CNBC", "cnbc.com", "Finance", "https://www.cnbc.com/id/10000664/device/rss/rss.html"),
@@ -410,37 +425,98 @@ async def fetch_live_rss(
 
 
 async def fetch_live_calendar() -> int:
-    """Ingest live weekly economic calendar from ForexFactory public JSON feed."""
+    """Ingest live economic calendar from ForexFactory + US Treasury auctions, and sync high-signal prints into live_releases."""
     inserted = 0
-    async with httpx.AsyncClient(timeout=6.0, headers={"User-Agent": "TapePulseWire/1.0"}) as client:
-        try:
-            r = await client.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json")
-            if r.status_code != 200:
-                return 0
-            events = r.json()
-            if not isinstance(events, list):
-                return 0
-            conn = get_conn()
+    now_utc = datetime.now(timezone.utc)
+    async with httpx.AsyncClient(timeout=8.0, headers={"User-Agent": "TapePulseWire/1.0"}) as client:
+        ff_res, auc_res = await asyncio.gather(
+            client.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json"),
+            client.get("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/od/auctions_query?sort=-record_date&page[size]=10"),
+            return_exceptions=True,
+        )
+
+    conn = get_conn()
+    try:
+        if not isinstance(ff_res, Exception) and ff_res.status_code == 200:
             try:
-                for ev in events:
-                    title = str(ev.get("title", "")).strip()
-                    date_raw = str(ev.get("date", "")).strip()
-                    if not title or not date_raw:
+                events = ff_res.json()
+                if isinstance(events, list):
+                    for ev in events:
+                        title = str(ev.get("title", "")).strip()
+                        date_raw = str(ev.get("date", "")).strip()
+                        if not title or not date_raw:
+                            continue
+                        try:
+                            dt = datetime.fromisoformat(date_raw).astimezone(timezone.utc)
+                            ev_date = dt.date().isoformat()
+                            ev_time = dt.strftime("%H:%M")
+                        except Exception:
+                            continue
+                        country = str(ev.get("country", "GLOBAL")).upper()
+                        impact = str(ev.get("impact", "Low"))
+                        imp_score = {"High": 90, "Medium": 72, "Low": 52, "Holiday": 40}.get(impact, 55)
+                        cat = "Central banks" if any(k in title.lower() for k in ["rate", "fed", "fomc", "ecb", "boe", "boj", "rba", "boc", "snb", "central bank", "powell", "lagarde"]) else "Economy"
+                        fcst = str(ev.get("forecast", "") or "")
+                        prev = str(ev.get("previous", "") or "")
+                        actual = str(ev.get("actual", "") or "")
+                        is_released = bool(actual) or dt <= now_utc
+                        status = "released" if is_released else "upcoming"
+                        eid = "ff_" + hashlib.sha1(f"{ev_date}:{ev_time}:{country}:{title}".encode()).hexdigest()[:8]
+                        conn.execute(
+                            """
+                            INSERT OR REPLACE INTO economic_events (
+                                id, title, category, country, event_date, event_time,
+                                importance, forecast, previous, actual, is_live_release, status
+                            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                            """,
+                            (eid, title, cat, country, ev_date, ev_time, imp_score, fcst, prev, actual, 1 if imp_score >= 70 else 0, status),
+                        )
+                        inserted += 1
+
+                        if imp_score >= 70:
+                            delta_text = f"vs {fcst} est" if (actual and fcst) else ("Released" if is_released else "Scheduled")
+                            conn.execute(
+                                """
+                                INSERT OR REPLACE INTO live_releases (
+                                    id, indicator, country, category, release_at, actual,
+                                    forecast, previous, delta_text, impact, status
+                                ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                                """,
+                                (
+                                    f"rel_{eid}",
+                                    title,
+                                    country,
+                                    cat,
+                                    dt.isoformat(),
+                                    actual or ("Print pending" if is_released else ""),
+                                    fcst or "—",
+                                    prev or "—",
+                                    delta_text,
+                                    "neutral",
+                                    status,
+                                ),
+                            )
+            except Exception as exc:
+                logger.warning("ForexFactory calendar parse failed: %r", exc)
+        elif isinstance(ff_res, Exception):
+            logger.warning("ForexFactory calendar fetch failed: %r", ff_res)
+
+        if not isinstance(auc_res, Exception) and auc_res.status_code == 200:
+            try:
+                rows = auc_res.json().get("data", [])
+                for row in rows:
+                    term = str(row.get("security_term") or "").strip()
+                    stype = str(row.get("security_type") or "").strip()
+                    rec_date = str(row.get("record_date") or row.get("issue_date") or "").strip()
+                    cusip = str(row.get("cusip") or "").strip()
+                    if not term or not rec_date or not cusip:
                         continue
-                    try:
-                        # The feed carries an offset (US Eastern); store in UTC like everything else.
-                        dt = datetime.fromisoformat(date_raw).astimezone(timezone.utc)
-                        ev_date = dt.date().isoformat()
-                        ev_time = dt.strftime("%H:%M")
-                    except Exception:
-                        continue
-                    country = str(ev.get("country", "GLOBAL")).upper()
-                    impact = str(ev.get("impact", "Low"))
-                    imp_score = {"High": 90, "Medium": 72, "Low": 52, "Holiday": 40}.get(impact, 55)
-                    cat = "Central banks" if any(k in title.lower() for k in ["rate", "fed", "fomc", "ecb", "boe", "boj", "rba", "boc", "snb", "central bank", "powell", "lagarde"]) else "Economy"
-                    fcst = str(ev.get("forecast", "") or "")
-                    prev = str(ev.get("previous", "") or "")
-                    eid = "ff_" + hashlib.sha1(f"{ev_date}:{ev_time}:{country}:{title}".encode()).hexdigest()[:8]
+                    title = f"US {term} {stype} Auction".strip()
+                    high_y = _to_float(row.get("high_yield") or row.get("high_discount_rate"))
+                    btc = _to_float(row.get("bid_to_cover_ratio"))
+                    actual_str = f"{high_y:.3f}%" if high_y is not None else "Completed"
+                    prev_str = f"{btc:.2f}x BTC" if btc is not None else "—"
+                    eid = f"ust_{cusip}_{rec_date}"
                     conn.execute(
                         """
                         INSERT OR REPLACE INTO economic_events (
@@ -448,61 +524,8 @@ async def fetch_live_calendar() -> int:
                             importance, forecast, previous, actual, is_live_release, status
                         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                         """,
-                        (eid, title, cat, country, ev_date, ev_time, imp_score, fcst, prev, "", 1 if imp_score >= 75 else 0, "upcoming"),
+                        (eid, title, "Bonds / Treasury", "US", rec_date, "18:00", 76, "—", prev_str, actual_str, 1, "released"),
                     )
-                    inserted += 1
-                # This-week feed: drop stale rows so the calendar/dock stay current.
-                stale_cutoff = (datetime.now(timezone.utc).date() - timedelta(days=7)).isoformat()
-                conn.execute(
-                    "DELETE FROM economic_events WHERE id LIKE 'ff_%' AND event_date < ?",
-                    (stale_cutoff,),
-                )
-                conn.commit()
-            finally:
-                conn.close()
-        except Exception:
-            pass
-    return inserted
-
-
-async def fetch_live_macro_bls() -> int:
-    """Fetch official BLS v1 Unemployment, CPI, and Payroll series without an API key."""
-    series_meta = {
-        "LNS14000000": ("US Unemployment Rate (BLS)", "%", "Economy"),
-        "CUSR0000SA0": ("US CPI-U All Items Index (BLS)", "", "Economy"),
-        "CES0000000001": ("US Total Nonfarm Payrolls (K, BLS)", "K", "Economy"),
-    }
-    updated = 0
-    async with httpx.AsyncClient(timeout=6.0) as client:
-        try:
-            r = await client.post(
-                "https://api.bls.gov/publicAPI/v1/timeseries/data/",
-                json={"seriesid": list(series_meta.keys())},
-            )
-            if r.status_code != 200:
-                return 0
-            payload = r.json()
-            if payload.get("status") != "REQUEST_SUCCEEDED":
-                return 0
-            conn = get_conn()
-            try:
-                for s in payload.get("Results", {}).get("series", []):
-                    sid = s.get("seriesID")
-                    rows = s.get("data", [])
-                    if sid not in series_meta or len(rows) < 2:
-                        continue
-                    label, unit, cat = series_meta[sid]
-                    cur, prev = rows[0], rows[1]
-                    cur_v, prev_v = float(cur["value"]), float(prev["value"])
-                    diff = cur_v - prev_v
-                    delta = f"{diff:+.2f}{unit} vs prior" if abs(diff) > 1e-6 else "Unchanged"
-                    period_label = f"{cur.get('periodName', '')} {cur.get('year', '')}".strip()
-                    release_id = f"bls_{sid}"
-                    # Keep the original release time: refreshing data must not look like a new print.
-                    existing = conn.execute(
-                        "SELECT release_at FROM live_releases WHERE id = ?", (release_id,)
-                    ).fetchone()
-                    rel_iso = existing["release_at"] if existing else datetime.now(timezone.utc).isoformat()
                     conn.execute(
                         """
                         INSERT OR REPLACE INTO live_releases (
@@ -511,25 +534,184 @@ async def fetch_live_macro_bls() -> int:
                         ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
                         """,
                         (
-                            release_id,
-                            f"{label} ({period_label})",
+                            f"rel_{eid}",
+                            title,
                             "US",
-                            cat,
-                            rel_iso,
-                            f"{cur['value']}{unit}",
+                            "Bonds / Treasury",
+                            f"{rec_date}T18:00:00+00:00",
+                            actual_str,
                             "—",
-                            f"{prev['value']}{unit}",
-                            delta,
+                            prev_str,
+                            f"Bid/Cover {prev_str}" if btc else "Treasury Auction",
+                            "neutral",
+                            "released",
+                        ),
+                    )
+                    inserted += 1
+            except Exception as exc:
+                logger.warning("Treasury auctions parse failed: %r", exc)
+        elif isinstance(auc_res, Exception):
+            logger.warning("Treasury auctions fetch failed: %r", auc_res)
+
+        stale_cutoff = (now_utc.date() - timedelta(days=7)).isoformat()
+        conn.execute(
+            "DELETE FROM economic_events WHERE id LIKE 'ff_%' AND event_date < ?",
+            (stale_cutoff,),
+        )
+        conn.commit()
+    except Exception as exc:
+        logger.warning("fetch_live_calendar DB error: %r", exc)
+    finally:
+        conn.close()
+    return inserted
+
+
+async def fetch_live_macro_bls() -> int:
+    """Fetch official BLS v1 US macro series, ECB Eurozone data, and US Treasury monthly statement without API keys."""
+    series_meta = {
+        "LNS14000000": ("US Unemployment Rate (BLS)", "%", "Economy"),
+        "CUSR0000SA0": ("US CPI-U All Items Index (BLS)", "", "Economy"),
+        "CUSR0000SA0L1E": ("US Core CPI ex Food & Energy (BLS)", "", "Economy"),
+        "CES0000000001": ("US Total Nonfarm Payrolls (K, BLS)", "K", "Economy"),
+        "CES0500000003": ("US Avg Hourly Earnings ($/hr, BLS)", "", "Economy"),
+        "LNS11300000": ("US Labor Force Participation (BLS)", "%", "Economy"),
+        "WPUFD49207": ("US PPI Final Demand Index (BLS)", "", "Economy"),
+        "LNS12300060": ("US Prime-Age Emp-Pop Ratio (BLS)", "%", "Economy"),
+        "EIUIR": ("US Import Price Index (BLS)", "", "Economy"),
+        "EIUIQ": ("US Export Price Index (BLS)", "", "Economy"),
+    }
+    updated = 0
+    async with httpx.AsyncClient(timeout=8.0, headers={"User-Agent": "TapePulseWire/1.0"}) as client:
+        bls_res, ecb_hicp_res, ecb_rate_res, mts_res = await asyncio.gather(
+            client.post("https://api.bls.gov/publicAPI/v1/timeseries/data/", json={"seriesid": list(series_meta.keys())}),
+            client.get("https://data-api.ecb.europa.eu/service/data/ICP/M.U2.N.000000.4.ANR?lastNObservations=2&format=jsondata"),
+            client.get("https://data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.MRR_FR.LEV?lastNObservations=2&format=jsondata"),
+            client.get("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/mts/mts_table_1?sort=-record_date&page[size]=2"),
+            return_exceptions=True,
+        )
+
+    conn = get_conn()
+    try:
+        if not isinstance(bls_res, Exception) and bls_res.status_code == 200:
+            try:
+                payload = bls_res.json()
+                if payload.get("status") == "REQUEST_SUCCEEDED":
+                    for s in payload.get("Results", {}).get("series", []):
+                        sid = s.get("seriesID")
+                        rows = s.get("data", [])
+                        if sid not in series_meta or len(rows) < 2:
+                            continue
+                        label, unit, cat = series_meta[sid]
+                        cur, prev = rows[0], rows[1]
+                        cur_v, prev_v = float(cur["value"]), float(prev["value"])
+                        diff = cur_v - prev_v
+                        delta = f"{diff:+.2f}{unit} vs prior" if abs(diff) > 1e-6 else "Unchanged"
+                        period_label = f"{cur.get('periodName', '')} {cur.get('year', '')}".strip()
+                        release_id = f"bls_{sid}"
+                        existing = conn.execute(
+                            "SELECT release_at FROM live_releases WHERE id = ?", (release_id,)
+                        ).fetchone()
+                        rel_iso = existing["release_at"] if existing else datetime.now(timezone.utc).isoformat()
+                        conn.execute(
+                            """
+                            INSERT OR REPLACE INTO live_releases (
+                                id, indicator, country, category, release_at, actual,
+                                forecast, previous, delta_text, impact, status
+                            ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                            """,
+                            (
+                                release_id,
+                                f"{label} ({period_label})",
+                                "US",
+                                cat,
+                                rel_iso,
+                                f"{cur['value']}{unit}",
+                                "—",
+                                f"{prev['value']}{unit}",
+                                delta,
+                                "neutral",
+                                "released",
+                            ),
+                        )
+                        updated += 1
+            except Exception as exc:
+                logger.warning("BLS macro parse failed: %r", exc)
+        elif isinstance(bls_res, Exception):
+            logger.warning("BLS macro fetch failed: %r", bls_res)
+
+        for eid, label, cat, resp in (
+            ("ecb_hicp", "Eurozone HICP Inflation YoY (ECB)", "Economy", ecb_hicp_res),
+            ("ecb_mrr", "ECB Main Refinancing Rate", "Central banks", ecb_rate_res),
+        ):
+            if isinstance(resp, Exception) or resp.status_code != 200:
+                continue
+            try:
+                j = resp.json()
+                series_map = j.get("dataSets", [{}])[0].get("series", {})
+                first_series = next(iter(series_map.values()), {})
+                obs = first_series.get("observations", {})
+                ordered = sorted((int(k), float(v[0])) for k, v in obs.items() if v and v[0] is not None)
+                if not ordered:
+                    continue
+                cur_val = ordered[-1][1]
+                prev_val = ordered[-2][1] if len(ordered) >= 2 else cur_val
+                diff = cur_val - prev_val
+                delta = f"{diff:+.2f}% vs prior" if abs(diff) > 1e-6 else "Unchanged"
+                existing = conn.execute("SELECT release_at FROM live_releases WHERE id = ?", (eid,)).fetchone()
+                rel_iso = existing["release_at"] if existing else datetime.now(timezone.utc).isoformat()
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO live_releases (
+                        id, indicator, country, category, release_at, actual,
+                        forecast, previous, delta_text, impact, status
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (eid, label, "EU", cat, rel_iso, f"{cur_val:.2f}%", "—", f"{prev_val:.2f}%", delta, "neutral", "released"),
+                )
+                updated += 1
+            except Exception as exc:
+                logger.warning("ECB %s parse failed: %r", eid, exc)
+
+        if not isinstance(mts_res, Exception) and mts_res.status_code == 200:
+            try:
+                mts_rows = mts_res.json().get("data", [])
+                for row in mts_rows:
+                    amt_raw = _to_float(row.get("current_month_gross_rcpt_amt") or row.get("current_month_deficit_surplus_amt"))
+                    rec_date = row.get("record_date")
+                    if amt_raw is None or not rec_date:
+                        continue
+                    amt_b = amt_raw / 1e9
+                    conn.execute(
+                        """
+                        INSERT OR REPLACE INTO live_releases (
+                            id, indicator, country, category, release_at, actual,
+                            forecast, previous, delta_text, impact, status
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            "ust_mts_latest",
+                            f"US Monthly Treasury Statement ({rec_date})",
+                            "US",
+                            "Economy",
+                            f"{rec_date}T19:00:00+00:00",
+                            f"${amt_b:,.1f}B",
+                            "—",
+                            "—",
+                            "Official US Treasury",
                             "neutral",
                             "released",
                         ),
                     )
                     updated += 1
-                conn.commit()
-            finally:
-                conn.close()
-        except Exception:
-            pass
+                    break
+            except Exception as exc:
+                logger.warning("US Treasury MTS parse failed: %r", exc)
+
+        conn.commit()
+    except Exception as exc:
+        logger.warning("fetch_live_macro_bls DB error: %r", exc)
+    finally:
+        conn.close()
     return updated
 
 

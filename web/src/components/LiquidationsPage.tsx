@@ -259,7 +259,10 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
                       border: '1px solid var(--border-strong)',
                       borderRadius: 10,
                       fontSize: 12,
+                      color: 'var(--text-primary)',
                     }}
+                    itemStyle={{ color: 'var(--text-primary)' }}
+                    labelStyle={{ color: 'var(--text-secondary)' }}
                   />
                 </Treemap>
               </ResponsiveContainer>
@@ -344,7 +347,9 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
                     <YAxis tickFormatter={(v) => formatCompactUsd(v)} tick={{ fill: 'var(--text-muted)', fontSize: 10 }} />
                     <Tooltip
                       formatter={(val: unknown) => formatCompactUsd(Number(val))}
-                      contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }}
+                      contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12, color: 'var(--text-primary)' }}
+                      itemStyle={{ color: 'var(--text-primary)' }}
+                      labelStyle={{ color: 'var(--text-secondary)' }}
                     />
                     {showLongs && <Bar dataKey="longs" stackId="a" fill="#10b981" radius={[2, 2, 0, 0]} />}
                     {showShorts && <Bar dataKey="shorts" stackId="a" fill="#f43f5e" radius={[2, 2, 0, 0]} />}
@@ -372,7 +377,9 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
                     <YAxis tickFormatter={(v) => formatCompactUsd(v)} tick={{ fill: 'var(--text-muted)', fontSize: 10 }} />
                     <Tooltip
                       formatter={(val: unknown) => formatCompactUsd(Number(val))}
-                      contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }}
+                      contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12, color: 'var(--text-primary)' }}
+                      itemStyle={{ color: 'var(--text-primary)' }}
+                      labelStyle={{ color: 'var(--text-secondary)' }}
                     />
                     <Area isAnimationActive={false} type="monotone" dataKey="total" stroke="#38bdf8" strokeWidth={2} fill="url(#liqGrad)" />
                   </AreaChart>

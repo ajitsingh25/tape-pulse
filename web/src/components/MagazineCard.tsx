@@ -1,7 +1,8 @@
 import { useState, type MouseEvent } from 'react'
-import { Bookmark, ExternalLink, Share2, Sparkles } from 'lucide-react'
+import { Bookmark, ExternalLink, Sparkles } from 'lucide-react'
 import { formatAge } from '../api'
 import { AskInMenu } from './AskInMenu'
+import { AlertShareMenu } from './ShareMenu'
 import { estimateReadMinutes } from '../lib/forYou'
 import type { AlertItem } from '../types'
 
@@ -30,7 +31,7 @@ export function LeadStoryCard({
   onFilterCountry,
   onFilterTicker,
   onToggleSave,
-  onShare,
+  onShare: _onShare,
   onNotify,
 }: CardProps) {
   const [imgError, setImgError] = useState(false)
@@ -135,14 +136,7 @@ export function LeadStoryCard({
               <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-current' : ''}`} />
             </button>
             {showShare && (
-              <button
-                type="button"
-                onClick={(e) => onShare(e, item)}
-                aria-label={`Share ${item.title}`}
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <Share2 className="h-4 w-4" />
-              </button>
+              <AlertShareMenu alertId={item.id} title={item.title} onNotify={onNotify} size="md" />
             )}
             <AskInMenu item={item} onNotify={onNotify} compact />
             <a
@@ -211,7 +205,7 @@ export function MagazineCard({
   onFilterCountry,
   onFilterTicker,
   onToggleSave,
-  onShare,
+  onShare: _onShare,
   onNotify,
 }: CardProps) {
   const [imgError, setImgError] = useState(false)
@@ -349,14 +343,7 @@ export function MagazineCard({
               <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
             </button>
             {showShare && (
-              <button
-                type="button"
-                onClick={(e) => onShare(e, item)}
-                aria-label={`Share ${item.title}`}
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <Share2 className="h-3.5 w-3.5" />
-              </button>
+              <AlertShareMenu alertId={item.id} title={item.title} onNotify={onNotify} size="sm" />
             )}
             <AskInMenu item={item} onNotify={onNotify} compact />
             <a

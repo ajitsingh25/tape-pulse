@@ -402,6 +402,13 @@ def test_signed_tokens_and_auth_validation(client: TestClient) -> None:
     norm = normalize_pg_url(raw_pg)
     assert "%25U%24c%26d@" in norm
 
+    # Dynamic OpenGraph share page includes story title and news image
+    og_res = client.get("/share/alert/NB1Ohes")
+    assert og_res.status_code == 200
+    assert 'property="og:image"' in og_res.text
+    assert 'name="twitter:image"' in og_res.text
+    assert "NB1Ohes" in og_res.text
+
     # Conviction endpoint works
     conv_res = client.get("/api/conviction")
     assert conv_res.status_code == 200

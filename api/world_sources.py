@@ -228,10 +228,37 @@ def parse_polymarket_events(events: list[dict[str, Any]], max_items: int = 8) ->
     return out
 
 
+async def _fetch_polymarket_markets(client: httpx.AsyncClient) -> list[dict[str, Any]]:
+    """Fetch top non-sports Polymarket events across economy, finance, politics, and crypto."""
+    tags = ("economy", "finance", "politics", "crypto")
+    urls = [
+        f"https://gamma-api.polymarket.com/events?closed=false&active=true&archived=false&order=volume24hr&ascending=false&limit=20&tag_slug={tag}"
+        for tag in tags
+    ]
+    responses = await asyncio.gather(*(client.get(u) for u in urls), return_exceptions=True)
+    seen_ids: set[str] = set()
+    merged: list[dict[str, Any]] = []
+    for resp in responses:
+        if isinstance(resp, Exception) or resp.status_code != 200:
+            continue
+        try:
+            parsed = parse_polymarket_events(resp.json(), max_items=10)
+        except Exception:
+            continue
+        for item in parsed:
+            mid = str(item.get("id") or item.get("title") or "")
+            if not mid or mid in seen_ids:
+                continue
+            seen_ids.add(mid)
+            merged.append(item)
+    merged.sort(key=lambda m: float(m.get("volume_24h") or 0.0), reverse=True)
+    return merged[:20]
+
+
 async def fetch_world_signals_payload() -> dict[str, Any]:
     client_headers = {"User-Agent": "Mozilla/5.0 TapePulse/2.0"}
     async with httpx.AsyncClient(timeout=6.0, follow_redirects=True, headers=client_headers) as client:
-        poly_task = client.get("https://gamma-api.polymarket.com/events?closed=false&active=true&archived=false&order=volume24hr&ascending=false&limit=10")
+        poly_task = _fetch_polymarket_markets(client)
         usgs_task = client.get("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson")
         cg_task = client.get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=tether,usd-coin,dai")
         cf_task = client.get("https://www.cloudflarestatus.com/api/v2/status.json")
@@ -245,12 +272,7 @@ async def fetch_world_signals_payload() -> dict[str, Any]:
             return_exceptions=True
         )
 
-    polymarket_markets = []
-    if not isinstance(res[0], Exception) and res[0].status_code == 200:
-        try:
-            polymarket_markets = parse_polymarket_events(res[0].json())
-        except Exception:
-            pass
+    polymarket_markets = res[0] if isinstance(res[0], list) else []
 
     earthquakes = []
     if not isinstance(res[1], Exception) and res[1].status_code == 200:

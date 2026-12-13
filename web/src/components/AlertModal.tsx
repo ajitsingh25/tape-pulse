@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowUpRight, Bell, Bookmark, ChevronLeft, ChevronRight, ExternalLink, EyeOff, Globe, Minus, Scale, Share2, Sparkles, Volume2, X } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Bell, Bookmark, ChevronLeft, ChevronRight, ExternalLink, EyeOff, Globe, Minus, Scale, Sparkles, Volume2, X } from 'lucide-react'
 import { api, formatAge } from '../api'
 import { loadMutedSources, saveMutedSources } from '../lib/forYou'
 import { isSaved, toggleSaved } from '../lib/savedAlerts'
@@ -12,6 +12,7 @@ import type {
 import { AiFollowupBox } from './AiFollowupBox'
 import { AskInMenu } from './AskInMenu'
 import { ModalDialog } from './ModalDialog'
+import { AlertShareMenu } from './ShareMenu'
 
 interface AlertModalProps {
   alertId: string | null
@@ -101,16 +102,6 @@ export function AlertModal({
     setBookmarked(alert ? isSaved(alert.id) : false)
   }, [alert])
 
-  const handleShare = async () => {
-    if (!alert) return
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/alert/${alert.id}`)
-    } catch {
-      // ignore
-    }
-    onNotify('Copied alert link')
-  }
-
   return (
     <ModalDialog
       open={Boolean(alertId)}
@@ -185,14 +176,7 @@ export function AlertModal({
             >
               <Bookmark className={`h-4 w-4 ${bookmarked ? 'fill-current' : ''}`} />
             </button>
-            <button
-              type="button"
-              onClick={handleShare}
-              aria-label="Share alert"
-              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-            >
-              <Share2 className="h-4 w-4" />
-            </button>
+            {alert && <AlertShareMenu alertId={alert.id} title={alert.title} onNotify={onNotify} size="md" />}
             <button
               type="button"
               onClick={onClose}

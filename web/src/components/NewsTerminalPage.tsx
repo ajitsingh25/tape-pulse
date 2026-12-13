@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } fr
 import {
   Bookmark,
   Compass,
-  Database,
   Flame,
   Globe,
   HelpCircle,
@@ -11,7 +10,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Share2,
   SlidersHorizontal,
   Sparkles,
   TrendingUp,
@@ -25,6 +23,7 @@ import { loadMutedSources, rankForYou, recordEngagement, saveMutedSources } from
 import { loadSaved, SAVED_CHANGED_EVENT, toggleSaved } from '../lib/savedAlerts'
 import { AiFollowupBox } from './AiFollowupBox'
 import { AdSlot } from './AdSlot'
+import { AlertShareMenu } from './ShareMenu'
 import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { ModalDialog } from './ModalDialog'
 import { Pulse30dModal } from './Pulse30dModal'
@@ -772,18 +771,6 @@ export function NewsTerminalPage({
                 <span>30d Topic Pulse</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  api.trackEvent('sources_open', '/')
-                  setShowCatalog(true)
-                }}
-                className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-              >
-                <Database className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                <span>785 Sources</span>
-              </button>
-
               <div className="flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
                 {([
                   { key: 'polymarket', label: 'Polymarket' },
@@ -1185,16 +1172,7 @@ export function NewsTerminalPage({
                         <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
                       </button>
                       {settings.show_share && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={(e) => handleShare(e, item)}
-                            aria-label={`Share ${item.title}`}
-                            className="rounded-lg p-1.5 text-[var(--text-muted)] opacity-70 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] group-hover:opacity-100 cursor-pointer"
-                          >
-                            <Share2 className="h-3.5 w-3.5" />
-                          </button>
-                        </>
+                        <AlertShareMenu alertId={item.id} title={item.title} onNotify={onNotify} size="sm" />
                       )}
                     </div>
                   </article>

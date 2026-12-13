@@ -25,8 +25,8 @@ const SITE_ORIGIN = 'https://tape-pulse.vercel.app'
 
 const ROUTE_SEO: Record<RouteKey, { title: string; description: string; path: string }> = {
   terminal: {
-    title: 'TapePulse — Real-Time Market & Macro Wire',
-    description: 'Real-time financial news terminal: global macro and crypto wire, economic calendar, live releases, liquidation heatmap and AI market briefs.',
+    title: 'TapePulse — Real-Time Global News & Market Intelligence',
+    description: 'Real-time global news wire from 84 verified sources around the world, plus economic calendars, live releases, liquidation heatmaps, and AI market briefs.',
     path: '/',
   },
   playbook: {

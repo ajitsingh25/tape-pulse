@@ -165,10 +165,13 @@ async def _warm_short_summaries(limit: int = 10) -> None:
 async def _background_loop(stop_event: asyncio.Event) -> None:
     if os.environ.get("TAPE_PULSE_DISABLE_BG") == "1":
         return
-    # Phase 1 (fast boot): fetch top 16 Tier-1 feeds + live tickers first so stories appear in ~2-3s
+    # Phase 1 (fast boot): fetch top 16 Tier-1 feeds + live tickers + calendar + macro releases + world signals in ~2-3s
     fast = await asyncio.gather(
         fetch_live_rss(ws_manager.broadcast, limit_feeds=16, offset_feeds=0),
         fetch_live_market_pulse(),
+        fetch_live_calendar(),
+        fetch_live_macro_bls(),
+        fetch_live_world_signals(),
         return_exceptions=True,
     )
     for outcome in fast:
@@ -176,12 +179,9 @@ async def _background_loop(stop_event: asyncio.Event) -> None:
             logger.warning("fast boot fetch failed: %r", outcome)
     _touch_heartbeat()
 
-    # Phase 2: backfill remaining feeds, calendar, BLS, and world signals without blocking fast boot
+    # Phase 2: backfill remaining RSS feeds without blocking fast boot
     initial = await asyncio.gather(
         fetch_live_rss(ws_manager.broadcast, offset_feeds=16),
-        fetch_live_calendar(),
-        fetch_live_macro_bls(),
-        fetch_live_world_signals(),
         return_exceptions=True,
     )
     for outcome in initial:
@@ -228,6 +228,12 @@ async def lifespan(_app: FastAPI):
     try:
         init_db(conn)
         if is_dev_mode() or os.environ.get("TAPE_PULSE_SEED_DEMO") == "1":
+            seed_all(conn)
+        elif (
+            conn.execute("SELECT COUNT(*) FROM economic_events").fetchone()[0] == 0
+            or conn.execute("SELECT COUNT(*) FROM live_releases").fetchone()[0] == 0
+        ):
+            # Ensure calendar & releases never boot empty even if external APIs rate-limit.
             seed_all(conn)
     finally:
         conn.close()
@@ -1789,12 +1795,67 @@ async def mcp_endpoint(request: Request, session_token: str | None = Depends(_ex
     )
 
 
+@app.get("/share/alert/{alert_id}")
+def share_alert_og(alert_id: str) -> Response:
+    """Serve dynamic OpenGraph / Twitter Card HTML with the story's own news image, then redirect humans to the SPA."""
+    from html import escape
+    from api.stock_images import pick_fallback
+
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id, title, summary, category, source_name, image_url FROM alerts WHERE id = ?",
+            (alert_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    target_url = f"https://tape-pulse.vercel.app/alert/{escape(alert_id)}"
+    if not row:
+        title = "TapePulse — Real-Time Global News & Market Intelligence"
+        desc = "Real-time global news wire from 84 verified sources around the world."
+        img = "https://tape-pulse.vercel.app/og.png"
+    else:
+        title = f"{row['title']} — {row['source_name']} | TapePulse"
+        desc = (row["summary"] or row["title"])[:200]
+        raw_img = normalize_image_url(row["image_url"] or "")
+        if not raw_img:
+            fb = pick_fallback(row["category"], row["id"])
+            raw_img = fb["url"] if fb else ""
+        img = raw_img or "https://tape-pulse.vercel.app/og.png"
+
+    html_body = f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{escape(title)}</title>
+  <meta name="description" content="{escape(desc)}" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="TapePulse" />
+  <meta property="og:title" content="{escape(title)}" />
+  <meta property="og:description" content="{escape(desc)}" />
+  <meta property="og:image" content="{escape(img)}" />
+  <meta property="og:url" content="{target_url}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{escape(title)}" />
+  <meta name="twitter:description" content="{escape(desc)}" />
+  <meta name="twitter:image" content="{escape(img)}" />
+  <meta http-equiv="refresh" content="0;url={target_url}" />
+</head>
+<body>
+  <p>Redirecting to <a href="{target_url}">TapePulse</a>…</p>
+  <script>window.location.replace("{target_url}");</script>
+</body>
+</html>"""
+    return Response(content=html_body, media_type="text/html; charset=utf-8")
+
+
 @app.get("/llms.txt")
 def get_llms_txt() -> Response:
     """Machine-readable API & feed guide for AI agents (Kiwi News / llms.txt convention)."""
     body = (
-        "# TapePulse — Real-Time Market & Macro Wire\n\n"
-        "> Real-time financial news terminal, economic calendar, live macro releases, "
+        "# TapePulse — Real-Time Global News & Market Intelligence\n\n"
+        "> Real-time global news wire from 84 verified sources around the world, economic calendar, live macro releases, "
         "crypto liquidations, Bitcoin halving, global sovereign debt tracker, and OSINT risk signals.\n\n"
         "## Agentic MCP & Pro API Access\n"
         "- `GET /mcp/tools` — Free discovery of all TapePulse MCP tools\n"
