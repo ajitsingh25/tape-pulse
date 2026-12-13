@@ -139,6 +139,8 @@ _SOURCE_DEFAULT_COUNTRY: dict[str, str] = {
     "FRANCE24": "Europe",
     "ECB PRESS": "Europe",
     "BBC BIZ": "United Kingdom",
+    "FOX NEWS": "United States",
+    "TELEGRAPH": "United Kingdom",
     "FT": "United Kingdom",
     "BOE NEWS": "United Kingdom",
     "SKY WORLD": "United Kingdom",

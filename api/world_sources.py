@@ -104,6 +104,10 @@ WORLDMONITOR_RSS_FEEDS: list[tuple[str, str, str, str]] = [
     ("KIWI NEWS", "news.kiwistand.com", "Crypto", "https://news.kiwistand.com/new.xml"),
     ("LOBSTERS", "lobste.rs", "Tech", "https://lobste.rs/rss"),
     ("LEMMY WORLD", "lemmy.world", "Politics", "https://lemmy.world/feeds/c/worldnews.xml?sort=Hot"),
+    # Verified Dec 2026: Fox's official RSS is live; Telegraph blocks direct RSS
+    # (402), so its Google News site feed is used like the other wire-backed sources.
+    ("FOX NEWS", "foxnews.com", "Politics", "https://moxie.foxnews.com/google-publisher/latest.xml"),
+    ("TELEGRAPH", "telegraph.co.uk", "Politics", "https://news.google.com/rss/search?q=site:telegraph.co.uk+when:1d&hl=en-US&gl=US&ceid=US:en"),
 ]
 
 YAHOO_MACROS = [
