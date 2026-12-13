@@ -302,7 +302,8 @@ async def fetch_live_rss(
             conn = get_conn()
             try:
                 recent_rows = conn.execute(
-                    "SELECT id, title FROM alerts ORDER BY published_at DESC LIMIT 120"
+                    "SELECT id, title FROM alerts WHERE published_at >= ? ORDER BY published_at DESC LIMIT 800",
+                    ((datetime.now(timezone.utc) - timedelta(hours=12)).isoformat(),),
                 ).fetchall()
                 recent_clusters = [(r["id"], title_tokens(r["title"])) for r in recent_rows]
 
