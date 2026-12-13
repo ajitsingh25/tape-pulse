@@ -102,10 +102,15 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
   const [showShorts, setShowShorts] = useState(true)
   const [fullscreenHeatmap, setFullscreenHeatmap] = useState(false)
   const [data, setData] = useState<LiquidationsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
   const requestIdRef = useRef(0)
 
   useEffect(() => {
     const requestId = ++requestIdRef.current
+    setLoading(true)
+    setError(null)
     api
       .getLiquidations({
         window: windowKey,
@@ -115,10 +120,16 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
       })
       .then((res) => {
         // Ignore a slow older response that resolves after a newer request.
-        if (requestId === requestIdRef.current) setData(res)
+        if (requestId !== requestIdRef.current) return
+        setData(res)
+        setLoading(false)
       })
-      .catch(() => {})
-  }, [windowKey, minUsd, groupBy, minuteBucket])
+      .catch((e) => {
+        if (requestId !== requestIdRef.current) return
+        setError(e instanceof Error ? e.message : 'Failed to load liquidations')
+        setLoading(false)
+      })
+  }, [windowKey, minUsd, groupBy, minuteBucket, reloadNonce])
 
   const kpis = data?.kpis
   const mergedStream = (() => {
@@ -132,6 +143,28 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Crypto Liquidations Heatmap</h1>
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3 text-xs">
+          <span className="text-[var(--danger)]">Liquidations unavailable: {error}</span>
+          <button
+            type="button"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="rounded-full border border-[var(--border-strong)] px-3 py-1 font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {loading && !data && (
+        <div className="animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-8 text-center text-xs text-[var(--text-muted)]">
+          Loading liquidations…
+        </div>
+      )}
+      {data && !loading && (data.kpis?.count ?? 0) === 0 && (
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 text-center text-xs text-[var(--text-muted)]">
+          No liquidations in this window yet.
+        </div>
+      )}
       {/* Top KPI + Timeframe Strip */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-4">
         <div className="flex flex-wrap items-center gap-6">
@@ -391,7 +424,7 @@ export function LiquidationsPage({ isPro, liveLiquidations, onOpenPro }: Liquida
           {/* 12 Exchanges Breakdown */}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden">
             <div className="border-b border-[var(--border-subtle)] px-4 py-3">
-              <h2 className="text-sm font-bold text-[var(--text-primary)]">Liquidations by Exchange (12 Venues)</h2>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">Liquidations by Exchange</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">

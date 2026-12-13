@@ -223,7 +223,7 @@ export function SettingsModal({
 
         {tab === 'liquidations' && (
           <div className="space-y-3 text-xs text-[var(--text-secondary)]">
-            <p>Crypto Liquidations aggregates real-time forced closures across 12 perpetual futures venues.</p>
+            <p>Crypto Liquidations aggregates real-time forced closures from the OKX and Bybit perpetual futures streams.</p>
             <ToggleRow
               label="Enable real-time stream (Pro)"
               desc="Remove the 5-minute stream delay and unlock custom liquidation timeframes."

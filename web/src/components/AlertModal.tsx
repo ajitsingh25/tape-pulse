@@ -266,7 +266,7 @@ export function AlertModal({
                   <button
                     type="button"
                     onClick={() => {
-                      const shareUrl = `https://tapepulse-api.onrender.com/share/alert/${alert.id}`
+                      const shareUrl = `${window.location.origin}/alert/${alert.id}`
                       const summaryText = (alert.short || alert.summary || alert.title).slice(0, 220)
                       const thread = `1/ BREAKING: ${alert.title}\n\n2/ Why it matters: ${summaryText}\n\n3/ Source: ${alert.source_name} (${alert.category}) · Live wire: ${shareUrl}`
                       navigator.clipboard?.writeText(thread).then(() => onNotify('Copied X thread draft')).catch(() => onNotify('Copy failed'))

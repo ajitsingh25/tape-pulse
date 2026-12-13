@@ -157,7 +157,7 @@ export function EconomicCalendarPage() {
     const daysInMonth = lastDay.getDate()
     const startingDayOfWeek = firstDay.getDay() // 0 = Sun
 
-    const days: { dateStr: string; dayNum: number; isCurrentMonth: boolean; hasEvent: boolean }[] = []
+    const days: { dateStr: string; dayNum: number; isCurrentMonth: boolean; hasEvent: boolean; maxImportance: number }[] = []
 
     // Previous month padding
     const prevMonthLastDay = new Date(currentYear, currentMonth, 0).getDate()
@@ -166,14 +166,16 @@ export function EconomicCalendarPage() {
       const m = currentMonth === 0 ? 11 : currentMonth - 1
       const y = currentMonth === 0 ? currentYear - 1 : currentYear
       const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`
-      days.push({ dateStr, dayNum, isCurrentMonth: false, hasEvent: false })
+      days.push({ dateStr, dayNum, isCurrentMonth: false, hasEvent: false, maxImportance: 0 })
     }
 
     // Current month days
     for (let i = 1; i <= daysInMonth; i++) {
       const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`
-      const hasEvent = events.some((ev) => ev.event_date === dateStr)
-      days.push({ dateStr, dayNum: i, isCurrentMonth: true, hasEvent })
+      const dayEvents = events.filter((ev) => ev.event_date === dateStr)
+      const hasEvent = dayEvents.length > 0
+      const maxImportance = dayEvents.reduce((m, ev) => Math.max(m, ev.importance || 0), 0)
+      days.push({ dateStr, dayNum: i, isCurrentMonth: true, hasEvent, maxImportance })
     }
 
     // Next month padding to fill 35 or 42 grid slots
@@ -183,7 +185,7 @@ export function EconomicCalendarPage() {
       const m = currentMonth === 11 ? 0 : currentMonth + 1
       const y = currentMonth === 11 ? currentYear + 1 : currentYear
       const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`
-      days.push({ dateStr, dayNum: i, isCurrentMonth: false, hasEvent: false })
+      days.push({ dateStr, dayNum: i, isCurrentMonth: false, hasEvent: false, maxImportance: 0 })
     }
 
     return days
@@ -386,6 +388,31 @@ export function EconomicCalendarPage() {
                                 <Globe className="w-3 h-3" />
                                 {ev.country}
                               </span>
+                              <span
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold"
+                                style={{
+                                  color:
+                                    ev.importance >= 85
+                                      ? 'var(--danger)'
+                                      : ev.importance >= 70
+                                      ? 'var(--amber)'
+                                      : 'var(--text-muted)',
+                                }}
+                                title={`Impact score ${ev.importance}/100`}
+                              >
+                                <span
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{
+                                    backgroundColor:
+                                      ev.importance >= 85
+                                        ? 'var(--danger)'
+                                        : ev.importance >= 70
+                                        ? 'var(--amber)'
+                                        : 'var(--text-muted)',
+                                  }}
+                                />
+                                {ev.importance}
+                              </span>
                               {ev.is_live_release && (
                                 <span
                                   className="flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full animate-pulse"
@@ -486,7 +513,15 @@ export function EconomicCalendarPage() {
                     {d.hasEvent && (
                       <span
                         className="absolute bottom-1 w-1 h-1 rounded-full"
-                        style={{ backgroundColor: isSelected ? 'var(--accent-bright)' : 'var(--accent)' }}
+                        style={{
+                          backgroundColor: isSelected
+                            ? 'var(--accent-bright)'
+                            : d.maxImportance >= 85
+                            ? 'var(--danger)'
+                            : d.maxImportance >= 70
+                            ? 'var(--amber)'
+                            : 'var(--accent)',
+                        }}
                       />
                     )}
                   </button>

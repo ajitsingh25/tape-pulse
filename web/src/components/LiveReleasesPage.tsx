@@ -43,6 +43,33 @@ const FAQS = [
   }
 ]
 
+/** Parse "90K", "3.00%", "7.44M" into a number; null when not numeric. */
+function parseNumeric(value: string): number | null {
+  if (!value) return null
+  const match = value.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/)
+  if (!match) return null
+  const n = parseFloat(match[0])
+  if (!Number.isFinite(n)) return null
+  const unit = value.toUpperCase()
+  if (unit.includes('B')) return n * 1e9
+  if (unit.includes('M')) return n * 1e6
+  if (unit.includes('K')) return n * 1e3
+  return n
+}
+
+/** Actual vs forecast: "+0.30pp (+12.5%)"; null when either side isn't numeric. */
+function formatSurprise(actual: string, forecast: string): string | null {
+  const a = parseNumeric(actual)
+  const f = parseNumeric(forecast)
+  if (a === null || f === null) return null
+  const diff = a - f
+  if (Math.abs(diff) < 1e-9) return 'in line'
+  const unit = /%/.test(forecast) ? 'pp' : /K/i.test(forecast) ? 'K' : /M/i.test(forecast) ? 'M' : /B/i.test(forecast) ? 'B' : ''
+  const scaled = unit === 'K' ? diff / 1e3 : unit === 'M' ? diff / 1e6 : unit === 'B' ? diff / 1e9 : diff
+  const pct = f !== 0 ? ` (${diff > 0 ? '+' : ''}${((diff / Math.abs(f)) * 100).toFixed(1)}%)` : ''
+  return `${scaled > 0 ? '+' : ''}${scaled.toFixed(2)}${unit}${pct}`
+}
+
 function formatReleaseTime(iso: string): string {
   const dt = new Date(iso)
   if (Number.isNaN(dt.getTime())) return iso
@@ -338,6 +365,16 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
                         ) : (
                           <span style={{ color: 'var(--text-muted)' }}>—</span>
                         )}
+                        {(() => {
+                          const surprise = formatSurprise(item.actual, item.forecast)
+                          if (!surprise) return null
+                          const tone = surprise.startsWith('+') ? 'var(--up)' : surprise.startsWith('-') ? 'var(--danger)' : 'var(--text-muted)'
+                          return (
+                            <div className="mt-1 font-mono text-[11px]" style={{ color: tone }}>
+                              vs FCST {surprise}
+                            </div>
+                          )
+                        })()}
                       </td>
                       <td className="p-3 text-center">
                         <span

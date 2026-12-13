@@ -264,14 +264,23 @@ export function App() {
     let ws: WebSocket | null = null
     let closed = false
 
+    let attempt = 0
     const connect = () => {
       if (closed) return
       setWsStatus('connecting')
       ws = new WebSocket(wsUrl)
-      ws.onopen = () => setWsStatus('connected')
+      ws.onopen = () => {
+        attempt = 0
+        setWsStatus('connected')
+      }
       ws.onclose = () => {
         setWsStatus('offline')
-        if (!closed) window.setTimeout(connect, 4000)
+        if (!closed) {
+          // Exponential backoff (2s → 30s) instead of hammering a down backend.
+          const delay = Math.min(30_000, 2000 * 2 ** attempt)
+          attempt += 1
+          window.setTimeout(connect, delay)
+        }
       }
       ws.onerror = () => setWsStatus('offline')
       ws.onmessage = (evt) => {

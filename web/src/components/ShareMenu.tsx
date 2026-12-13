@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link2, Share2 } from 'lucide-react'
-import { API_BASE } from '../api'
 
 const SITE_URL = 'https://tape-pulse.vercel.app/'
-const DEFAULT_SHARE_ORIGIN = API_BASE || 'https://tapepulse-api.onrender.com'
 
 export function getAlertShareUrl(alertId: string): string {
-  return `${DEFAULT_SHARE_ORIGIN}/share/alert/${encodeURIComponent(alertId)}`
+  // Always share the public site URL, never the API host.
+  const origin = typeof window !== 'undefined' && /^https?:/.test(window.location.origin)
+    ? window.location.origin
+    : SITE_URL.replace(/\/$/, '')
+  return `${origin}/alert/${encodeURIComponent(alertId)}`
 }
 
 /** Header share affordance for the site itself: X, LinkedIn or copy link. */

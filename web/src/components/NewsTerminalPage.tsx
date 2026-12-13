@@ -177,6 +177,8 @@ export function NewsTerminalPage({
   const [loading, setLoading] = useState(() => alerts.length === 0)
   const [feedError, setFeedError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
+  const silentRefreshRef = useRef(false)
+  const emptyRetriesRef = useRef(0)
   const [limit, setLimit] = useState(20)
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -239,10 +241,12 @@ export function NewsTerminalPage({
       return
     }
     let cancelled = false
+    const silent = silentRefreshRef.current
+    silentRefreshRef.current = false
     if (alerts.length === 0) setLoading(true)
     setFeedError(null)
     // A filter change invalidates the previous page chain.
-    setNextCursor(null)
+    if (!silent) setNextCursor(null)
     const runFetch = () => {
       api
         .getAlerts({
@@ -259,9 +263,18 @@ export function NewsTerminalPage({
         })
         .then((res) => {
           if (cancelled) return
-          setAlerts(res.items)
+          if (silent) {
+            // Background refresh: merge new stories on top, keep loaded pages.
+            setAlerts((prev) => {
+              const seen = new Set(prev.map((a) => a.id))
+              return [...res.items.filter((a) => !seen.has(a.id)), ...prev]
+            })
+          } else {
+            setAlerts(res.items)
+            setNextCursor(res.next_cursor ?? null)
+            emptyRetriesRef.current = 0
+          }
           setTotal(res.total)
-          setNextCursor(res.next_cursor ?? null)
           setAnonGated(res.anon_gated)
           setDelayedMin(res.delayed_minutes)
           setHiddenRtCount(res.hidden_realtime_count)
@@ -287,6 +300,29 @@ export function NewsTerminalPage({
       if (timer !== undefined) window.clearTimeout(timer)
     }
   }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user, reloadNonce])
+
+  // Auto-refresh the REST list so the wire never goes stale without a WebSocket.
+  useEffect(() => {
+    if (activeTab === 'Saved') return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        silentRefreshRef.current = true
+        setReloadNonce((n) => n + 1)
+      }
+    }, 30_000)
+    return () => window.clearInterval(timer)
+  }, [activeTab])
+
+  // Right after a deploy the backend can briefly return an empty wire; retry a few times.
+  useEffect(() => {
+    if (loading || feedError || alerts.length > 0 || activeTab === 'Saved' || query.trim()) return
+    if (emptyRetriesRef.current >= 6) return
+    const timer = window.setTimeout(() => {
+      emptyRetriesRef.current += 1
+      setReloadNonce((n) => n + 1)
+    }, 5000)
+    return () => window.clearTimeout(timer)
+  }, [loading, feedError, alerts.length, activeTab, query])
 
   // Keep the Saved view in sync as bookmarks change, without refetching the wire.
   useEffect(() => {
@@ -1278,7 +1314,11 @@ export function NewsTerminalPage({
             </div>
           ) : mergedAlerts.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <p className="text-sm font-medium text-[var(--text-secondary)]">No stories match this filter.</p>
+              <p className="text-sm font-medium text-[var(--text-secondary)]">
+                {query.trim() || country !== 'All' || minImportance > 50 || activeTab !== 'All'
+                  ? 'No stories match this filter.'
+                  : 'The wire is starting up — stories will appear shortly.'}
+              </p>
               <button
                 type="button"
                 onClick={() => {
