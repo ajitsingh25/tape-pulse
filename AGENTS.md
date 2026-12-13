@@ -3,9 +3,9 @@
 Full-stack financial news terminal, economic calendar, live macro releases, crypto liquidations heatmap, Bitcoin halving tracker, global Debt Tracker, US national debt tracker, prediction markets, and global risk monitors.
 
 ## Architecture
-- **Backend (`api/`):** FastAPI + SQLite (`tape-pulse.db`) + WebSocket `/ws/stream` + background ingestion (`ingestor.py`, `world_sources.py`) on port `8004`.
+- **Backend (`api/`):** FastAPI + SQLite (`tape-pulse.db` wire/market cache) + Supabase Postgres (`api/user_store.py` via `DATABASE_URL`) + WebSocket `/ws/stream` + background ingestion (`ingestor.py`, `world_sources.py`) on port `8004`.
 - **Frontend (`web/`):** React + Vite + TypeScript + Tailwind CSS + Lucide + Recharts on port `5177`, proxying `/api` and `/ws` to `8004`.
-- **System Design:** See `docs/DESIGN.md`.
+- **Design & System Docs:** See `DESIGN.md` (UI/visual tokens) and `docs/DESIGN.md` (system architecture).
 
 ## Commands
 ```sh
@@ -27,7 +27,7 @@ make logs      # tail recent backend & frontend logs
 ### 1. Codebase Map for New Features
 - **Backend (`api/`):**
   - `api/main.py` — FastAPI app, REST endpoints, WebSocket `/ws/stream`, Pydantic schemas.
-  - `api/db.py` — SQLite schema and query helpers (`tape-pulse.db`).
+  - `api/db.py`, `api/user_store.py` — SQLite wire/market cache (`tape-pulse.db`) and Postgres/SQLite user persistence (`DATABASE_URL`).
   - `api/ingestor.py`, `api/world_sources.py`, `api/osint_risk.py`, `api/pulse_30d.py` — public data ingestion and monitors.
   - `api/ai_service.py` — NVIDIA NIM integration (reads `NVIDIA_API_KEY` from env only).
   - `api/billing.py`, `api/rate_limit.py`, `api/notifier.py` — Stripe billing, rate limiting, and SSRF-checked webhooks.

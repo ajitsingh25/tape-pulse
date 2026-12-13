@@ -6,13 +6,12 @@ TapePulse is a real-time financial news terminal and macro/crypto market intelli
 
 ### Core Modules & Live Sources
 1. **Top Command Shell & Live Market Pulse Ribbon**
-   - Top horizontal navigation (`News Terminal`, `Economic Calendar`, `Live Releases`, `Crypto Liquidations`, `Bitcoin Halving`, `Debt Tracker`, `US Debt`), Pro status, theme switch (`Editorial Charcoal` dark / `Swiss Paper` light), settings, and auth controls, plus mobile `<dialog>` navigation drawer.
+   - Top horizontal navigation (`Terminal`, `Playbook`, `Calendar`, `Releases`, `Liquidations`, `Halving`, `Debt`, `US Debt`), Pro status, theme switch (`Editorial Charcoal` dark / `Swiss Paper` light), settings, Ko-fi support, and auth controls, plus mobile `<dialog>` navigation drawer.
    - Live scrolling Market Pulse strip combining Alternative.me Fear & Greed Index, Binance 24h crypto tickers, and Yahoo Finance macro/equity/commodity quotes (`S&P500`, `NASDAQ`, `GOLD`, `WTI OIL`, `US10Y`, `VIX`).
-2. **Editorial Magazine & Wire Desk (`/`) + Right Intelligence Dock**
-   - Left Signal Desks rail (`All Wire`, `Fed & Rates`, `Bitcoin & Crypto`, `Macro & CPI`, `Tech & AI`, `Geopolitics`, `Cyber & Infra`, `Energy & Shipping`), custom feeds, and query tools.
-   - Center feed aggregating 67 verified zero-key RSS feeds (Reuters, Bloomberg, WSJ, FT, Economist, CNBC, SEC, AP, CoinDesk, The Block, Decrypt, Blockworks, Federal Reserve, ECB, BOE, BBC, Al Jazeera, France24, DW, SCMP, Japan Times, Bangkok Post, Dawn Pakistan, The Hindu Business, AllAfrica, Daily Nation, TechCrunch, Wired, IEEE Spectrum, The Verge, Krebs, CISA) with OpenGraph `og:image` thumbnail enrichment (`api/image_enrichment.py`).
-   - Dual view modes (`Magazine` default with 50/50 Lead Story split + 2-column visual cards, and `Wire` compact list), clickable `#Topic` strip, country/region filter, Saved reading list, and browser-native Audio Squawk.
-   - Right dock tabbed across Economic Calendar, Polymarket Gamma prediction odds, and Global Risk (Cloudflare/GitHub/OpenAI/Claude health, CoinGecko stablecoin pegs, USGS M4.5+ earthquakes).
+2. **Editorial Magazine & Wire Desk (`/`)**
+   - Single-row mobile-first primary toolbar (`Latest | Top | For You`, `Wire | Magazine`, `Breaking`, `Squawk`, `AI Brief`, `Tools & Filters`) plus an expandable `Tools & Filters` drawer (`All Countries`, `Signal Desk` preset select, `Blindspot`, `Watchlist`, `Movers`, `My Pulse`, `Playbook`, `30d Pulse`, `Polymarket`, `World Risk`).
+   - Center feed aggregating 84 verified zero-key RSS feeds (Reuters, Bloomberg, WSJ, FT, Economist, CNBC, SEC, AP, CoinDesk, The Block, Decrypt, Blockworks, Federal Reserve, ECB, BOE, BBC, Al Jazeera, France24, DW, SCMP, Japan Times, Bangkok Post, Dawn Pakistan, The Hindu Business, AllAfrica, Daily Nation, TechCrunch, Wired, IEEE Spectrum, The Verge, Krebs, CISA) with OpenGraph `og:image` + Pexels fallback enrichment (`api/image_enrichment.py`), editorial bias/factuality tags (`api/source_bias.py`), and multi-source clustering (`api/dedupe.py`).
+   - Dual view modes (`Magazine` default with Lead Story + photo cards, and `Wire` compact list), clickable `#Topic` strip, `Saved` reading list, Web Audio + SpeechSynthesis Squawk, Watchlist keyword alerts, and `Polymarket` / `World Risk` modal.
 3. **Economic Calendar (`/economic-calendar`) & Docked Sidebar**
    - Day-grouped macro events (`Today`, `Tomorrow`, upcoming dates) with `FCST`, `PREV`, country/category tags, and `Live release` flags.
    - Full view adds an interactive monthly calendar grid with country, category, and `Live releases only` filters.
@@ -33,8 +32,8 @@ TapePulse is a real-time financial news terminal and macro/crypto market intelli
 ```mermaid
 flowchart LR
   subgraph Sources["External Public Feeds (Zero-Key + Seed Fallback)"]
-    RSS["67 Global RSS Feeds + OG Images"]
-    MACRO["IMF WEO (DBnomics) + World Bank + BLS"]
+    RSS["84 Global RSS Feeds + OG Images"]
+    MACRO["IMF WEO + World Bank + BLS + ECB + ForexFactory"]
     TREASURY["US Treasury Fiscal Data API"]
     MEMPOOL["Mempool.space / BTC Price"]
     LIQ["OKX + Bybit WebSocket Liquidations"]
@@ -44,7 +43,7 @@ flowchart LR
     ING["Async Ingestor & Image Enricher"]
     QP["Boolean & Country Query Engine"]
     AUTH["Session Auth & User Settings"]
-    DB[("SQLite (tape-pulse.db)")]
+    DB[("SQLite Wire Cache + Postgres User Store")]
     WS["WebSocket Hub (/ws/stream)"]
   end
 

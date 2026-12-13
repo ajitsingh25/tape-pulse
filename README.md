@@ -1,10 +1,10 @@
 # TapePulse — Real-Time Market & Macro Wire
 
-Real-time financial news terminal and macro/crypto market intelligence suite built with FastAPI, SQLite, WebSockets, React, TypeScript, Tailwind CSS, and Recharts.
+Real-time global news and market intelligence suite built with FastAPI, SQLite wire cache, Supabase Postgres user store, WebSockets, React, TypeScript, Tailwind CSS, and Recharts.
 
 ## Features
 - **Top Command Shell & Market Pulse:** Editorial Charcoal dark and Swiss Paper light themes, live Binance crypto + Yahoo Finance macro tickers (`S&P500`, `NASDAQ`, `GOLD`, `WTI OIL`, `US10Y`, `VIX`), and Fear & Greed Index badge.
-- **Editorial Magazine & Wire Desk (`/`):** Flipboard-inspired `Magazine` default view (50/50 split Lead Story + 2-column photo cards with `Newsreader` serif headlines and OpenGraph `og:image` thumbnails) plus compact `Wire` mode, 67 verified zero-key RSS feeds, clickable `#Topic` strip, country filter, `Saved` reading list, browser Audio Squawk, boolean/structured query parser, and right-docked `Calendar` | `Polymarket` | `World Risk` tabs.
+- **Editorial Magazine & Wire Desk (`/`):** Flipboard-inspired `Magazine` default view plus compact `Wire` mode, 84 verified zero-key RSS feeds, editorial bias/factuality tags and multi-source clustering, clickable `#Topic` strip, `Tools & Filters` drawer (`Country`, `Signal Desk`, `Blindspot`, `Watchlist`, `Movers`, `My Pulse`, `Playbook`, `30d Pulse`, `Polymarket`, `World Risk`), `Saved` reading list, Audio Squawk + browser notifications, and boolean/structured query parser.
 - **Economic Calendar (`/economic-calendar`):** Searchable macro schedule with country and category filters, monthly calendar grid, and live release indicators.
 - **Live Releases (`/releases`):** Real-time macro indicator prints (`Actual`, `Forecast`, `Previous`, delta).
 - **Crypto Liquidations (`/liquidations`):** 24h KPI strip, interactive Treemap heatmap, per-minute & historical charts, per-exchange breakdown (live OKX + Bybit streams), and live liquidation stream.
