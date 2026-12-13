@@ -11,9 +11,12 @@ import {
   ChevronDown,
   ChevronUp,
   TrendingUp,
-  Activity
+  Activity,
+  Volume2,
+  VolumeX
 } from 'lucide-react'
 import { api } from '../api'
+import { notifyBrowser, playAlertChime } from '../lib/alertsAudio'
 import type { LiveRelease } from '../types'
 
 interface LiveReleasesPageProps {
@@ -70,17 +73,30 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [openFaq, setOpenFaq] = useState<number | null>(0)
+  const [chimeEnabled, setChimeEnabled] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     let requestId = 0
+    let seenReleasedIds: Set<string> | null = null
 
     const load = async () => {
       const id = ++requestId
       try {
         const res = await api.getReleases()
         if (cancelled || id !== requestId) return
-        setReleases(res.items || [])
+        const items = res.items || []
+        const currentReleased = new Set(items.filter((r) => r.status === 'released').map((r) => r.id))
+        if (seenReleasedIds && chimeEnabled) {
+          const newlyReleased = items.filter((r) => r.status === 'released' && !seenReleasedIds!.has(r.id))
+          if (newlyReleased.length > 0) {
+            playAlertChime('release')
+            const top = newlyReleased[0]
+            notifyBrowser(`Macro Print: ${top.indicator}`, `Actual: ${top.actual || '—'} · Est: ${top.forecast || '—'}`)
+          }
+        }
+        seenReleasedIds = currentReleased
+        setReleases(items)
         setError(null)
       } catch (err: any) {
         if (cancelled || id !== requestId) return
@@ -96,7 +112,7 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
       cancelled = true
       clearInterval(interval)
     }
-  }, [])
+  }, [chimeEnabled])
 
   const nextUpcoming = [...releases]
     .filter((r) => r.status === 'upcoming')
@@ -127,8 +143,30 @@ export function LiveReleasesPage({ isPro, onOpenPro }: LiveReleasesPageProps) {
           </div>
         </div>
 
-        {/* Delay Status & Upgrade Button */}
-        <div className="flex items-center gap-3">
+        {/* Delay Status, Audio Chime & Upgrade Button */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !chimeEnabled
+              setChimeEnabled(next)
+              if (next) {
+                playAlertChime('release')
+                if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                  Notification.requestPermission().catch(() => {})
+                }
+              }
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors"
+            style={{
+              backgroundColor: chimeEnabled ? 'var(--accent-pill)' : 'var(--bg-elevated)',
+              color: chimeEnabled ? 'var(--accent-bright)' : 'var(--text-secondary)',
+              border: chimeEnabled ? '1px solid var(--accent-border)' : '1px solid var(--border-subtle)',
+            }}
+          >
+            {chimeEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            <span>{chimeEnabled ? 'Print Chime On' : 'Print Chime'}</span>
+          </button>
           {isPro ? (
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold" style={{ backgroundColor: 'rgba(34, 197, 94, 0.15)', color: 'var(--accent)', border: '1px solid var(--accent-border)' }}>
               <span className="w-2 h-2 rounded-full bg-green-500 animate-ping" />
