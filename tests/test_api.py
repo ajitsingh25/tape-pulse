@@ -495,3 +495,11 @@ def test_bias_clustering_movers_and_digest_feeds(client: TestClient):
     rss_res = client.get("/api/digest.rss?limit=5")
     assert rss_res.status_code == 200
     assert "<rss version=\"2.0\">" in rss_res.text
+
+    # Clicking a shared /share/alert/* link from X/WhatsApp with a session cookie must not trigger CSRF 403
+    og_cross = client.get(
+        "/share/alert/NB1Ohes",
+        cookies={"wg_session": "dummy"},
+        headers={"Referer": "https://x.com/some/post"},
+    )
+    assert og_cross.status_code == 200

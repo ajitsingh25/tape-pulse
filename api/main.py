@@ -286,7 +286,12 @@ async def cookie_origin_guard(request: Request, call_next):
     browser attaches it to cross-site requests. Requests that carry the cookie
     but no Authorization header must come from an allowed origin.
     """
-    if request.cookies.get(SESSION_COOKIE) and not request.headers.get("authorization"):
+    if (
+        not request.url.path.startswith("/share/")
+        and request.url.path not in ("/llms.txt", "/sitemap.xml", "/api/digest.rss", "/api/digest.txt")
+        and request.cookies.get(SESSION_COOKIE)
+        and not request.headers.get("authorization")
+    ):
         origin = request.headers.get("origin", "")
         if not origin:
             referer = request.headers.get("referer", "")
