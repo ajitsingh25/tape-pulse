@@ -8,12 +8,14 @@ declare global {
   }
 }
 
-const GA_ID = (import.meta.env.VITE_GA_MEASUREMENT_ID || '').trim()
+const GA_ID = (import.meta.env.VITE_GA_MEASUREMENT_ID || 'G-GSQ1JXJ8ZR').trim()
 let gaInitialized = false
 
 export function initAnalytics(): void {
   if (!GA_ID || gaInitialized || typeof document === 'undefined') return
   gaInitialized = true
+
+  if (typeof window.gtag === 'function') return
 
   window.dataLayer = window.dataLayer || []
   window.gtag = function gtag(...args: unknown[]) {
