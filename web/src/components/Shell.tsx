@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
-import { ShareLinks } from './ShareMenu'
 import { api } from '../api'
 import type { RouteKey, User, MarketPulseResponse } from '../types'
 import {
@@ -66,7 +65,7 @@ export function Shell({
   onLogout,
   onOpenSettings,
   onOpenPro,
-  onNotify,
+  onNotify: _onNotify,
   notificationsEnabled,
   onToggleNotifications,
   children,
@@ -241,7 +240,6 @@ export function Shell({
 
           {/* Right: Actions, Pro, Theme, Auth */}
           <div className="flex items-center gap-2 shrink-0">
-            <ShareLinks onNotify={onNotify} />
             <a
               href="https://ko-fi.com/Q4Y02CDHA8"
               target="_blank"

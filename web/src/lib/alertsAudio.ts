@@ -72,3 +72,21 @@ export function notifyBrowser(title: string, body: string): void {
     }
   }
 }
+
+export function speakHeadline(text: string): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return
+  try {
+    const synth = window.speechSynthesis
+    if (synth.pending) return
+    const utter = new SpeechSynthesisUtterance(text)
+    const voices = synth.getVoices()
+    const preferred =
+      voices.find((v) => /google us english|samantha|daniel|karen/i.test(v.name) && v.lang.startsWith('en')) ||
+      voices.find((v) => v.lang.startsWith('en'))
+    if (preferred) utter.voice = preferred
+    utter.rate = 1.06
+    synth.speak(utter)
+  } catch {
+    // ignore speech errors
+  }
+}

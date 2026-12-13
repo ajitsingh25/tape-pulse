@@ -175,6 +175,7 @@ export const api = {
   getUsDebt: () => req<DebtResponse>('/api/us-debt'),
   getDebtTracker: () => req<DebtTrackerCountry[]>('/api/debt-tracker'),
   getMarketPulse: () => req<MarketPulseResponse>('/api/market-pulse'),
+  getMovers: () => req<import('./types').MoversResponse>('/api/movers'),
   getWorldSignals: () => req<WorldSignalsResponse>('/api/world-signals'),
   getConviction: () => req<ConvictionResponse>('/api/conviction'),
   getAiBrief: (category = 'All', refresh = false, hours = 24) =>

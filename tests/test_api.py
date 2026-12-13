@@ -436,3 +436,62 @@ def test_signed_tokens_and_auth_validation(client: TestClient) -> None:
     )
     assert call_unauth.status_code == 402
     assert call_unauth.json()["x402Version"] == 1
+
+
+def test_bias_clustering_movers_and_digest_feeds(client: TestClient):
+    from api.dedupe import deduplicate_alerts
+    from api.source_bias import get_source_profile
+
+    assert get_source_profile("reuters.com") == ("Center", "Very High")
+    assert get_source_profile("foxnews.com") == ("Right", "Mixed")
+    assert get_source_profile("nytimes.com") == ("Center-Left", "High")
+
+    clustered = deduplicate_alerts(
+        [
+            {
+                "id": "a1",
+                "title": "Federal Reserve holds benchmark interest rates steady in December meeting",
+                "source_name": "Reuters",
+                "source_domain": "reuters.com",
+                "source_url": "https://reuters.com/1",
+                "source_bias": "Center",
+                "source_factuality": "Very High",
+                "extra_sources_count": 0,
+                "published_at": "2026-12-13T12:00:00Z",
+            },
+            {
+                "id": "a2",
+                "title": "Federal Reserve holds benchmark interest rates steady at December meeting",
+                "source_name": "WSJ",
+                "source_domain": "wsj.com",
+                "source_url": "https://wsj.com/2",
+                "source_bias": "Center-Right",
+                "source_factuality": "Very High",
+                "extra_sources_count": 0,
+                "published_at": "2026-12-13T11:55:00Z",
+            },
+        ]
+    )
+    assert len(clustered) == 1
+    assert clustered[0]["extra_sources_count"] == 1
+    assert clustered[0]["related_sources"][0]["source_name"] == "WSJ"
+
+    alerts_res = client.get("/api/alerts?limit=5")
+    assert alerts_res.status_code == 200
+    first = alerts_res.json()["items"][0]
+    assert "source_bias" in first
+    assert "source_factuality" in first
+    assert "related_sources" in first
+
+    movers_res = client.get("/api/movers")
+    assert movers_res.status_code == 200
+    mdata = movers_res.json()
+    assert "items" in mdata and "gainers" in mdata and "losers" in mdata
+
+    txt_res = client.get("/api/digest.txt?limit=5")
+    assert txt_res.status_code == 200
+    assert "TapePulse Digest" in txt_res.text
+
+    rss_res = client.get("/api/digest.rss?limit=5")
+    assert rss_res.status_code == 200
+    assert "<rss version=\"2.0\">" in rss_res.text

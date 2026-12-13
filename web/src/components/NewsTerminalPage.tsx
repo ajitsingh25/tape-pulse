@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
+  BarChart3,
   Bell,
   Bookmark,
   Compass,
@@ -8,6 +9,7 @@ import {
   Flame,
   Globe,
   HelpCircle,
+  Layers,
   LayoutGrid,
   LayoutList,
   Plus,
@@ -29,15 +31,20 @@ import {
   notifyBrowser,
   playAlertChime,
   saveWatchlistKeywords,
+  speakHeadline,
 } from '../lib/alertsAudio'
 import { loadMutedSources, rankForYou, recordEngagement, saveMutedSources } from '../lib/forYou'
+import { recordReadStory } from '../lib/readingHistory'
 import { loadSaved, SAVED_CHANGED_EVENT, toggleSaved } from '../lib/savedAlerts'
 import { AiFollowupBox } from './AiFollowupBox'
 import { AdSlot } from './AdSlot'
 import { AlertShareMenu } from './ShareMenu'
 import { LeadStoryCard, MagazineCard } from './MagazineCard'
 import { ModalDialog } from './ModalDialog'
+import { MoversModal } from './MoversPanel'
 import { Pulse30dModal } from './Pulse30dModal'
+import { ReadingPulseModal } from './ReadingPulseModal'
+import { ShortsReader } from './ShortsReader'
 import { SourceCatalogModal } from './SourceCatalogModal'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
 import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
@@ -165,7 +172,9 @@ export function NewsTerminalPage({
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
-  const [viewMode, setViewMode] = useState<'wire' | 'magazine'>('magazine')
+  const [viewMode, setViewMode] = useState<'wire' | 'magazine' | 'shorts'>('magazine')
+  const [showMovers, setShowMovers] = useState(false)
+  const [showReadingPulse, setShowReadingPulse] = useState(false)
   const [showThreshold, setShowThreshold] = useState(false)
   const [squawkEnabled, setSquawkEnabled] = useState(false)
   const spokenIdsRef = useRef<Set<string>>(new Set())
@@ -314,31 +323,36 @@ export function NewsTerminalPage({
     return () => observer.disconnect()
   }, [loadMore, nextCursor, activeTab, viewMode])
 
+  const prevTopAlertIdRef = useRef<string | null>(null)
+
   useEffect(() => {
-    const latest = liveIncoming[0]
-    if (!latest || spokenIdsRef.current.has(latest.id)) return
-    const wlHits = matchesWatchlist(`${latest.title} ${latest.summary} ${latest.tickers.join(' ')}`, watchlistKeywords)
-    const isBreak = latest.importance_overall >= 70
+    const candidate = liveIncoming[0] || alerts[0]
+    if (!candidate) return
+    if (!prevTopAlertIdRef.current && liveIncoming.length === 0) {
+      prevTopAlertIdRef.current = candidate.id
+      return
+    }
+    if (candidate.id === prevTopAlertIdRef.current && liveIncoming.length === 0) return
+    prevTopAlertIdRef.current = candidate.id
+
+    if (spokenIdsRef.current.has(candidate.id)) return
+    const wlHits = matchesWatchlist(`${candidate.title} ${candidate.summary} ${candidate.tickers.join(' ')}`, watchlistKeywords)
+    const isBreak = candidate.importance_overall >= 70
     if (wlHits.length > 0) {
-      spokenIdsRef.current.add(latest.id)
+      spokenIdsRef.current.add(candidate.id)
       playAlertChime('watchlist')
-      notifyBrowser(`Watchlist Hit (${wlHits[0]}): ${latest.source_name}`, latest.title)
-      if (squawkEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const utter = new SpeechSynthesisUtterance(`${wlHits[0]} alert from ${latest.source_name}: ${latest.title}`)
-        utter.rate = 1.08
-        window.speechSynthesis.speak(utter)
+      notifyBrowser(`Watchlist Hit (${wlHits[0]}): ${candidate.source_name}`, candidate.title)
+      if (squawkEnabled) {
+        speakHeadline(`${wlHits[0]} alert from ${candidate.source_name}: ${candidate.title}`)
       }
       return
     }
     if (!squawkEnabled || !isBreak) return
-    spokenIdsRef.current.add(latest.id)
+    spokenIdsRef.current.add(candidate.id)
     playAlertChime('breaking')
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const utter = new SpeechSynthesisUtterance(`${latest.source_name}: ${latest.title}`)
-      utter.rate = 1.08
-      window.speechSynthesis.speak(utter)
-    }
-  }, [liveIncoming, squawkEnabled, watchlistKeywords])
+    notifyBrowser(`Breaking: ${candidate.source_name}`, candidate.title)
+    speakHeadline(`${candidate.source_name}: ${candidate.title}`)
+  }, [liveIncoming, alerts, squawkEnabled, watchlistKeywords])
 
   useEffect(() => {
     if (!showCalDock) return
@@ -665,52 +679,10 @@ export function NewsTerminalPage({
           </div>
         </div>
 
-        {/* Row 2: Filters & Power Tools */}
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs">
-                <Globe className="h-3.5 w-3.5 text-[var(--accent-bright)] shrink-0" />
-                <select
-                  aria-label="Filter wire by country or region"
-                  value={country}
-                  onChange={(e) => {
-                    setCountry(e.target.value)
-                    setLimit(20)
-                  }}
-                  className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none cursor-pointer"
-                >
-                  {COUNTRY_OPTIONS.map((c) => (
-                    <option key={c} value={c} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
-                      {c === 'All' ? 'All Countries' : c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Desk presets lived in the removed left rail; keep them as one compact select. */}
-              <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs">
-                <Flame className="h-3.5 w-3.5 text-[var(--amber)] shrink-0" />
-                <select
-                  aria-label="Signal desk preset"
-                  value={DESK_PRESETS.find((d) => d.query === query)?.label ?? 'All Wire'}
-                  onChange={(e) => {
-                    const preset = DESK_PRESETS.find((d) => d.label === e.target.value)
-                    setActiveFeedId(undefined)
-                    setActiveTab('All')
-                    if (!preset?.query) setCountry('All')
-                    setQuery(preset?.query ?? '')
-                    setLimit(20)
-                  }}
-                  className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none cursor-pointer"
-                >
-                  {DESK_PRESETS.map((d) => (
-                    <option key={d.label} value={d.label} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+        {/* Row 2: Sleek Single-Row Bar (zero vertical bloat on mobile) + Expandable Tools Drawer */}
+        <div className="space-y-2 min-w-0 max-w-full">
+          <div className="flex w-full max-w-full min-w-0 items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2">
+            <div className="flex shrink-0 items-center gap-2">
 
               <div className="flex items-center rounded-full bg-[var(--bg-elevated)] p-0.5 text-xs">
                 <button
@@ -779,12 +751,25 @@ export function NewsTerminalPage({
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('shorts')}
+                  aria-label="60-word Shorts swipe view"
+                  title="60-word Shorts view"
+                  className={`rounded-full p-1 cursor-pointer ${
+                    viewMode === 'shorts'
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                </button>
               </div>
 
               <button
                 type="button"
                 onClick={() => setMinImportance((v) => (v >= 75 ? 0 : 75))}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
                   minImportance >= 75
                     ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -797,82 +782,34 @@ export function NewsTerminalPage({
 
               <button
                 type="button"
-                onClick={() => setBlindspotOnly((b) => !b)}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                  blindspotOnly
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-                title="Under-reported high-signal stories covered by a single source (Ground News style)"
-              >
-                <EyeOff className="h-3 w-3" />
-                <span>Blindspot</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowThreshold((s) => !s)}
-                aria-expanded={showThreshold}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                  showThreshold || minImportance > 50
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <SlidersHorizontal className="h-3 w-3" />
-                <span>Filters</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
                 onClick={() => {
                   const next = !squawkEnabled
                   setSquawkEnabled(next)
                   if (next) {
                     playAlertChime('breaking')
+                    if (typeof window !== 'undefined' && 'Notification' in window) {
+                      if (Notification.permission === 'default') {
+                        Notification.requestPermission().then((p) => {
+                          if (p === 'granted') notifyBrowser('TapePulse Alerts Active', 'You will receive desktop notifications for breaking stories.')
+                        }).catch(() => {})
+                      } else if (Notification.permission === 'granted') {
+                        notifyBrowser('TapePulse Alerts Active', 'You will receive desktop notifications for breaking stories.')
+                      }
+                    }
                   } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
                     window.speechSynthesis.cancel()
                   }
                   onNotify(next ? 'Audio squawk enabled (shortcut: V)' : 'Audio squawk muted')
                 }}
                 title="Toggle live audio squawk (Shortcut: V)"
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
                   squawkEnabled
                     ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {squawkEnabled ? <Volume2 className="h-3.5 w-3.5 animate-pulse" /> : <VolumeX className="h-3.5 w-3.5 text-[var(--text-muted)]" />}
+                {squawkEnabled ? <Volume2 className="h-3 w-3 animate-pulse" /> : <VolumeX className="h-3 w-3" />}
                 <span>{squawkEnabled ? 'Squawk On' : 'Squawk'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowWatchlistBar((s) => !s)
-                  if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
-                    Notification.requestPermission().catch(() => {})
-                  }
-                }}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer ${
-                  showWatchlistBar || watchlistKeywords.length > 0
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                }`}
-              >
-                <Bell className="h-3.5 w-3.5" />
-                <span>Watchlist{watchlistKeywords.length > 0 ? ` (${watchlistKeywords.length})` : ''}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenPlaybook}
-                className="flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-pill)] px-3 py-1 text-xs font-semibold text-[var(--accent-bright)] hover:opacity-90 cursor-pointer"
-              >
-                <Compass className="h-3.5 w-3.5" />
-                <span>Market Playbook</span>
               </button>
 
               <button
@@ -890,14 +827,133 @@ export function NewsTerminalPage({
                       .finally(() => setAiBriefLoading(false))
                   }
                 }}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
                   showAiBrief
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Sparkles className="h-3 w-3 text-[var(--accent-bright)]" />
+                <span>AI Brief</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowThreshold((s) => !s)}
+                aria-expanded={showThreshold}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                  showThreshold || blindspotOnly || country !== 'All' || minImportance > 50 || watchlistKeywords.length > 0
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <SlidersHorizontal className="h-3 w-3" />
+                <span>Tools &amp; Filters</span>
+              </button>
+            </div>
+          </div>
+
+          {showThreshold && (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2.5">
+              <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs">
+                <Globe className="h-3.5 w-3.5 text-[var(--accent-bright)] shrink-0" />
+                <select
+                  aria-label="Filter wire by country or region"
+                  value={country}
+                  onChange={(e) => {
+                    setCountry(e.target.value)
+                    setLimit(20)
+                  }}
+                  className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none cursor-pointer"
+                >
+                  {COUNTRY_OPTIONS.map((c) => (
+                    <option key={c} value={c} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
+                      {c === 'All' ? 'All Countries' : c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs">
+                <Flame className="h-3.5 w-3.5 text-[var(--amber)] shrink-0" />
+                <select
+                  aria-label="Signal desk preset"
+                  value={DESK_PRESETS.find((d) => d.query === query)?.label ?? 'All Wire'}
+                  onChange={(e) => {
+                    const preset = DESK_PRESETS.find((d) => d.label === e.target.value)
+                    setActiveFeedId(undefined)
+                    setActiveTab('All')
+                    if (!preset?.query) setCountry('All')
+                    setQuery(preset?.query ?? '')
+                    setLimit(20)
+                  }}
+                  className="bg-transparent text-xs font-medium text-[var(--text-primary)] focus:outline-none cursor-pointer"
+                >
+                  {DESK_PRESETS.map((d) => (
+                    <option key={d.label} value={d.label} className="bg-[var(--bg-card)] text-[var(--text-primary)]">
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setBlindspotOnly((b) => !b)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                  blindspotOnly
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+                title="Under-reported high-signal stories covered by a single source"
+              >
+                <EyeOff className="h-3 w-3" />
+                <span>Blindspot</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowWatchlistBar((s) => !s)
+                  if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                    Notification.requestPermission().catch(() => {})
+                  }
+                }}
+                className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                  showWatchlistBar || watchlistKeywords.length > 0
                     ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5 text-[var(--accent-bright)]" />
-                <span>AI Brief &amp; Chat</span>
+                <Bell className="h-3 w-3" />
+                <span>Watchlist{watchlistKeywords.length > 0 ? ` (${watchlistKeywords.length})` : ''}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowMovers(true)}
+                className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <Zap className="h-3 w-3 text-emerald-400" />
+                <span>Movers</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowReadingPulse(true)}
+                className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <BarChart3 className="h-3 w-3 text-[var(--accent-bright)]" />
+                <span>My Pulse</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenPlaybook}
+                className="flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-pill)] px-2.5 py-1 text-xs font-medium text-[var(--accent-bright)] hover:opacity-90 cursor-pointer"
+              >
+                <Compass className="h-3 w-3" />
+                <span>Playbook</span>
               </button>
 
               <button
@@ -906,10 +962,10 @@ export function NewsTerminalPage({
                   api.trackEvent('topic_pulse_open', '/')
                   setShowPulse30d(true)
                 }}
-                className="flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                className="flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
               >
-                <TrendingUp className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-                <span>30d Topic Pulse</span>
+                <TrendingUp className="h-3 w-3 text-[var(--accent-amber)]" />
+                <span>30d Pulse</span>
               </button>
 
               <div className="flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs">
@@ -942,7 +998,7 @@ export function NewsTerminalPage({
                 })}
               </div>
             </div>
-          </div>
+          )}
 
           {showAiBrief && (
             <div className="fixed bottom-4 right-4 z-40 max-h-[min(560px,75vh)] w-[420px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-[var(--accent-border)]/60 bg-[var(--bg-card)] p-4 shadow-[var(--shadow-elevated)]">
@@ -1273,7 +1329,10 @@ export function NewsTerminalPage({
                     showShare={settings.show_share}
                     onSelect={(id) => {
                     const found = mergedAlerts.find((a) => a.id === id)
-                    if (found) recordEngagement(found, 1)
+                    if (found) {
+                      recordEngagement(found, 1)
+                      recordReadStory(found)
+                    }
                     onSelectAlert(id)
                   }}
                     onFilterCountry={(c) => {
@@ -1291,6 +1350,22 @@ export function NewsTerminalPage({
                 ))}
               </div>
             </div>
+          ) : viewMode === 'shorts' ? (
+            <ShortsReader
+              items={mergedAlerts}
+              savedIds={savedIds}
+              clockTimes={settings.clock_times}
+              onSelect={(id) => {
+                const found = mergedAlerts.find((a) => a.id === id)
+                if (found) {
+                  recordEngagement(found, 1)
+                  recordReadStory(found)
+                }
+                onSelectAlert(id)
+              }}
+              onToggleSave={toggleSave}
+              onNotify={onNotify}
+            />
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
               {mergedAlerts.map((item, idx) => {
@@ -1316,6 +1391,11 @@ export function NewsTerminalPage({
                         <span className="font-bold tracking-wide text-[var(--accent-bright)]">
                           {item.source_name}
                         </span>
+                        {item.source_bias && (
+                          <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                            {item.source_bias}
+                          </span>
+                        )}
                         <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
                           {item.category}
                         </span>
@@ -1628,6 +1708,21 @@ export function NewsTerminalPage({
         }}
         onClose={() => setShowCatalog(false)}
         onNotify={onNotify}
+      />
+
+      <MoversModal
+        open={showMovers}
+        onClose={() => setShowMovers(false)}
+        onFilterSymbol={(sym) => {
+          setQuery(sym)
+          setLimit(20)
+        }}
+        onSelectAlert={onSelectAlert}
+      />
+
+      <ReadingPulseModal
+        open={showReadingPulse}
+        onClose={() => setShowReadingPulse(false)}
       />
     </div>
   )

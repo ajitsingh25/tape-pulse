@@ -104,6 +104,18 @@ export interface AlertItem {
   fallback_image_color?: string
   published_at: string
   is_breaking: boolean
+  source_bias?: string
+  source_factuality?: string
+  related_sources?: {
+    id: string
+    source_name: string
+    source_domain: string
+    source_url: string
+    title: string
+    bias: string
+    factuality: string
+    published_at: string
+  }[]
 }
 
 export interface AlertDetailResponse {
@@ -453,6 +465,26 @@ export interface CatalogResponse {
   topics: { id: string; title: string; blurb: string }[]
   total: number
   items: { id: string; name: string; url: string; topic: string; kind: string; featured?: boolean }[]
+}
+
+export interface MoverItem {
+  symbol: string
+  price: number
+  change_pct: number
+  quote_vol: number
+  catalyst: {
+    id: string
+    title: string
+    source_name: string
+    published_at: string
+  } | null
+}
+
+export interface MoversResponse {
+  items: MoverItem[]
+  gainers: MoverItem[]
+  losers: MoverItem[]
+  updated_at: string
 }
 
 export interface Pulse30dResponse {

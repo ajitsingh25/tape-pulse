@@ -210,6 +210,7 @@ export function MagazineCard({
 }: CardProps) {
   const [imgError, setImgError] = useState(false)
   const [stockError, setStockError] = useState(false)
+  const [showRelated, setShowRelated] = useState(false)
   const articleSrc = item.image_url && !imgError ? item.image_url : ''
   const stockSrc = !articleSrc && item.fallback_image_url && !stockError ? item.fallback_image_url : ''
 
@@ -324,6 +325,27 @@ export function MagazineCard({
                 #{t}
               </button>
             ))}
+            {item.source_bias && (
+              <span
+                className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-[var(--bg-elevated)] text-[var(--text-secondary)] border border-[var(--border-subtle)]"
+                title={`Factuality: ${item.source_factuality || 'High'}`}
+              >
+                {item.source_bias}
+              </span>
+            )}
+            {item.extra_sources_count > 0 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (item.related_sources && item.related_sources.length > 0) setShowRelated((s) => !s)
+                }}
+                className="rounded-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
+                title="Compare coverage across outlets"
+              >
+                +{item.extra_sources_count} sources
+              </button>
+            )}
             {item.is_breaking && (
               <span className="inline-flex items-center gap-0.5 rounded bg-[var(--danger)]/15 px-1.5 py-0.5 text-[11px] font-bold text-[var(--danger)]">
                 <Sparkles className="h-2.5 w-2.5" /> BREAKING
@@ -358,6 +380,30 @@ export function MagazineCard({
             </a>
           </div>
         </div>
+        {showRelated && item.related_sources && item.related_sources.length > 0 && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="mt-2.5 space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 text-xs"
+          >
+            <div className="text-[11px] font-semibold text-[var(--text-muted)]">
+              Related coverage ({item.related_sources.length})
+            </div>
+            {item.related_sources.slice(0, 4).map((rel) => (
+              <a
+                key={rel.id}
+                href={rel.source_url}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-between gap-2 rounded-lg px-2 py-1 hover:bg-[var(--bg-hover)]"
+              >
+                <span className="truncate font-medium text-[var(--text-primary)]">{rel.title}</span>
+                <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
+                  {rel.source_name} · {rel.bias}
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
       </div>
     </article>
   )

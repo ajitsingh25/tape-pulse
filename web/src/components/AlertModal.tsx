@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowDownRight, ArrowUpRight, Bell, Bookmark, ChevronLeft, ChevronRight, ExternalLink, EyeOff, Globe, Minus, Scale, Sparkles, Volume2, X } from 'lucide-react'
 import { api, formatAge } from '../api'
 import { loadMutedSources, saveMutedSources } from '../lib/forYou'
+import { recordReadStory } from '../lib/readingHistory'
 import { isSaved, toggleSaved } from '../lib/savedAlerts'
 import type {
   AiAnalyzeResponse,
@@ -100,6 +101,7 @@ export function AlertModal({
   const [bookmarked, setBookmarked] = useState(false)
   useEffect(() => {
     setBookmarked(alert ? isSaved(alert.id) : false)
+    if (alert) recordReadStory(alert)
   }, [alert])
 
   return (
@@ -244,22 +246,36 @@ export function AlertModal({
                     Get push alerts for stories like this
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenPro()
-                    onClose()
-                  }}
-                  className={`w-full rounded-lg py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
-                    isPro
-                      ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)] border border-[var(--accent-border)] hover:bg-[var(--accent-pill)]/80'
-                      : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-transparent hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  {isPro
-                    ? 'Open Webhooks in Pro Settings'
-                    : `Upgrade to Pro for push alerts`}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenPro()
+                      onClose()
+                    }}
+                    className={`flex-1 rounded-lg py-1.5 px-3 text-xs font-semibold cursor-pointer transition-colors ${
+                      isPro
+                        ? 'bg-[var(--accent-pill)] text-[var(--accent-bright)] border border-[var(--accent-border)] hover:bg-[var(--accent-pill)]/80'
+                        : 'bg-[var(--bg-card)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    {isPro
+                      ? 'Open Webhooks in Pro Settings'
+                      : `Upgrade to Pro for push alerts`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shareUrl = `https://tapepulse-api.onrender.com/share/alert/${alert.id}`
+                      const summaryText = (alert.short || alert.summary || alert.title).slice(0, 220)
+                      const thread = `1/ BREAKING: ${alert.title}\n\n2/ Why it matters: ${summaryText}\n\n3/ Source: ${alert.source_name} (${alert.category}) · Live wire: ${shareUrl}`
+                      navigator.clipboard?.writeText(thread).then(() => onNotify('Copied X thread draft')).catch(() => onNotify('Copy failed'))
+                    }}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  >
+                    Copy X Thread
+                  </button>
+                </div>
                 <p className="mt-1 text-[11px] text-[var(--text-muted)]">
                   {isPro
                     ? 'Set up Discord, Slack, Telegram, or JSON webhooks for breaking stories matching this ticker or topic.'

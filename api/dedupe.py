@@ -42,8 +42,25 @@ def deduplicate_alerts(items: list[dict[str, Any]], threshold: float = 0.55) -> 
                 matched_idx = idx
                 break
         if matched_idx >= 0:
-            kept[matched_idx]["extra_sources_count"] = int(kept[matched_idx].get("extra_sources_count") or 0) + 1
+            primary = kept[matched_idx]
+            related = primary.setdefault("related_sources", [])
+            seen_ids = {r.get("id") for r in related}
+            if item.get("id") not in seen_ids:
+                primary["extra_sources_count"] = int(primary.get("extra_sources_count") or 0) + 1
+                related.append(
+                    {
+                        "id": item.get("id", ""),
+                        "source_name": item.get("source_name", ""),
+                        "source_domain": item.get("source_domain", ""),
+                        "source_url": item.get("source_url", ""),
+                        "title": item.get("title", ""),
+                        "bias": item.get("source_bias", "Center"),
+                        "factuality": item.get("source_factuality", "High"),
+                        "published_at": item.get("published_at", ""),
+                    }
+                )
         else:
+            item.setdefault("related_sources", [])
             kept.append(item)
             kept_tokens.append(toks)
     return kept

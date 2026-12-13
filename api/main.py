@@ -43,6 +43,7 @@ from api.billing import (
 )
 from api.db import get_conn, get_db_path, init_db
 from api.dedupe import deduplicate_alerts
+from api.source_bias import get_source_profile
 from api.image_enrichment import DEFAULT_IMAGE_REPEAT, normalize_image_url
 from api.mcp_server import MCP_TOOLS, execute_mcp_tool, x402_payment_requirements
 from api.notifier import send_test_webhook, validate_webhook_url
@@ -442,6 +443,10 @@ def _format_alert(row: Any) -> dict[str, Any]:
     d["is_breaking"] = bool(d.get("is_breaking", 0))
     # Some feeds double-encode ampersands in image URLs; normalize on read.
     d["image_url"] = normalize_image_url(d.get("image_url") or "")
+    bias, factuality = get_source_profile(str(d.get("source_domain") or ""), str(d.get("category") or ""))
+    d["source_bias"] = bias
+    d["source_factuality"] = factuality
+    d.setdefault("related_sources", [])
     return d
 
 
@@ -618,6 +623,107 @@ def world_signals(response: Response) -> dict[str, Any]:
         "stablecoins": [],
         "infra_status": [],
         "macro_tickers": [],
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+_MOVER_ALIASES: dict[str, tuple[str, ...]] = {
+    "BTC": ("btc", "bitcoin"),
+    "ETH": ("eth", "ethereum"),
+    "SOL": ("sol", "solana"),
+    "XRP": ("xrp", "ripple"),
+    "DOGE": ("doge", "dogecoin"),
+    "SUI": ("sui",),
+    "AVAX": ("avax", "avalanche"),
+    "LINK": ("link", "chainlink"),
+    "S&P500": ("s&p", "spy", "wall street", "stocks"),
+    "NASDAQ": ("nasdaq", "qqq", "tech", "nvda"),
+    "GOLD": ("gold", "xau", "bullion"),
+    "WTI OIL": ("oil", "wti", "brent", "crude", "opec"),
+    "US10Y": ("yield", "treasury", "fed", "fomc", "rates"),
+    "VIX": ("vix", "volatility", "selloff"),
+    "DXY": ("dollar", "dxy", "fx"),
+    "EUR/USD": ("eur", "ecb", "euro"),
+}
+
+
+@app.get("/api/movers")
+def get_movers(
+    response: Response,
+    session_token: str | None = Depends(_extract_token),
+) -> dict[str, Any]:
+    """Return live crypto and macro movers cross-linked to recent news catalysts."""
+    user = _current_user(session_token)
+    is_pro = bool(user and user.get("plan") == "pro")
+    response.headers["Cache-Control"] = "public, max-age=15, stale-while-revalidate=30"
+    conn = get_conn()
+    try:
+        mp_row = conn.execute("SELECT value_json FROM kv_state WHERE key = 'market_tickers'").fetchone()
+        ws_row = conn.execute("SELECT value_json FROM kv_state WHERE key = 'world_signals'").fetchone()
+        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+        if is_pro:
+            recent_alerts = conn.execute(
+                "SELECT id, title, source_name, tickers_json, published_at, importance_overall FROM alerts ORDER BY published_at DESC LIMIT 80"
+            ).fetchall()
+        else:
+            recent_alerts = conn.execute(
+                "SELECT id, title, source_name, tickers_json, published_at, importance_overall FROM alerts WHERE published_at <= ? ORDER BY published_at DESC LIMIT 80",
+                (cutoff,),
+            ).fetchall()
+    finally:
+        conn.close()
+
+    tickers: list[dict[str, Any]] = []
+    if mp_row:
+        tickers.extend(json.loads(mp_row["value_json"]))
+    if ws_row:
+        ws_data = json.loads(ws_row["value_json"])
+        tickers.extend(ws_data.get("macro_tickers") or [])
+
+    parsed_alerts = [
+        {
+            "id": r["id"],
+            "title": r["title"],
+            "source_name": r["source_name"],
+            "published_at": r["published_at"],
+            "search_blob": f"{r['title']} {r['tickers_json']}".lower(),
+        }
+        for r in recent_alerts
+    ]
+
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for t in tickers:
+        sym = str(t.get("symbol") or "").strip()
+        if not sym or sym in seen:
+            continue
+        seen.add(sym)
+        aliases = _MOVER_ALIASES.get(sym.upper(), (sym.lower(),))
+        catalyst = None
+        for a in parsed_alerts:
+            if any(al in a["search_blob"] for al in aliases):
+                catalyst = {
+                    "id": a["id"],
+                    "title": a["title"],
+                    "source_name": a["source_name"],
+                    "published_at": a["published_at"],
+                }
+                break
+        items.append(
+            {
+                "symbol": sym,
+                "price": float(t.get("price") or 0.0),
+                "change_pct": float(t.get("change_pct") or 0.0),
+                "quote_vol": float(t.get("quote_vol") or 0.0),
+                "catalyst": catalyst,
+            }
+        )
+
+    items.sort(key=lambda x: abs(x["change_pct"]), reverse=True)
+    return {
+        "items": items,
+        "gainers": [x for x in items if x["change_pct"] > 0][:5],
+        "losers": [x for x in items if x["change_pct"] < 0][:5],
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -1848,6 +1954,74 @@ def share_alert_og(alert_id: str) -> Response:
 </body>
 </html>"""
     return Response(content=html_body, media_type="text/html; charset=utf-8")
+
+
+@app.get("/api/digest.txt")
+def get_digest_txt(category: str = "All", limit: int = Query(default=10, ge=1, le=30)) -> Response:
+    """Plain-text breaking news digest for bots, Telegram/Slack integrations, and newsletters."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    conn = get_conn()
+    try:
+        if category and category != "All":
+            rows = conn.execute(
+                "SELECT id, title, source_name, category, published_at FROM alerts WHERE published_at <= ? AND LOWER(category) = LOWER(?) ORDER BY published_at DESC LIMIT ?",
+                (cutoff, category, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, title, source_name, category, published_at FROM alerts WHERE published_at <= ? ORDER BY published_at DESC LIMIT ?",
+                (cutoff, limit),
+            ).fetchall()
+    finally:
+        conn.close()
+    lines = [f"TapePulse Digest ({category}) · {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}", ""]
+    for idx, r in enumerate(rows, 1):
+        lines.append(f"{idx}. [{r['source_name']}] {r['title']}")
+        lines.append(f"   https://tape-pulse.vercel.app/alert/{r['id']}")
+    return Response(content="\n".join(lines), media_type="text/plain; charset=utf-8")
+
+
+@app.get("/api/digest.rss")
+def get_digest_rss(category: str = "All", limit: int = Query(default=20, ge=1, le=50)) -> Response:
+    """Subscribe-ready RSS 2.0 feed of top TapePulse headlines."""
+    from html import escape
+
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+    conn = get_conn()
+    try:
+        if category and category != "All":
+            rows = conn.execute(
+                "SELECT id, title, summary, source_name, published_at FROM alerts WHERE published_at <= ? AND LOWER(category) = LOWER(?) ORDER BY published_at DESC LIMIT ?",
+                (cutoff, category, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, title, summary, source_name, published_at FROM alerts WHERE published_at <= ? ORDER BY published_at DESC LIMIT ?",
+                (cutoff, limit),
+            ).fetchall()
+    finally:
+        conn.close()
+
+    items_xml = []
+    for r in rows:
+        link = f"https://tape-pulse.vercel.app/alert/{escape(r['id'])}"
+        desc = escape((r["summary"] or r["title"])[:300])
+        items_xml.append(
+            f"<item><title>{escape(r['title'])} ({escape(r['source_name'])})</title>"
+            f"<link>{link}</link><guid>{link}</guid>"
+            f"<description>{desc}</description>"
+            f"<pubDate>{escape(r['published_at'])}</pubDate></item>"
+        )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<rss version="2.0"><channel>'
+        f"<title>TapePulse {escape(category)} Digest</title>"
+        "<link>https://tape-pulse.vercel.app/</link>"
+        "<description>Real-Time Global News &amp; Market Intelligence</description>"
+        + "".join(items_xml)
+        + "</channel></rss>"
+    )
+    return Response(content=xml, media_type="application/rss+xml; charset=utf-8")
 
 
 @app.get("/llms.txt")
