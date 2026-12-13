@@ -234,144 +234,145 @@ def _parse_feed_datetime(text: str) -> datetime | None:
 
 async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]]) -> int:
     inserted = 0
-    async with httpx.AsyncClient(
-        timeout=7.0,
-        follow_redirects=True,
-        headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 TapePulseWire/2.0"},
-    ) as client:
-        responses = await asyncio.gather(
-            *[client.get(url) for _, _, _, url in RSS_FEEDS],
-            return_exceptions=True,
-        )
-        conn = get_conn()
+    for start in range(0, len(RSS_FEEDS), 12):
+        batch = RSS_FEEDS[start : start + 12]
         pending_broadcasts: list[dict[str, Any]] = []
-        try:
-            recent_rows = conn.execute(
-                "SELECT id, title FROM alerts ORDER BY published_at DESC LIMIT 120"
-            ).fetchall()
-            recent_clusters = [(r["id"], title_tokens(r["title"])) for r in recent_rows]
+        async with httpx.AsyncClient(
+            timeout=7.0,
+            follow_redirects=True,
+            limits=httpx.Limits(max_connections=8, max_keepalive_connections=2),
+            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 TapePulseWire/2.0"},
+        ) as client:
+            responses = await asyncio.gather(
+                *[client.get(url) for _, _, _, url in batch],
+                return_exceptions=True,
+            )
+            conn = get_conn()
+            try:
+                recent_rows = conn.execute(
+                    "SELECT id, title FROM alerts ORDER BY published_at DESC LIMIT 120"
+                ).fetchall()
+                recent_clusters = [(r["id"], title_tokens(r["title"])) for r in recent_rows]
 
-            for (src_name, domain, default_cat, _url), resp in zip(RSS_FEEDS, responses):
-                if isinstance(resp, Exception) or resp.status_code != 200:
-                    continue
-                try:
-                    root = ET.fromstring(resp.text.lstrip("\ufeff"))
-                except Exception:
-                    continue
-                rss_items = root.findall(".//item")
-                items = (rss_items if rss_items else root.findall(".//{http://www.w3.org/2005/Atom}entry"))[:5]
-                for item in items:
-                    title_el = _first_el(item, "title", "{http://www.w3.org/2005/Atom}title")
-                    link_el = _first_el(item, "link", "{http://www.w3.org/2005/Atom}link")
-                    pub_el = _first_el(
-                        item,
-                        "pubDate",
-                        "{http://www.w3.org/2005/Atom}published",
-                        "{http://www.w3.org/2005/Atom}updated",
-                    )
-                    desc_el = _first_el(
-                        item,
-                        "description",
-                        "{http://www.w3.org/2005/Atom}summary",
-                        "{http://www.w3.org/2005/Atom}content",
-                    )
-                    if title_el is None or not title_el.text:
+                for (src_name, domain, default_cat, _url), resp in zip(batch, responses):
+                    if isinstance(resp, Exception) or resp.status_code != 200:
                         continue
-                    raw_title = " ".join(title_el.text.strip().split())
-                    if " - " in raw_title and src_name in ("GNEWS", "REUTERS BIZ", "MARKETWATCH", "OIL & GAS"):
-                        raw_title = raw_title.rsplit(" - ", 1)[0].strip()
-                    link = f"https://{domain}"
-                    if link_el is not None:
-                        link = (link_el.attrib.get("href") or link_el.text or link).strip()
-                    aid = "L" + hashlib.sha1(raw_title.encode()).hexdigest()[:7]
-                    if conn.execute("SELECT 1 FROM alerts WHERE id = ?", (aid,)).fetchone():
+                    try:
+                        root = ET.fromstring(resp.text.lstrip("\ufeff"))
+                    except Exception:
                         continue
-                    cand_tokens = title_tokens(raw_title)
-                    dup_id = next((cid for cid, ctoks in recent_clusters if is_similar_headline(cand_tokens, ctoks)), None)
-                    if dup_id:
-                        conn.execute(
-                            "UPDATE alerts SET extra_sources_count = extra_sources_count + 1 WHERE id = ?",
-                            (dup_id,),
+                    rss_items = root.findall(".//item")
+                    items = (rss_items if rss_items else root.findall(".//{http://www.w3.org/2005/Atom}entry"))[:5]
+                    for item in items:
+                        title_el = _first_el(item, "title", "{http://www.w3.org/2005/Atom}title")
+                        link_el = _first_el(item, "link", "{http://www.w3.org/2005/Atom}link")
+                        pub_el = _first_el(
+                            item,
+                            "pubDate",
+                            "{http://www.w3.org/2005/Atom}published",
+                            "{http://www.w3.org/2005/Atom}updated",
                         )
-                        continue
-                    recent_clusters.append((aid, cand_tokens))
-                    pub_dt = None
-                    if pub_el is not None and pub_el.text:
-                        pub_dt = _parse_feed_datetime(pub_el.text)
-                    if pub_dt is None:
-                        pub_dt = datetime.now(timezone.utc)
-                    # Never trust a feed clock far in the future: future-dated items
-                    # jump the queue and stay hidden behind the free-tier delay.
-                    now_utc = datetime.now(timezone.utc)
-                    if pub_dt > now_utc + timedelta(minutes=10):
-                        pub_dt = now_utc
+                        desc_el = _first_el(
+                            item,
+                            "description",
+                            "{http://www.w3.org/2005/Atom}summary",
+                            "{http://www.w3.org/2005/Atom}content",
+                        )
+                        if title_el is None or not title_el.text:
+                            continue
+                        raw_title = " ".join(title_el.text.strip().split())
+                        if " - " in raw_title and src_name in ("GNEWS", "REUTERS BIZ", "MARKETWATCH", "OIL & GAS"):
+                            raw_title = raw_title.rsplit(" - ", 1)[0].strip()
+                        link = f"https://{domain}"
+                        if link_el is not None:
+                            link = (link_el.attrib.get("href") or link_el.text or link).strip()
+                        aid = "L" + hashlib.sha1(raw_title.encode()).hexdigest()[:7]
+                        if conn.execute("SELECT 1 FROM alerts WHERE id = ?", (aid,)).fetchone():
+                            continue
+                        cand_tokens = title_tokens(raw_title)
+                        dup_id = next((cid for cid, ctoks in recent_clusters if is_similar_headline(cand_tokens, ctoks)), None)
+                        if dup_id:
+                            conn.execute(
+                                "UPDATE alerts SET extra_sources_count = extra_sources_count + 1 WHERE id = ?",
+                                (dup_id,),
+                            )
+                            continue
+                        recent_clusters.append((aid, cand_tokens))
+                        pub_dt = None
+                        if pub_el is not None and pub_el.text:
+                            pub_dt = _parse_feed_datetime(pub_el.text)
+                        if pub_dt is None:
+                            pub_dt = datetime.now(timezone.utc)
+                        # Never trust a feed clock far in the future: future-dated items
+                        # jump the queue and stay hidden behind the free-tier delay.
+                        now_utc = datetime.now(timezone.utc)
+                        if pub_dt > now_utc + timedelta(minutes=10):
+                            pub_dt = now_utc
 
-                    summary = raw_title
-                    if desc_el is not None and desc_el.text:
-                        no_tags = re.sub(r"<[^>]+>", " ", html.unescape(desc_el.text))
-                        clean_desc = " ".join(no_tags.split()).strip()
-                        if clean_desc and len(clean_desc) > 20:
-                            summary = clean_desc[:240]
+                        summary = raw_title
+                        if desc_el is not None and desc_el.text:
+                            no_tags = re.sub(r"<[^>]+>", " ", html.unescape(desc_el.text))
+                            clean_desc = " ".join(no_tags.split()).strip()
+                            if clean_desc and len(clean_desc) > 20:
+                                summary = clean_desc[:240]
 
-                    cat, tickers, asset, direction, imp = _classify_alert(raw_title, default_cat)
-                    country = detect_alert_country(raw_title, src_name, summary)
-                    image_url = _extract_rss_image(item, desc_el)
-                    row_dict = {
-                        "id": aid,
-                        "title": raw_title,
-                        "category": cat,
-                        "source_name": src_name,
-                        "source_domain": domain,
-                        "source_url": link,
-                        "extra_sources_count": 0,
-                        "summary": summary,
-                        "impact_asset": asset,
-                        "impact_direction": direction,
-                        "importance_overall": imp,
-                        "importance_feed": min(98, imp + 3),
-                        "engagement_score": 65 + (len(tickers) * 6),
-                        "crypto_score": 86 if cat == "Crypto" else 20,
-                        "business_score": 84 if cat in ("Finance", "Stocks") else 52,
-                        "moves_crypto": 22 if cat == "Crypto" else (9 if "DXY" in tickers else 1),
-                        "tickers": tickers,
-                        "topics": list(dict.fromkeys([cat, *(["Macro"] if "DXY" in tickers else [])])),
-                        "country": country,
-                        "image_url": image_url,
-                        "published_at": pub_dt.isoformat(),
-                        "is_breaking": 1 if imp >= 84 else 0,
-                    }
-                    conn.execute(
-                        """
-                        INSERT OR IGNORE INTO alerts (
-                            id, title, category, source_name, source_domain, source_url,
-                            extra_sources_count, summary, impact_asset, impact_direction,
-                            importance_overall, importance_feed, engagement_score,
-                            crypto_score, business_score, moves_crypto, tickers_json,
-                            topics_json, country, image_url, published_at, is_breaking
-                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                        """,
-                        (
-                            aid, row_dict["title"], cat, src_name, domain, link,
-                            0, summary, asset, direction, imp, row_dict["importance_feed"],
-                            row_dict["engagement_score"], row_dict["crypto_score"],
-                            row_dict["business_score"], row_dict["moves_crypto"],
-                            json.dumps(tickers), json.dumps(row_dict["topics"]),
-                            row_dict["country"], image_url, row_dict["published_at"], row_dict["is_breaking"],
-                        ),
-                    )
-                    inserted += 1
-                    pending_broadcasts.append(row_dict)
-            conn.commit()
-        finally:
-            conn.close()
-    # Broadcast and webhook sends happen only after the write transaction is
-    # committed: awaiting a slow WebSocket while holding SQLite's single writer
-    # lock blocks every other writer past its busy timeout.
-    for row_dict in pending_broadcasts:
-        await broadcast({"type": "alert", "data": row_dict})
-        asyncio.create_task(dispatch_alert_webhooks(row_dict))
+                        cat, tickers, asset, direction, imp = _classify_alert(raw_title, default_cat)
+                        country = detect_alert_country(raw_title, src_name, summary)
+                        image_url = _extract_rss_image(item, desc_el)
+                        row_dict = {
+                            "id": aid,
+                            "title": raw_title,
+                            "category": cat,
+                            "source_name": src_name,
+                            "source_domain": domain,
+                            "source_url": link,
+                            "extra_sources_count": 0,
+                            "summary": summary,
+                            "impact_asset": asset,
+                            "impact_direction": direction,
+                            "importance_overall": imp,
+                            "importance_feed": min(98, imp + 3),
+                            "engagement_score": 65 + (len(tickers) * 6),
+                            "crypto_score": 86 if cat == "Crypto" else 20,
+                            "business_score": 84 if cat in ("Finance", "Stocks") else 52,
+                            "moves_crypto": 22 if cat == "Crypto" else (9 if "DXY" in tickers else 1),
+                            "tickers": tickers,
+                            "topics": list(dict.fromkeys([cat, *(["Macro"] if "DXY" in tickers else [])])),
+                            "country": country,
+                            "image_url": image_url,
+                            "published_at": pub_dt.isoformat(),
+                            "is_breaking": 1 if imp >= 84 else 0,
+                        }
+                        conn.execute(
+                            """
+                            INSERT OR IGNORE INTO alerts (
+                                id, title, category, source_name, source_domain, source_url,
+                                extra_sources_count, summary, impact_asset, impact_direction,
+                                importance_overall, importance_feed, engagement_score,
+                                crypto_score, business_score, moves_crypto, tickers_json,
+                                topics_json, country, image_url, published_at, is_breaking
+                            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                            """,
+                            (
+                                aid, row_dict["title"], cat, src_name, domain, link,
+                                0, summary, asset, direction, imp, row_dict["importance_feed"],
+                                row_dict["engagement_score"], row_dict["crypto_score"],
+                                row_dict["business_score"], row_dict["moves_crypto"],
+                                json.dumps(tickers), json.dumps(row_dict["topics"]),
+                                row_dict["country"], image_url, row_dict["published_at"], row_dict["is_breaking"],
+                            ),
+                        )
+                        inserted += 1
+                        pending_broadcasts.append(row_dict)
+                conn.commit()
+            finally:
+                conn.close()
+        del responses
+        for row_dict in pending_broadcasts:
+            await broadcast({"type": "alert", "data": row_dict})
+            asyncio.create_task(dispatch_alert_webhooks(row_dict))
     if inserted > 0:
-        await enrich_missing_images(limit=15)
+        await enrich_missing_images(limit=10)
     return inserted
 
 
