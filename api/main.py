@@ -165,11 +165,22 @@ async def _warm_short_summaries(limit: int = 10) -> None:
 async def _background_loop(stop_event: asyncio.Event) -> None:
     if os.environ.get("TAPE_PULSE_DISABLE_BG") == "1":
         return
+    # Phase 1 (fast boot): fetch top 16 Tier-1 feeds + live tickers first so stories appear in ~2-3s
+    fast = await asyncio.gather(
+        fetch_live_rss(ws_manager.broadcast, limit_feeds=16, offset_feeds=0),
+        fetch_live_market_pulse(),
+        return_exceptions=True,
+    )
+    for outcome in fast:
+        if isinstance(outcome, Exception):
+            logger.warning("fast boot fetch failed: %r", outcome)
+    _touch_heartbeat()
+
+    # Phase 2: backfill remaining feeds, calendar, BLS, and world signals without blocking fast boot
     initial = await asyncio.gather(
-        fetch_live_rss(ws_manager.broadcast),
+        fetch_live_rss(ws_manager.broadcast, offset_feeds=16),
         fetch_live_calendar(),
         fetch_live_macro_bls(),
-        fetch_live_market_pulse(),
         fetch_live_world_signals(),
         return_exceptions=True,
     )
@@ -561,7 +572,8 @@ def health() -> dict[str, Any]:
 
 
 @app.get("/api/market-pulse")
-def market_pulse() -> dict[str, Any]:
+def market_pulse(response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "public, max-age=15, stale-while-revalidate=45"
     conn = get_conn()
     try:
         rows = conn.execute(
@@ -585,7 +597,8 @@ def market_pulse() -> dict[str, Any]:
 
 
 @app.get("/api/world-signals")
-def world_signals() -> dict[str, Any]:
+def world_signals(response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=60"
     conn = get_conn()
     try:
         row = conn.execute("SELECT value_json FROM kv_state WHERE key = 'world_signals'").fetchone()
@@ -1139,6 +1152,7 @@ def _matches_country(record_country: str, selected: str) -> bool:
 @app.get("/api/alerts")
 def list_alerts(
     request: Request,
+    response: Response,
     category: str = "All",
     country: str = "All",
     q: str = Query(default="", max_length=300),
@@ -1326,6 +1340,10 @@ def list_alerts(
         for item in page_slice:
             item["short"] = shorts.get(item["id"], "")
 
+    if not user and not is_pro:
+        response.headers["Cache-Control"] = "public, max-age=10, stale-while-revalidate=30"
+    else:
+        response.headers["Cache-Control"] = "private, no-store"
     return {
         "items": page_slice,
         "total": effective_total,

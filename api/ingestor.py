@@ -232,21 +232,58 @@ def _parse_feed_datetime(text: str) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
-async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]]) -> int:
+_FEED_HTTP_CACHE: dict[str, tuple[str | None, str | None]] = {}
+
+
+def _parse_xml_text(text: str) -> ET.Element:
+    return ET.fromstring(text.lstrip("\ufeff"))
+
+
+async def fetch_live_rss(
+    broadcast: Callable[[dict[str, Any]], Awaitable[None]],
+    limit_feeds: int | None = None,
+    offset_feeds: int = 0,
+) -> int:
     inserted = 0
-    for start in range(0, len(RSS_FEEDS), 12):
-        batch = RSS_FEEDS[start : start + 12]
+    feeds_slice = RSS_FEEDS[offset_feeds : (offset_feeds + limit_feeds if limit_feeds else None)]
+    for start in range(0, len(feeds_slice), 12):
+        batch = feeds_slice[start : start + 12]
         pending_broadcasts: list[dict[str, Any]] = []
         async with httpx.AsyncClient(
-            timeout=7.0,
+            timeout=4.0,
             follow_redirects=True,
             limits=httpx.Limits(max_connections=8, max_keepalive_connections=2),
             headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 TapePulseWire/2.0"},
         ) as client:
+            async def _fetch_one(url: str) -> Any:
+                req_headers: dict[str, str] = {}
+                cached = _FEED_HTTP_CACHE.get(url)
+                if cached:
+                    if cached[0]:
+                        req_headers["If-None-Match"] = cached[0]
+                    if cached[1]:
+                        req_headers["If-Modified-Since"] = cached[1]
+                return await client.get(url, headers=req_headers)
+
             responses = await asyncio.gather(
-                *[client.get(url) for _, _, _, url in batch],
+                *[_fetch_one(url) for _, _, _, url in batch],
                 return_exceptions=True,
             )
+            parsed_roots: list[ET.Element | None] = []
+            for (_, _, _, url), resp in zip(batch, responses):
+                if isinstance(resp, Exception) or resp.status_code == 304 or resp.status_code != 200:
+                    parsed_roots.append(None)
+                    continue
+                etag = resp.headers.get("etag")
+                last_mod = resp.headers.get("last-modified")
+                if etag or last_mod:
+                    _FEED_HTTP_CACHE[url] = (etag, last_mod)
+                try:
+                    parsed_roots.append(await asyncio.to_thread(_parse_xml_text, resp.text))
+                except Exception:
+                    parsed_roots.append(None)
+            del responses
+
             conn = get_conn()
             try:
                 recent_rows = conn.execute(
@@ -254,12 +291,8 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                 ).fetchall()
                 recent_clusters = [(r["id"], title_tokens(r["title"])) for r in recent_rows]
 
-                for (src_name, domain, default_cat, _url), resp in zip(batch, responses):
-                    if isinstance(resp, Exception) or resp.status_code != 200:
-                        continue
-                    try:
-                        root = ET.fromstring(resp.text.lstrip("\ufeff"))
-                    except Exception:
+                for (src_name, domain, default_cat, _url), root in zip(batch, parsed_roots):
+                    if root is None:
                         continue
                     rss_items = root.findall(".//item")
                     items = (rss_items if rss_items else root.findall(".//{http://www.w3.org/2005/Atom}entry"))[:5]
@@ -367,7 +400,7 @@ async def fetch_live_rss(broadcast: Callable[[dict[str, Any]], Awaitable[None]])
                 conn.commit()
             finally:
                 conn.close()
-        del responses
+        del parsed_roots
         for row_dict in pending_broadcasts:
             await broadcast({"type": "alert", "data": row_dict})
             asyncio.create_task(dispatch_alert_webhooks(row_dict))
