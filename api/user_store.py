@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import os
+import queue
 import time
 from typing import Any
 from urllib.parse import quote
@@ -92,6 +93,9 @@ class _CursorWrapper:
         return self._cur.fetchall()
 
 
+_PG_POOL: queue.LifoQueue[Any] = queue.LifoQueue(maxsize=4)
+
+
 class UserConnWrapper:
     """Unified connection wrapper supporting '?' placeholders on both SQLite and PostgreSQL."""
 
@@ -102,7 +106,19 @@ class UserConnWrapper:
     def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> _CursorWrapper:
         if self._pg:
             pg_sql = sql.replace("?", "%s")
-            cur = self._conn.execute(pg_sql, params)
+            try:
+                cur = self._conn.execute(pg_sql, params)
+            except Exception:
+                # Reconnect once if pooled TLS connection went stale
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+                import psycopg
+                from psycopg.rows import dict_row
+
+                self._conn = psycopg.connect(normalize_pg_url(database_url()), row_factory=dict_row)
+                cur = self._conn.execute(pg_sql, params)
             return _CursorWrapper(cur)
         cur = self._conn.execute(sql, params)
         return _CursorWrapper(cur)
@@ -111,15 +127,33 @@ class UserConnWrapper:
         self._conn.commit()
 
     def close(self) -> None:
-        self._conn.close()
+        if self._pg:
+            try:
+                if not self._conn.closed:
+                    self._conn.rollback()
+                    _PG_POOL.put_nowait(self._conn)
+                    return
+            except Exception:
+                pass
+        try:
+            self._conn.close()
+        except Exception:
+            pass
 
 
 def get_user_conn() -> UserConnWrapper:
-    """Open a connection to PostgreSQL (if DATABASE_URL is set) or local SQLite."""
+    """Open a connection to PostgreSQL (pooled) or local SQLite."""
     if is_postgres():
         import psycopg
         from psycopg.rows import dict_row
 
+        while not _PG_POOL.empty():
+            try:
+                pooled = _PG_POOL.get_nowait()
+                if not pooled.closed:
+                    return UserConnWrapper(pooled, pg=True)
+            except queue.Empty:
+                break
         conn = psycopg.connect(normalize_pg_url(database_url()), row_factory=dict_row)
         return UserConnWrapper(conn, pg=True)
     return UserConnWrapper(get_conn(), pg=False)
