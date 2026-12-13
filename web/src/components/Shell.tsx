@@ -391,7 +391,7 @@ export function Shell({
               </div>
             ) : (
               <div className="flex items-center gap-2 text-[var(--text-muted)]">
-                {pulseError ? (
+                {pulseError || (marketPulse && (marketPulse.market_tickers?.length ?? 0) === 0) ? (
                   <>
                     <span>Market data unavailable</span>
                     <button
