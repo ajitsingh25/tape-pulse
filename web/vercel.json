@@ -1,5 +1,16 @@
 {
   "rewrites": [
+    {
+      "source": "/alert/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(twitterbot|facebookexternalhit|linkedinbot|telegrambot|whatsapp|slackbot|discordbot|pinterestbot|redditbot|threads|bluesky|skypeuripreview|mastodon).*"
+        }
+      ],
+      "destination": "https://tapepulse-api.onrender.com/share/alert/:id"
+    },
     { "source": "/playbook", "destination": "/playbook.html" },
     { "source": "/economic-calendar", "destination": "/economic-calendar.html" },
     { "source": "/releases", "destination": "/releases.html" },
