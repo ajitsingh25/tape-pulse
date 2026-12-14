@@ -7,6 +7,7 @@ export type RouteKey =
   | 'bitcoin-halving'
   | 'us-debt'
   | 'debt-tracker'
+  | 'about'
 
 export interface PlaybookRow {
   asset: string

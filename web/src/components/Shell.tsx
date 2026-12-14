@@ -447,6 +447,9 @@ export function Shell({
             >
               LinkedIn
             </a>
+            <a href="/about" className="hover:text-[var(--accent-bright)]">
+              About
+            </a>
           </div>
           <div className="text-[11px] opacity-80 flex flex-wrap justify-center gap-2">
             <span>Live public feeds:</span>

@@ -77,6 +77,15 @@ const ROUTES = [
       'This tracker ranks the fifteen largest economies by debt-to-GDP (debt compared with economic output). It uses IMF World Economic Outlook data through DBnomics and World Bank figures. Each country also shows absolute debt, GDP and year-over-year change. A risk tier makes structural leverage easy to compare. All sources are public and need no API key.',
   },
   {
+    path: '/about',
+    file: 'about.html',
+    title: 'About TapePulse — Real-Time Market & Macro Wire',
+    h1: 'About TapePulse',
+    description: 'What TapePulse is, where its public data comes from, what it computes, and how to reach the team or the API.',
+    blurb:
+      'TapePulse is a real-time market and macro wire. It reads public, keyless sources: 84 RSS feeds, exchange and index quotes, Treasury debt data, the macro calendar and prediction markets. It classifies, scores and deduplicates each story. It also computes its own signals: a geopolitical stress index, theme scores and a cross-signal market playbook. The wire is free to read on a five-minute delay. Pro removes the delay and adds webhooks, API keys and MCP access. Contact: ajit.web25@gmail.com.',
+  },
+  {
     path: '/us-debt',
     file: 'us-debt.html',
     title: 'US National Debt Clock — TapePulse',
@@ -86,6 +95,20 @@ const ROUTES = [
       'The US national debt clock starts from the latest Treasury debt print. It then adds time at the rate implied by recent daily statements. Fiscal-year outlays and monthly deficits come from the Treasury\'s monthly statement. Recent daily Treasury reports are listed with their daily change. A long-run history chart puts today\'s level in context.',
   },
 ]
+
+const buildDate = new Date().toISOString().slice(0, 10)
+
+// Generated here so <lastmod> is the real build date, not a stale hand-written value.
+const sitemap =
+  '<?xml version="1.0" encoding="UTF-8"?>\n' +
+  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+  ROUTES.map(
+    (r) =>
+      `  <url><loc>${ORIGIN}${r.path}</loc><lastmod>${buildDate}</lastmod>` +
+      `<changefreq>${r.path === '/' ? 'always' : 'hourly'}</changefreq>` +
+      `<priority>${r.path === '/' ? '1.0' : '0.8'}</priority></url>`,
+  ).join('\n') +
+  '\n</urlset>\n'
 
 const escapeHtml = (value) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -168,3 +191,6 @@ for (const route of ROUTES) {
   writeFileSync(resolve(dist, route.file), html)
   console.log(`prerendered ${route.path} -> ${route.file}`)
 }
+
+writeFileSync(resolve(dist, 'sitemap.xml'), sitemap)
+console.log('wrote sitemap.xml')

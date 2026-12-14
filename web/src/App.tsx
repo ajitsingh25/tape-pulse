@@ -20,6 +20,7 @@ const LiquidationsPage = lazy(() => import('./components/LiquidationsPage').then
 const BitcoinHalvingPage = lazy(() => import('./components/BitcoinHalvingPage').then((m) => ({ default: m.BitcoinHalvingPage })))
 const UsDebtPage = lazy(() => import('./components/UsDebtPage').then((m) => ({ default: m.UsDebtPage })))
 const DebtTrackerPage = lazy(() => import('./components/DebtTrackerPage').then((m) => ({ default: m.DebtTrackerPage })))
+const AboutPage = lazy(() => import('./components/AboutPage').then((m) => ({ default: m.AboutPage })))
 
 const SITE_ORIGIN = 'https://tape-pulse.vercel.app'
 
@@ -64,6 +65,11 @@ const ROUTE_SEO: Record<RouteKey, { title: string; description: string; path: st
     description: 'Live US national debt and fiscal-year spending counters with Treasury debt reports and historical context.',
     path: '/us-debt',
   },
+  about: {
+    title: 'About TapePulse — Real-Time Market & Macro Wire',
+    description: 'What TapePulse is, where its public data comes from, what it computes, and how to reach the team or the API.',
+    path: '/about',
+  },
 }
 
 /** Theme already applied to <html> before first paint by /theme-init.js. */
@@ -96,6 +102,7 @@ function parseLocation(): { route: RouteKey; alertId: string | null } {
   if (path === '/bitcoin-halving') return { route: 'bitcoin-halving', alertId: null }
   if (path === '/us-debt') return { route: 'us-debt', alertId: null }
   if (path === '/debt-tracker') return { route: 'debt-tracker', alertId: null }
+  if (path === '/about') return { route: 'about', alertId: null }
   return { route: 'terminal', alertId: null }
 }
 
@@ -108,6 +115,7 @@ const ROUTE_PATHS: Record<RouteKey, string> = {
   'bitcoin-halving': '/bitcoin-halving',
   'us-debt': '/us-debt',
   'debt-tracker': '/debt-tracker',
+  about: '/about',
 }
 
 export function App() {
@@ -441,6 +449,7 @@ export function App() {
             {route === 'bitcoin-halving' && <BitcoinHalvingPage />}
             {route === 'us-debt' && <UsDebtPage />}
             {route === 'debt-tracker' && <DebtTrackerPage />}
+            {route === 'about' && <AboutPage />}
           </Suspense>
         )}
       </Shell>

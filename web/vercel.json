@@ -12,6 +12,10 @@
       "destination": "https://tapepulse-api.onrender.com/share/alert/:id"
     },
     {
+      "source": "/alert/:id",
+      "destination": "/index.html"
+    },
+    {
       "source": "/playbook",
       "destination": "/playbook.html"
     },
@@ -40,8 +44,8 @@
       "destination": "/us-debt.html"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/about",
+      "destination": "/about.html"
     }
   ],
   "headers": [
