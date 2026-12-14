@@ -1938,6 +1938,7 @@ def share_alert_og(alert_id: str) -> Response:
         title = "TapePulse — Real-Time Global News & Market Intelligence"
         desc = "Real-time global news wire from 84 verified sources around the world."
         img = "https://tape-pulse.vercel.app/og.png"
+        crumb_name, crumb_category = "Alert", "Wire"
     else:
         title = f"{row['title']} — {row['source_name']} | TapePulse"
         desc = (row["summary"] or row["title"])[:200]
@@ -1946,6 +1947,19 @@ def share_alert_og(alert_id: str) -> Response:
             fb = pick_fallback(row["category"], row["id"])
             raw_img = fb["url"] if fb else ""
         img = raw_img or "https://tape-pulse.vercel.app/og.png"
+        crumb_name, crumb_category = row["title"][:80], row["category"]
+
+    breadcrumb = json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "TapePulse", "item": "https://tape-pulse.vercel.app/"},
+                {"@type": "ListItem", "position": 2, "name": crumb_category, "item": "https://tape-pulse.vercel.app/"},
+                {"@type": "ListItem", "position": 3, "name": crumb_name, "item": target_url},
+            ],
+        }
+    )
 
     html_body = f"""<!doctype html>
 <html lang="en">
@@ -1963,6 +1977,7 @@ def share_alert_og(alert_id: str) -> Response:
   <meta name="twitter:title" content="{escape(title)}" />
   <meta name="twitter:description" content="{escape(desc)}" />
   <meta name="twitter:image" content="{escape(img)}" />
+  <script type="application/ld+json">{breadcrumb}</script>
   <meta http-equiv="refresh" content="0;url={target_url}" />
 </head>
 <body>
