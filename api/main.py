@@ -807,7 +807,9 @@ def logout(request: Request, response: Response, session_token: str | None = Dep
 
 
 @app.get("/api/auth/me")
-def me(session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+def me(response: Response, session_token: str | None = Depends(_extract_token)) -> dict[str, Any]:
+    # User-specific: never let a shared cache store it.
+    response.headers["Cache-Control"] = "private, no-store"
     user = _current_user(session_token)
     uid = user["id"] if user else "anon"
     settings = _get_settings(uid)
@@ -1781,12 +1783,15 @@ def _assert_alert_visible(alert_id: str, is_pro: bool) -> None:
 @app.get("/api/ai/brief")
 async def get_ai_brief(
     request: Request,
+    response: Response,
     category: str = Query(default="All"),
     refresh: bool = Query(default=False),
     hours: int = Query(default=24, ge=1, le=168),
     session_token: str | None = Depends(_extract_token),
 ) -> dict[str, Any]:
     """Return an AI-generated executive market brief for the selected category and window."""
+    # Tier-dependent content: private, and never cached when explicitly refreshed.
+    response.headers["Cache-Control"] = "private, no-store" if refresh else "private, max-age=60"
     is_pro = _check_ai_rate(request, session_token)
     return await generate_market_brief(category, refresh=refresh, hours=hours, delay_minutes=0 if is_pro else 5)
 

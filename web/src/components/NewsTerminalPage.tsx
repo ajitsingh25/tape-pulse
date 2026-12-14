@@ -600,12 +600,12 @@ export function NewsTerminalPage({
       {/* Center Pane: Real-Time Market Wire */}
       <section className="min-w-0 space-y-3">
         {/* Row 1: Category Tabs + Compact Search (merged borderless row) */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+        <div className="flex min-w-0 flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col lg:flex-row lg:items-center gap-3">
             <div
               role="tablist"
               aria-label="Wire categories"
-              className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto"
+              className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto"
             >
               {tabsList.map((tab) => {
                 const selected = !activeFeedId && activeTab === tab
@@ -1585,7 +1585,7 @@ export function NewsTerminalPage({
       >
         <div className="flex max-h-[85vh] flex-col">
           <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3">
-            <div id="intel-modal-title" role="tablist" aria-label="Live intelligence panels" className="no-scrollbar flex flex-nowrap items-center gap-1 overflow-x-auto">
+            <div id="intel-modal-title" role="tablist" aria-label="Live intelligence panels" className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1 overflow-x-auto">
               {[
                 { key: 'polymarket' as const, label: 'Polymarket' },
                 { key: 'risk' as const, label: 'World Risk' },
