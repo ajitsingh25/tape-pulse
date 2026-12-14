@@ -1927,7 +1927,7 @@ def share_alert_og(alert_id: str) -> Response:
     conn = get_conn()
     try:
         row = conn.execute(
-            "SELECT id, title, summary, category, source_name, image_url FROM alerts WHERE id = ?",
+            "SELECT id, title, summary, category, source_name, image_url, published_at FROM alerts WHERE id = ?",
             (alert_id,),
         ).fetchone()
     finally:
@@ -1948,6 +1948,26 @@ def share_alert_og(alert_id: str) -> Response:
             raw_img = fb["url"] if fb else ""
         img = raw_img or "https://tape-pulse.vercel.app/og.png"
         crumb_name, crumb_category = row["title"][:80], row["category"]
+
+    article: dict[str, Any] = {
+        "@context": "https://schema.org",
+        "@type": "NewsArticle",
+        "headline": (row["title"] if row else title)[:110],
+        "description": desc,
+        "image": [img],
+        "author": {"@type": "Organization", "name": row["source_name"] if row else "TapePulse"},
+        "publisher": {
+            "@type": "Organization",
+            "name": "TapePulse",
+            "logo": {"@type": "ImageObject", "url": "https://tape-pulse.vercel.app/apple-touch-icon.png"},
+        },
+        "mainEntityOfPage": target_url,
+        "url": target_url,
+    }
+    if row and row["published_at"]:
+        article["datePublished"] = row["published_at"]
+        article["dateModified"] = row["published_at"]
+    article_json = json.dumps(article)
 
     breadcrumb = json.dumps(
         {
@@ -1978,6 +1998,7 @@ def share_alert_og(alert_id: str) -> Response:
   <meta name="twitter:description" content="{escape(desc)}" />
   <meta name="twitter:image" content="{escape(img)}" />
   <script type="application/ld+json">{breadcrumb}</script>
+  <script type="application/ld+json">{article_json}</script>
   <meta http-equiv="refresh" content="0;url={target_url}" />
 </head>
 <body>
