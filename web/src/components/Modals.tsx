@@ -295,6 +295,7 @@ export function AuthModal({
             <input
               id="auth-name"
               type="text"
+              autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Trader"
@@ -307,6 +308,7 @@ export function AuthModal({
           <input
             id="auth-email"
             type="email"
+            autoComplete="email"
             required
             autoFocus
             value={email}
@@ -320,6 +322,7 @@ export function AuthModal({
           <input
             id="auth-pass"
             type="password"
+            autoComplete={activeMode === 'signup' ? 'new-password' : 'current-password'}
             required
             minLength={4}
             value={password}
