@@ -299,7 +299,7 @@ export function NewsTerminalPage({
       cancelled = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user, reloadNonce])
+  }, [activeTab, activeFeedId, country, query, scope, minImportance, sort, timeWindow, limit, isPro, user?.id, reloadNonce])
 
   // Auto-refresh the REST list so the wire never goes stale without a WebSocket.
   useEffect(() => {
@@ -446,6 +446,7 @@ export function NewsTerminalPage({
   }, [])
 
   useEffect(() => {
+    if (!showAiBrief) return
     let mounted = true
     setAiBriefLoading(true)
     api
@@ -460,7 +461,7 @@ export function NewsTerminalPage({
     return () => {
       mounted = false
     }
-  }, [activeTab, aiBriefHours])
+  }, [showAiBrief, activeTab, aiBriefHours])
 
   const tabsList = useMemo(() => {
     const base = settings.visible_tabs && settings.visible_tabs.length > 0 ? settings.visible_tabs : DEFAULT_TABS

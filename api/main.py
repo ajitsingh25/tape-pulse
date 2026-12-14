@@ -12,6 +12,7 @@ import random
 import re
 import secrets
 import sqlite3
+import time
 from urllib.parse import urlparse
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -1263,6 +1264,28 @@ def _matches_country(record_country: str, selected: str) -> bool:
     return rec_low in aliases if aliases else rec_low == sel_low
 
 
+_REPEATED_IMAGES_CACHE: dict[str, tuple[float, int, set[str]]] = {}
+
+
+def _get_repeated_images_cached(conn: Any) -> set[str]:
+    db_key = str(get_db_path())
+    now_ts = time.time()
+    # Cheap row-count check invalidates cache automatically when new alerts arrive.
+    total_cnt = conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0]
+    cached = _REPEATED_IMAGES_CACHE.get(db_key)
+    if cached and (now_ts - cached[0]) < 60.0 and cached[1] == total_cnt:
+        return cached[2]
+    found = {
+        row[0]
+        for row in conn.execute(
+            "SELECT image_url FROM alerts WHERE image_url != '' GROUP BY image_url HAVING COUNT(*) >= ?",
+            (DEFAULT_IMAGE_REPEAT,),
+        ).fetchall()
+    }
+    _REPEATED_IMAGES_CACHE[db_key] = (now_ts, total_cnt, found)
+    return found
+
+
 @app.get("/api/alerts")
 def list_alerts(
     request: Request,
@@ -1379,19 +1402,13 @@ def list_alerts(
             ).fetchone()[0]
 
         # Publisher default images repeat across many articles; blank them so cards fall back.
-        repeated_images = {
-            row[0]
-            for row in conn.execute(
-                "SELECT image_url FROM alerts WHERE image_url != '' GROUP BY image_url HAVING COUNT(*) >= ?",
-                (DEFAULT_IMAGE_REPEAT,),
-            ).fetchall()
-        }
+        repeated_images = _get_repeated_images_cached(conn)
 
-        # Batched scan with early stop: boolean parsing and dedupe stay in Python,
-        # but a 20-item page never loads the whole table (an 11k-row scan took ~14s).
+        # Batched scan with early stop: keep batch tight when no text query so
+        # page-1 loads don't deserialize & O(n^2)-dedupe 500 rows unnecessarily.
         collected: list[dict[str, Any]] = []
         scan_offset = 0
-        batch_size = 500
+        batch_size = 500 if effective_query else min(500, max(100, (offset + limit) * 3))
         while len(collected) < offset + limit:
             batch_rows = conn.execute(
                 f"SELECT * FROM alerts {where_sql} {order_sql} LIMIT ? OFFSET ?",
