@@ -119,9 +119,8 @@ for (const route of ROUTES) {
     `invalidation levels, and the theme engine scores markets from news, price, prediction-market ` +
     `and liquidation signals.</p>` +
     `<h2>Original signals</h2>` +
-    `<p>TapePulse computes its own signals from this data. They include an geopolitical stress index, ` +
-    `theme scores and a market playbook that combines signals. Each signal is explained on the page ` +
-    `where it appears, with its inputs and its limits.</p>` +
+    `<p>TapePulse computes its own signals from this data. They include a geopolitical stress index, ` +
+    `theme scores and a market playbook that combines signals. Each signal is shown with the inputs it uses.</p>` +
     `<h2>Free and Pro</h2>` +
     `<p>The wire, calendar, releases, liquidations, halving and debt pages are free to read. ` +
     `A Pro account removes the five-minute wire delay and unlocks webhook delivery (Discord, Slack, ` +

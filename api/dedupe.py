@@ -28,8 +28,11 @@ _CONFLICT_PAIRS = [
 def normalize_title(title: str) -> str:
     """Lowercase and strip a trailing publisher suffix so wire variants align."""
     text = " ".join((title or "").split())
-    stripped = _SOURCE_SUFFIX_RE.sub("", text)
-    return (stripped or text).lower()
+    match = _SOURCE_SUFFIX_RE.search(text)
+    # A suffix with digits is usually content (" - 25 bps"), not a publisher.
+    if match and not re.search(r"\d", match.group(0)):
+        text = text[: match.start()]
+    return (text or "").lower()
 
 
 def title_tokens(title: str) -> set[str]:
@@ -107,7 +110,8 @@ def deduplicate_alerts(items: list[dict[str, Any]], threshold: float = 0.55) -> 
                     }
                 )
         else:
-            item.setdefault("related_sources", [])
-            kept.append(item)
+            kept_item = dict(item)
+            kept_item.setdefault("related_sources", [])
+            kept.append(kept_item)
             kept_tokens.append(toks)
     return kept

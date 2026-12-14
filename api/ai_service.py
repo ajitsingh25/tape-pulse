@@ -56,9 +56,18 @@ async def _nim_chat(prompt: str, system: str, max_tokens: int = 500) -> str:
             try:
                 resp = await client.post(NVIDIA_API_URL, headers=headers, json=payload)
                 if resp.status_code != 200:
-                    errors.append(f"{model}: HTTP {resp.status_code}")
+                    detail = ""
+                    try:
+                        detail = str(resp.json().get("detail") or "")[:120]
+                    except Exception:
+                        detail = resp.text[:120]
+                    errors.append(f"{model}: HTTP {resp.status_code} {detail}".strip())
                     continue
-                message = resp.json()["choices"][0]["message"]
+                choices = resp.json().get("choices") or []
+                if not choices:
+                    errors.append(f"{model}: no choices")
+                    continue
+                message = choices[0].get("message") or {}
                 content = (message.get("content") or "").strip()
                 if not content:
                     # Reasoning models can spend the budget on reasoning only.
@@ -66,7 +75,7 @@ async def _nim_chat(prompt: str, system: str, max_tokens: int = 500) -> str:
                     continue
                 return content
             except Exception as exc:  # noqa: BLE001
-                errors.append(f"{model}: {type(exc).__name__}")
+                errors.append(f"{model}: {type(exc).__name__}: {str(exc)[:120]}")
     raise RuntimeError("All NIM models failed: " + "; ".join(errors))
 
 
