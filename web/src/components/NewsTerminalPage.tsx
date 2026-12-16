@@ -1320,7 +1320,7 @@ export function NewsTerminalPage({
             </button>
           )}
 
-          <AdSlot format="fluid" />
+          <AdSlot format="auto" />
 
           {showWatchlistBar && (
             <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--accent-border)]/60 bg-[var(--bg-card)] px-4 py-3">

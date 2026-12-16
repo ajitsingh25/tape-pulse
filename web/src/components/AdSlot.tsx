@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 
 const ADSENSE_CLIENT = (import.meta.env.VITE_ADSENSE_CLIENT || 'ca-pub-2001020696769058').trim()
-const DEFAULT_SLOT = (import.meta.env.VITE_ADSENSE_SLOT || '').trim()
+// Unit "TapePulse Home Responsive"; override with VITE_ADSENSE_SLOT without a code edit.
+const DEFAULT_SLOT = (import.meta.env.VITE_ADSENSE_SLOT || '2173675991').trim()
 
 interface AdSlotProps {
   slot?: string
@@ -14,11 +15,13 @@ interface AdSlotProps {
  * Uses subtle editorial card styling so it integrates naturally into the feed while
  * preserving the required Sponsored label.
  */
-export function AdSlot({ slot, format = 'fluid', className = '' }: AdSlotProps) {
+export function AdSlot({ slot, format = 'auto', className = '' }: AdSlotProps) {
   const pushedRef = useRef(false)
   const resolvedSlot = (slot || DEFAULT_SLOT).trim()
 
   useEffect(() => {
+    // React StrictMode runs effects twice on the same instance: the ref keeps
+    // the push to one per mounted <ins> (a second push logs an AdSense error).
     if (!resolvedSlot || pushedRef.current) return
     try {
       window.adsbygoogle = window.adsbygoogle || []
@@ -33,7 +36,7 @@ export function AdSlot({ slot, format = 'fluid', className = '' }: AdSlotProps) 
 
   return (
     <div
-      className={`rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-4 py-3 ${className}`}
+      className={`min-h-[100px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-4 py-3 ${className}`}
       aria-label="Sponsored market partner placement"
     >
       <div className="mb-1.5 flex items-center justify-between text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
@@ -41,7 +44,7 @@ export function AdSlot({ slot, format = 'fluid', className = '' }: AdSlotProps) 
         <span>Market Partner</span>
       </div>
       <ins
-        className="adsbygoogle block w-full"
+        className="adsbygoogle block min-h-[100px] w-full"
         style={{ display: 'block' }}
         data-ad-client={ADSENSE_CLIENT}
         data-ad-slot={resolvedSlot}

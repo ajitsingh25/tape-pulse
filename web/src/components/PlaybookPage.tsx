@@ -502,7 +502,7 @@ export function PlaybookPage() {
               </p>
             </div>
           </details>
-          <AdSlot format="horizontal" />
+          <AdSlot format="auto" />
         </>
       ) : null}
     </div>
