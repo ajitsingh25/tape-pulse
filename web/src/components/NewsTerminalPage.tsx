@@ -601,12 +601,16 @@ export function NewsTerminalPage({
   // Cap per-source share in Latest without reordering: after SOURCE_CAP items
   // from one source, the rest collapse behind a "Show" marker at their position.
   // Chronology stays intact and every story is one click away.
-  type WireSegment = { kind: 'item'; item: AlertItem } | { kind: 'more'; source: string; items: AlertItem[] }
+  type WireSegment =
+    | { kind: 'item'; item: AlertItem }
+    | { kind: 'more'; source: string; items: AlertItem[] }
+    | { kind: 'ad' }
   const SOURCE_CAP = 3
   const wireSegments = useMemo<WireSegment[]>(() => {
     const out: WireSegment[] = []
     const seen = new Map<string, number>()
     let lastHidden: Extract<WireSegment, { kind: 'more' }> | null = null
+    let adPlaced = false
     for (const item of mergedAlerts) {
       const count = seen.get(item.source_name) || 0
       seen.set(item.source_name, count + 1)
@@ -622,6 +626,11 @@ export function NewsTerminalPage({
       }
       lastHidden = null
       out.push({ kind: 'item', item })
+      if (!adPlaced) {
+        // News first: the ad never sits above the first headline.
+        out.push({ kind: 'ad' })
+        adPlaced = true
+      }
     }
     return out
   }, [mergedAlerts, sort, expandedSources])
@@ -1320,8 +1329,6 @@ export function NewsTerminalPage({
             </button>
           )}
 
-          <AdSlot format="auto" />
-
           {showWatchlistBar && (
             <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--accent-border)]/60 bg-[var(--bg-card)] px-4 py-3">
               <span className="text-xs font-semibold text-[var(--accent-bright)]">Watchlist Alerts:</span>
@@ -1613,6 +1620,8 @@ export function NewsTerminalPage({
                 />
               )}
 
+              <AdSlot format="auto" />
+
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {gridAlerts.map((item) => (
                   <MagazineCard
@@ -1650,6 +1659,9 @@ export function NewsTerminalPage({
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
               {wireSegments.map((seg) => {
+                if (seg.kind === 'ad') {
+                  return <AdSlot key="wire-ad" format="auto" />
+                }
                 if (seg.kind === 'more') {
                   return (
                     <div

@@ -163,7 +163,7 @@ export function Shell({
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 13h2l3-6 4 12 4-8 3 4h2" />
               </svg>
             </div>
-            <span className="font-display font-bold text-xl tracking-tight text-[var(--text-primary)]">
+            <span className="hidden font-display font-bold text-xl tracking-tight text-[var(--text-primary)] min-[400px]:inline">
               TapePulse
             </span>
           </button>
@@ -244,7 +244,7 @@ export function Shell({
               href="https://ko-fi.com/Q4Y02CDHA8"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 rounded-full border border-sky-500/35 bg-sky-500/15 px-3 py-1 text-[13px] font-semibold text-sky-400 hover:bg-sky-500/25 transition"
+              className="hidden items-center gap-1.5 rounded-full border border-sky-500/35 bg-sky-500/15 px-3 py-1 text-[13px] font-semibold text-sky-400 hover:bg-sky-500/25 transition sm:flex lg:hidden min-[1400px]:flex"
               title="Support TapePulse on Ko-fi"
             >
               <Coffee className="w-3.5 h-3.5" />
@@ -254,7 +254,7 @@ export function Shell({
               <button
                 type="button"
                 onClick={onOpenPro}
-                className="hidden sm:flex items-center gap-1.5 bg-[var(--accent-pill)] border border-[var(--accent-border)] text-[var(--accent-bright)] font-semibold px-2.5 py-1 rounded-full text-[13px] transition cursor-pointer"
+                className="hidden sm:flex lg:hidden items-center gap-1.5 bg-[var(--accent-pill)] border border-[var(--accent-border)] text-[var(--accent-bright)] font-semibold px-2.5 py-1 rounded-full text-[13px] transition cursor-pointer"
               >
                 <Shield className="w-3.5 h-3.5" />
                 <span>Pro</span>
@@ -263,7 +263,7 @@ export function Shell({
               <button
                 type="button"
                 onClick={onOpenPro}
-                className="hidden sm:flex items-center gap-1 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] font-semibold px-2.5 py-1 rounded-full text-[13px] transition cursor-pointer"
+                className="hidden sm:flex lg:hidden items-center gap-1 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] font-semibold px-2.5 py-1 rounded-full text-[13px] transition cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5 text-[var(--amber)]" />
                 <span>Pro</span>
@@ -336,7 +336,7 @@ export function Shell({
                     api.trackEvent('pricing_click', window.location.pathname)
                     onOpenPro()
                   }}
-                  className="px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition"
+                  className="hidden px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition min-[420px]:inline-flex"
                 >
                   Pricing
                 </button>
