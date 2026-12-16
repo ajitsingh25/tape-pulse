@@ -73,7 +73,7 @@ export function ModalDialog({
       closedby="any"
       aria-labelledby={labelledBy}
       aria-label={!labelledBy ? ariaLabel : undefined}
-      className={`m-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-0 shadow-[var(--shadow-elevated)] ${className}`}
+      className={`m-auto rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-0 text-[var(--text-primary)] shadow-[var(--shadow-elevated)] ${className}`}
     >
       {children}
     </dialog>

@@ -9,7 +9,8 @@ import {
   Globe,
   Sliders,
   Check,
-  X
+  X,
+  CalendarPlus,
 } from 'lucide-react'
 import { api } from '../api'
 import type { CalendarEvent } from '../types'
@@ -49,6 +50,53 @@ function eventDateTime(ev: CalendarEvent): Date {
   }
   // No usable time (e.g. "TBA"): keep it upcoming until the day is over.
   return new Date(`${ev.event_date}T23:59:59Z`)
+}
+
+/** Local wall-clock label plus the raw UTC time for the tooltip. */
+function localEventTime(ev: CalendarEvent): { label: string; utc: string } {
+  if (!ev.event_time || !/^\d{2}:\d{2}$/.test(ev.event_time)) return { label: 'TBA', utc: 'TBA' }
+  const dt = eventDateTime(ev)
+  return {
+    label: dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }),
+    utc: `${ev.event_time} UTC`,
+  }
+}
+
+function countdownLabel(ev: CalendarEvent): string {
+  const diff = eventDateTime(ev).getTime() - Date.now()
+  if (diff <= 0) return ''
+  const mins = Math.round(diff / 60000)
+  if (mins < 60) return `in ${mins}m`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `in ${hrs}h ${mins % 60}m`
+  return `in ${Math.floor(hrs / 24)}d ${hrs % 24}h`
+}
+
+/** Real .ics reminder for the event's actual UTC timestamp, in the user's calendar app. */
+function downloadIcs(ev: CalendarEvent) {
+  const dt = eventDateTime(ev)
+  const end = new Date(dt.getTime() + 30 * 60000)
+  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//TapePulse//Calendar//EN',
+    'BEGIN:VEVENT',
+    `UID:${ev.id}@tape-pulse.vercel.app`,
+    `DTSTAMP:${fmt(new Date())}`,
+    `DTSTART:${fmt(dt)}`,
+    `DTEND:${fmt(end)}`,
+    `SUMMARY:${ev.title.replace(/[,;]/g, ' ')}`,
+    `DESCRIPTION:${ev.category} - ${ev.country} (TapePulse)`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n')
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `tapepulse-${ev.id}.ics`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 export function EconomicCalendarPage() {
@@ -327,7 +375,7 @@ export function EconomicCalendarPage() {
               ))}
             </div>
             <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Times in UTC · {events.length} events loaded
+              Times in your local timezone · {events.length} {events.length === 1 ? 'event' : 'events'} loaded
             </span>
           </div>
 
@@ -353,12 +401,15 @@ export function EconomicCalendarPage() {
                       {formatDateHeader(dateStr)} ({dateStr})
                     </h3>
                     <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}>
-                      {dateEvents.length} events
+                      {dateEvents.length} {dateEvents.length === 1 ? 'event' : 'events'}
                     </span>
                   </div>
 
                   <div className="space-y-2">
-                    {dateEvents.map((ev) => (
+                    {dateEvents.map((ev) => {
+                      const local = localEventTime(ev)
+                      const countdown = countdownLabel(ev)
+                      return (
                       <div
                         key={ev.id}
                         className="p-4 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors bg-[var(--bg-card)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]"
@@ -373,7 +424,14 @@ export function EconomicCalendarPage() {
                             }}
                           >
                             <Clock className="w-3 h-3" style={{ color: 'var(--text-muted)' }} />
-                            {ev.event_time || 'TBA'}
+                            <span className="flex flex-col leading-tight" title={`Scheduled for ${local.utc}`}>
+                              <span>{local.label}</span>
+                              {countdown && (
+                                <span className="text-[10px] font-normal" style={{ color: 'var(--text-muted)' }}>
+                                  {countdown}
+                                </span>
+                              )}
+                            </span>
                           </div>
 
                           <div className="space-y-1">
@@ -432,6 +490,16 @@ export function EconomicCalendarPage() {
                         </div>
 
                         <div className="flex items-center gap-4 text-xs font-mono shrink-0 pl-11 md:pl-0">
+                          <button
+                            type="button"
+                            onClick={() => downloadIcs(ev)}
+                            title="Add this event to your calendar"
+                            aria-label={`Add ${ev.title} to your calendar`}
+                            className="rounded-lg p-1.5 hover:bg-[var(--bg-hover)] cursor-pointer"
+                            style={{ color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                          </button>
                           <div className="flex flex-col items-end">
                             <span style={{ color: 'var(--text-muted)', fontSize: '10px' }}>FCST</span>
                             <span style={{ color: 'var(--text-primary)' }}>{ev.forecast || '—'}</span>
@@ -448,7 +516,8 @@ export function EconomicCalendarPage() {
                           </div>
                         </div>
                       </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 </div>
               ))}

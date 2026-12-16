@@ -100,18 +100,15 @@ export function AlertModal({
   const alert = data?.alert
   const [bookmarked, setBookmarked] = useState(false)
   const [imgError, setImgError] = useState(false)
-  const [stockError, setStockError] = useState(false)
   useEffect(() => {
     setBookmarked(alert ? isSaved(alert.id) : false)
     setImgError(false)
-    setStockError(false)
     if (alert) recordReadStory(alert)
   }, [alert])
 
-  // Article image first, labeled stock photo if it is missing or blocked.
+  // Only the story's own image: a generic stock photo in the hero slot misleads.
   const articleImage = alert?.image_url && !imgError ? alert.image_url : ''
-  const stockImage = !articleImage && alert?.fallback_image_url && !stockError ? alert.fallback_image_url : ''
-  const mediaSrc = articleImage || stockImage
+  const mediaSrc = articleImage
 
   // Keep social meta in sync while a story is open. Crawlers get the
   // server-rendered /share page; this covers JS-capable preview clients.
@@ -126,7 +123,7 @@ export function AlertModal({
       }
       el.setAttribute('content', content)
     }
-    const image = alert.image_url || alert.fallback_image_url || `${window.location.origin}/og.png`
+    const image = alert.image_url || `${window.location.origin}/og.png`
     setMeta('meta[property="og:image"]', 'property', 'og:image', image)
     setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', image)
     return () => {
@@ -243,7 +240,7 @@ export function AlertModal({
                     loading="lazy"
                     decoding="async"
                     referrerPolicy="no-referrer"
-                    onError={() => (articleImage ? setImgError(true) : setStockError(true))}
+                    onError={() => setImgError(true)}
                     className="h-44 w-full object-cover sm:h-52"
                   />
                 </figure>

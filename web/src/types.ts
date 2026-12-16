@@ -372,6 +372,19 @@ export interface MarketPulseResponse {
     difficultyChange?: number
     remainingBlocks?: number
   }
+  updated_at?: string | null
+  source?: string
+}
+
+export interface QuoteItem {
+  price: number
+  change_pct: number
+}
+
+export interface QuotesResponse {
+  quotes: Record<string, QuoteItem>
+  updated_at: string
+  source: string
 }
 
 export interface CustomFeed {
@@ -434,6 +447,8 @@ export interface AiBriefResponse {
   tone: string
   mode: string
   alert_count: number
+  generated_at?: string
+  sources?: string[]
 }
 
 export interface AiAnalyzeResponse {

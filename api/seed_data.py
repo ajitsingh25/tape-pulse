@@ -117,6 +117,16 @@ def seed_all(conn: sqlite3.Connection) -> None:
     # 3. Seed economic calendar
     if conn.execute("SELECT COUNT(*) FROM economic_events").fetchone()[0] == 0:
         today = now.date()
+
+        def _next_weekday(start, weekday: int, min_days: int = 7):
+            """First date >= start+min_days falling on weekday (Mon=0)."""
+            d = start + timedelta(days=min_days)
+            while d.weekday() != weekday:
+                d += timedelta(days=1)
+            return d
+
+        # FOMC decisions land on Wednesdays; a seeded Sunday decision reads as fake.
+        fed_day = _next_weekday(today, 2)
         cal_events = [
             ("cal1", "OPEC+ voluntary-cut producers' meeting", "Economy", "SA", today + timedelta(days=1), "TBA", 65, "", "", "", 0, "upcoming"),
             ("cal2", "OPEC+ ministerial meeting", "Economy", "GLOBAL", today + timedelta(days=1), "14:00", 72, "", "", "", 0, "upcoming"),
@@ -124,8 +134,8 @@ def seed_all(conn: sqlite3.Connection) -> None:
             ("cal4", "US ISM services PMI November 2026", "Economy", "US", today + timedelta(days=5), "16:00", 74, "54.8", "54.5", "", 0, "upcoming"),
             ("cal5", "US employment report November 2026", "Economy", "US", today + timedelta(days=6), "14:30", 92, "90K", "165K", "", 1, "upcoming"),
             ("cal6", "US initial jobless claims", "Economy", "US", today + timedelta(days=5), "14:30", 70, "218K", "215K", "", 1, "upcoming"),
-            ("cal7", "Fed policy decision", "Central banks", "US", today + timedelta(days=11), "20:00", 98, "4.25%", "4.50%", "", 1, "upcoming"),
-            ("cal8", "Fed press conference", "Central banks", "US", today + timedelta(days=11), "20:30", 95, "", "", "", 0, "upcoming"),
+            ("cal7", "Fed policy decision", "Central banks", "US", fed_day, "20:00", 98, "4.25%", "4.50%", "", 1, "upcoming"),
+            ("cal8", "Fed press conference", "Central banks", "US", fed_day, "20:30", 95, "", "", "", 0, "upcoming"),
             ("cal9", "US CPI November 2026", "Economy", "US", today + timedelta(days=12), "14:30", 96, "2.6%", "2.5%", "", 1, "upcoming"),
             ("cal10", "China trade balance", "Economy", "CN", today + timedelta(days=9), "04:00", 71, "$88.4B", "$95.7B", "", 1, "upcoming"),
             ("cal11", "ECB monetary policy statement", "Central banks", "EU", today + timedelta(days=14), "14:15", 89, "2.75%", "3.00%", "", 1, "upcoming"),
@@ -153,7 +163,7 @@ def seed_all(conn: sqlite3.Connection) -> None:
             ("rel3", "US Q3 GDP Second Estimate", "US", "Economy", _iso(now - timedelta(days=1, hours=8)), "2.9%", "2.8%", "2.8%", "+0.1% beat", "positive", "released"),
             ("rel4", "EU Harmonized CPI YoY Flash", "EU", "Economy", _iso(now - timedelta(hours=12)), "2.3%", "2.2%", "2.0%", "+0.1% hot", "negative", "released"),
             ("rel5", "US Employment Report (NFP)", "US", "Economy", _iso(now + timedelta(days=6)), "", "90K", "165K", "Scheduled", "neutral", "upcoming"),
-            ("rel6", "Fed Policy Decision (FOMC)", "US", "Central banks", _iso(now + timedelta(days=11)), "", "4.25%", "4.50%", "Scheduled", "neutral", "upcoming"),
+            ("rel6", "Fed Policy Decision (FOMC)", "US", "Central banks", _iso(datetime.combine(fed_day, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=20)), "", "4.25%", "4.50%", "Scheduled", "neutral", "upcoming"),
             ("rel7", "US CPI YoY", "US", "Economy", _iso(now + timedelta(days=12)), "", "2.6%", "2.5%", "Scheduled", "neutral", "upcoming"),
             ("rel8", "China Trade Balance", "CN", "Economy", _iso(now + timedelta(days=9)), "", "$88.4B", "$95.7B", "Scheduled", "neutral", "upcoming"),
         ]

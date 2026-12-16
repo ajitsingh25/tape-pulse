@@ -67,6 +67,8 @@ flowchart LR
 
 - **Backend**: FastAPI (`api/`). Market data in SQLite; user state (users, sessions, settings, custom feeds, webhooks, API keys) in Postgres when `DATABASE_URL` is set (`api/user_store.py`), otherwise the same SQLite file. Sessions are HMAC-signed tokens (`tp1.…`) backed by the sessions table.
 - **Ingestion**: background loop on a 30s tick (batched 28-feed RSS rotation, calendar, BLS/ECB/Treasury, market pulse, world signals) plus liquidation WebSocket listeners. `TAPE_PULSE_DISABLE_BG=1` disables it (used by tests).
+- **Story ranking** (`api/story_rank.py`): deterministic per-story importance from source authority, event vocabulary, detected tickers, quantified moves and routine-content penalties; breaking requires a hard event plus a high score and is capped per hour; ticker aliases power `$LEN` / `filter.ticker:LEN` search. Recent rows are recalibrated once per `STORY_RANK_VERSION` at startup.
+- **Quotes**: `/api/quotes?symbols=LEN,NVDA` returns cached (60s) Yahoo Finance price and % change for ticker chips; the market strip in the header reads `/api/market-pulse` (Binance + Yahoo) with an as-of timestamp.
 - **Syndication & Sharing**: `/share/alert/{id}` (per-story OpenGraph HTML + SPA redirect), `/api/digest.txt`, `/api/digest.rss`, `/api/feeds/opml`, `/llms.txt`, and `/sitemap.xml`.
 - **Access tiers**: free tier has a 5-minute wire delay, a 20-story anonymous cap and 12 AI calls/min; Pro removes the delay and unlocks webhooks, API keys, MCP tool calls and 60 AI calls/min.
 - **Frontend**: React 19 + Vite + TypeScript + Tailwind 4 + Recharts (`web/src`), with per-route prerendered shells for crawlers (`web/scripts/prerender.mjs`).

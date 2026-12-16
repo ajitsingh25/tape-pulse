@@ -267,6 +267,23 @@ summary:focus-visible {
   }
 }
 
+/* On touch screens there is no hover to pause the marquee, so values would
+   clip mid-read. Scroll the strip by hand instead of animating it. */
+@media (max-width: 639px) {
+  .ticker-track {
+    animation: none;
+  }
+  .ticker-fade {
+    overflow-x: auto;
+    mask-image: none;
+    -webkit-mask-image: none;
+    scrollbar-width: none;
+  }
+  .ticker-fade::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Semantic utility colors are tuned for the dark surface. In the light theme
    the same hues on 10-15% tints fall below WCAG AA, so darken them centrally
    instead of editing every badge. */

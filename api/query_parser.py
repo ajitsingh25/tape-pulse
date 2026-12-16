@@ -44,10 +44,14 @@ def _parse_predicate(tok: str) -> Predicate:
 
     if ":" in raw and (raw.startswith("filter.") or raw.startswith("query.text:")):
         key, val = raw.split(":", 1)
-        val = val.strip('"').lower()
+        val = val.strip('"').lower().lstrip("$")
         return Predicate(field=key.lower(), value=val, negated=neg)
 
-    return Predicate(field=None, value=raw.strip('"').lower(), negated=neg)
+    value = raw.strip('"').lower()
+    # Cashtags are exact ticker searches: "$LEN" must not match "challenger".
+    if value.startswith("$") and len(value) > 1:
+        return Predicate(field="filter.ticker", value=value[1:], negated=neg)
+    return Predicate(field=None, value=value, negated=neg)
 
 
 def _match_predicate(pred: Predicate, alert: dict[str, Any]) -> bool:
@@ -71,7 +75,10 @@ def _match_predicate(pred: Predicate, alert: dict[str, Any]) -> bool:
     if pred.field == "filter.source":
         hit = pred.value in source or pred.value in domain
     elif pred.field == "filter.ticker":
-        hit = any(pred.value == t or pred.value in t for t in tickers) or pred.value in title
+        # Exact ticker first; a title match must be a whole word ("LEN" yes, "lend" no).
+        hit = any(pred.value == t for t in tickers) or re.search(
+            rf"\b{re.escape(pred.value)}\b", title
+        ) is not None
     elif pred.field == "filter.category":
         hit = pred.value == category or any(pred.value == tp for tp in topics)
     elif pred.field == "filter.country":
@@ -80,7 +87,11 @@ def _match_predicate(pred: Predicate, alert: dict[str, Any]) -> bool:
         hit = pred.value in title or pred.value in summary
     else:
         haystack = " ".join([title, summary, source, category, country, *tickers, *topics])
-        hit = pred.value in haystack
+        # Short terms must be whole words: "AI" should not match "airlines".
+        if len(pred.value) <= 4:
+            hit = re.search(rf"(?<![a-z0-9]){re.escape(pred.value)}(?![a-z0-9])", haystack) is not None
+        else:
+            hit = pred.value in haystack
 
     return (not hit) if pred.negated else hit
 

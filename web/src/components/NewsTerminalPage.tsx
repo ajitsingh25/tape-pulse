@@ -5,6 +5,7 @@ import {
   Bookmark,
   Compass,
   Copy,
+  Cpu,
   EyeOff,
   Flame,
   Globe,
@@ -22,7 +23,7 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import { api, formatAge } from '../api'
+import { api, formatAge, API_BASE } from '../api'
 import {
   DEFAULT_WATCHLIST_SUGGESTIONS,
   loadWatchlistKeywords,
@@ -38,14 +39,15 @@ import { loadSaved, SAVED_CHANGED_EVENT, toggleSaved } from '../lib/savedAlerts'
 import { AiFollowupBox } from './AiFollowupBox'
 import { AdSlot } from './AdSlot'
 import { AlertShareMenu } from './ShareMenu'
-import { LeadStoryCard, MagazineCard } from './MagazineCard'
+import { ImpactBadge, LeadStoryCard, MagazineCard, TickerChips } from './MagazineCard'
+import { whyLine } from '../lib/storyCard'
 import { ModalDialog } from './ModalDialog'
 import { MoversModal } from './MoversPanel'
 import { Pulse30dModal } from './Pulse30dModal'
 import { ReadingPulseModal } from './ReadingPulseModal'
 import { SourceCatalogModal } from './SourceCatalogModal'
 import { GlobalRiskList, PolymarketList } from './WorldSignalsPane'
-import type { AiBriefResponse, AlertItem, CalendarEvent, CustomFeed, User, UserSettings, WorldSignalsResponse } from '../types'
+import type { AiBriefResponse, AlertItem, CalendarEvent, ConvictionResponse, CustomFeed, QuoteItem, User, UserSettings, WorldSignalsResponse } from '../types'
 
 interface NewsTerminalPageProps {
   settings: UserSettings
@@ -68,6 +70,7 @@ interface NewsTerminalPageProps {
 }
 
 const DEFAULT_TABS = ['All', 'Finance', 'Crypto', 'Tech', 'Energy', 'Politics']
+const agentBase = API_BASE || 'https://tapepulse-api.onrender.com'
 
 /**
  * Break up long runs from one source without destroying recency: keep the
@@ -92,6 +95,49 @@ function diversifyBySource<T extends { source_name: string }>(items: T[], maxRun
   return out
 }
 
+const COUNTRY_FLAGS: Record<string, string> = {
+  'United States': '🇺🇸',
+  'United Kingdom': '🇬🇧',
+  China: '🇨🇳',
+  Japan: '🇯🇵',
+  India: '🇮🇳',
+  Canada: '🇨🇦',
+  Australia: '🇦🇺',
+  Netherlands: '🇳🇱',
+  Thailand: '🇹🇭',
+  Pakistan: '🇵🇰',
+  Kenya: '🇰🇪',
+  Europe: '🇪🇺',
+  'Middle East': '🌍',
+  Africa: '🌍',
+  'Asia-Pacific': '🌏',
+  Global: '🌐',
+}
+const countryFlag = (c: string): string => COUNTRY_FLAGS[c] || '🌍'
+
+const ROUTINE_RE =
+  /\b(declares?|announces?)\b.{0,60}\b(dividend|distribution)\b|\bpreferred (stock )?dividend\b|\bwebinar\b|\bregister now\b|\bpodcast\b|\bopinion\b|\bop-ed\b|\bcommentary\b/i
+
+/** Client-side mirror of the backend routine filter, used only for lead eligibility. */
+function isRoutineStory(item: AlertItem): boolean {
+  return ROUTINE_RE.test(`${item.title} ${item.summary || ''}`)
+}
+
+function leadRank(item: AlertItem): number {
+  const ageH = Math.max(0, (Date.now() - new Date(item.published_at).getTime()) / 3_600_000)
+  const recency = Math.pow(0.5, ageH / 12)
+  const breaking = item.is_breaking ? 1.08 : 1
+  return (item.importance_overall || 0) * recency * breaking
+}
+
+/** Lead = highest-ranked recent story, never a dividend/promo/opinion piece. */
+function pickLeadStory(items: AlertItem[]): AlertItem | null {
+  const candidates = items.slice(0, 30)
+  const eligible = candidates.filter((a) => !isRoutineStory(a))
+  const pool = eligible.length ? eligible : candidates
+  return pool.reduce<AlertItem | null>((best, a) => (!best || leadRank(a) > leadRank(best) ? a : best), null)
+}
+
 const DESK_PRESETS: { label: string; query: string }[] = [
   { label: 'All Wire', query: '' },
   { label: 'Fed & Rates', query: 'Fed OR Powell OR FOMC OR Treasury OR rate' },
@@ -108,6 +154,7 @@ const COUNTRY_OPTIONS = [
   'United States',
   'Europe',
   'United Kingdom',
+  'Netherlands',
   'Middle East',
   'China',
   'Japan',
@@ -183,7 +230,7 @@ export function NewsTerminalPage({
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
-  const [viewMode, setViewMode] = useState<'wire' | 'magazine'>('magazine')
+  const [viewMode, setViewMode] = useState<'wire' | 'magazine'>('wire')
   const [showMovers, setShowMovers] = useState(false)
   const [showReadingPulse, setShowReadingPulse] = useState(false)
   const [showThreshold, setShowThreshold] = useState(false)
@@ -200,6 +247,10 @@ export function NewsTerminalPage({
   const [watchlistInput, setWatchlistInput] = useState('')
   const [focusedIdx, setFocusedIdx] = useState(-1)
   // Collapsed by default: stories should be above the fold on first load.
+  const [breakingOnly, setBreakingOnly] = useState(false)
+  const [conviction, setConviction] = useState<ConvictionResponse | null>(null)
+  const [quotes, setQuotes] = useState<Record<string, QuoteItem>>({})
+  const [expandedSources, setExpandedSources] = useState<Set<string>>(() => new Set())
   const [showAiBrief, setShowAiBrief] = useState(false)
   const [aiBriefHours, setAiBriefHours] = useState<4 | 24 | 168>(24)
   const [aiBrief, setAiBrief] = useState<AiBriefResponse | null>(null)
@@ -504,7 +555,10 @@ export function NewsTerminalPage({
       return [...matchingIncoming, ...alerts]
     })()
     const unmuted = mutedSet.size > 0 ? base.filter((a) => !mutedSet.has(a.source_name.toLowerCase())) : base
-    const scoped = blindspotOnly ? unmuted.filter((a) => a.extra_sources_count === 0 && a.importance_overall >= 65) : unmuted
+    const breakingFiltered = breakingOnly ? unmuted.filter((a) => a.is_breaking) : unmuted
+    const scoped = blindspotOnly
+      ? breakingFiltered.filter((a) => a.extra_sources_count === 0 && a.importance_overall >= 65)
+      : breakingFiltered
     if (sort === 'top') return scoped
     if (sort === 'foryou') {
       // Curated mode: rank, then break up runs of one source.
@@ -515,7 +569,86 @@ export function NewsTerminalPage({
       const diff = new Date(b.published_at).getTime() - new Date(a.published_at).getTime()
       return diff !== 0 ? diff : b.id.localeCompare(a.id)
     })
-  }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query, mutedSources, sort, blindspotOnly])
+  }, [alerts, liveIncoming, isPro, activeTab, activeFeedId, country, minImportance, query, mutedSources, sort, blindspotOnly, breakingOnly])
+
+  useEffect(() => {
+    let mounted = true
+    api
+      .getConviction()
+      .then((res) => {
+        if (mounted) setConviction(res)
+      })
+      .catch(() => {})
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  const countryCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const a of mergedAlerts) {
+      if (a.country && a.country !== 'Global') counts.set(a.country, (counts.get(a.country) || 0) + 1)
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+  }, [mergedAlerts])
+
+  const leadStory = useMemo(() => pickLeadStory(mergedAlerts), [mergedAlerts])
+  const gridAlerts = useMemo(
+    () => mergedAlerts.filter((a) => a.id !== leadStory?.id),
+    [mergedAlerts, leadStory],
+  )
+
+  // Cap per-source share in Latest without reordering: after SOURCE_CAP items
+  // from one source, the rest collapse behind a "Show" marker at their position.
+  // Chronology stays intact and every story is one click away.
+  type WireSegment = { kind: 'item'; item: AlertItem } | { kind: 'more'; source: string; items: AlertItem[] }
+  const SOURCE_CAP = 3
+  const wireSegments = useMemo<WireSegment[]>(() => {
+    const out: WireSegment[] = []
+    const seen = new Map<string, number>()
+    let lastHidden: Extract<WireSegment, { kind: 'more' }> | null = null
+    for (const item of mergedAlerts) {
+      const count = seen.get(item.source_name) || 0
+      seen.set(item.source_name, count + 1)
+      if (sort === 'latest' && count >= SOURCE_CAP && !expandedSources.has(item.source_name)) {
+        // One marker per contiguous hidden run keeps the original order intact
+        // when the user expands it.
+        if (!lastHidden || lastHidden.source !== item.source_name) {
+          lastHidden = { kind: 'more', source: item.source_name, items: [] }
+          out.push(lastHidden)
+        }
+        lastHidden.items.push(item)
+        continue
+      }
+      lastHidden = null
+      out.push({ kind: 'item', item })
+    }
+    return out
+  }, [mergedAlerts, sort, expandedSources])
+
+  // Live moves for the ticker chips that are actually visible (cached 60s server-side).
+  const visibleTickers = useMemo(
+    () => Array.from(new Set(mergedAlerts.slice(0, 40).flatMap((a) => a.tickers || []))).slice(0, 12),
+    [mergedAlerts],
+  )
+  useEffect(() => {
+    if (!visibleTickers.length) return
+    let mounted = true
+    const load = () => {
+      api
+        .getQuotes(visibleTickers)
+        .then((res) => {
+          if (mounted) setQuotes((prev) => ({ ...prev, ...res.quotes }))
+        })
+        .catch(() => {})
+    }
+    load()
+    const timer = window.setInterval(load, 60_000)
+    return () => {
+      mounted = false
+      window.clearInterval(timer)
+    }
+  }, [visibleTickers.join(',')])
 
   useEffect(() => {
     onVisibleAlertIds?.(mergedAlerts.map((a) => a.id))
@@ -716,11 +849,15 @@ export function NewsTerminalPage({
               }`}
               title={`Live stream: ${wsStatus}`}
             />
-            <span className="tabular-nums">{total} stories</span>
+            <span className="tabular-nums">
+              {total} {total === 1 ? 'story' : 'stories'}
+            </span>
             <span aria-hidden="true">·</span>
             {delayedMin > 0 ? (
               <>
-                <span className="font-semibold text-[var(--amber)]">{delayedMin}m delay</span>
+                <span className="font-semibold text-[var(--amber)]" title="Free plan: latest 20 stories, 5-minute delay">
+                  Free · 20 latest · {delayedMin}m delay
+                </span>
                 <span aria-hidden="true">·</span>
                 <button
                   type="button"
@@ -815,16 +952,17 @@ export function NewsTerminalPage({
 
               <button
                 type="button"
-                onClick={() => setMinImportance((v) => (v >= 75 ? 0 : 75))}
+                onClick={() => setBreakingOnly((v) => !v)}
+                aria-pressed={breakingOnly}
                 className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                  minImportance >= 75
+                  breakingOnly
                     ? 'border-rose-500/40 bg-rose-500/15 text-rose-400'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
-                title="Show high-impact breaking stories only (75+)"
+                title="Only stories flagged as breaking. Breaking is rare: a hard event with a high impact score, capped per hour."
               >
                 <Flame className="h-3 w-3" />
-                <span>Breaking</span>
+                <span>Breaking{breakingOnly ? ' ✓' : ''}</span>
               </button>
 
               <button
@@ -1139,6 +1277,25 @@ export function NewsTerminalPage({
               ) : aiBrief ? (
                 <div className="space-y-2 text-xs text-[var(--text-secondary)]">
                   <p className="text-sm leading-relaxed text-[var(--text-primary)]">{aiBrief.summary}</p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-[var(--text-muted)]">
+                    {aiBrief.generated_at && (
+                      <span>
+                        Generated{' '}
+                        {new Date(aiBrief.generated_at).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    )}
+                    {aiBrief.alert_count > 0 && (
+                      <span>· {aiBrief.alert_count} {aiBrief.alert_count === 1 ? 'story' : 'stories'}</span>
+                    )}
+                    {aiBrief.sources && aiBrief.sources.length > 0 && (
+                      <span className="truncate">· Sources: {aiBrief.sources.join(', ')}</span>
+                    )}
+                  </div>
                   <ul className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
                     {aiBrief.bullets.map((b, i) => (
                       <li key={i} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-3 py-2 text-[11px] text-[var(--text-secondary)]">
@@ -1156,7 +1313,7 @@ export function NewsTerminalPage({
             <button
               type="button"
               onClick={() => setShowAiBrief(true)}
-              className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--bg-card)]/90 px-4 py-2.5 text-xs font-bold text-[var(--accent-bright)] shadow-[var(--shadow-elevated)] backdrop-blur hover:bg-[var(--bg-hover)] cursor-pointer"
+              className="fixed bottom-4 right-4 z-40 hidden items-center gap-2 rounded-full border sm:flex border-[var(--accent-border)] bg-[var(--bg-card)]/90 px-4 py-2.5 text-xs font-bold text-[var(--accent-bright)] shadow-[var(--shadow-elevated)] backdrop-blur hover:bg-[var(--bg-hover)] cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>Ask AI</span>
@@ -1294,6 +1451,90 @@ export function NewsTerminalPage({
           )}
         </div>
 
+        {conviction && conviction.themes.length > 0 && (
+          <div className="no-scrollbar flex items-center gap-3 overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-[11px]">
+            <span className="flex shrink-0 items-center gap-1 font-bold uppercase tracking-wider text-[var(--accent-bright)]">
+              <Compass className="h-3 w-3" /> Signals
+            </span>
+            {[...conviction.themes]
+              .sort((a, b) => Math.abs(b.conviction_score) - Math.abs(a.conviction_score))
+              .slice(0, 3)
+              .map((t) => (
+                <span key={t.theme_key} className="flex shrink-0 items-center gap-1">
+                  <span className="font-medium text-[var(--text-secondary)]">{t.display_name}</span>
+                  <span
+                    className={`font-mono-num font-bold tabular-nums ${
+                      t.direction === 'bullish'
+                        ? 'text-[var(--up)]'
+                        : t.direction === 'bearish'
+                          ? 'text-[var(--danger)]'
+                          : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {t.conviction_score > 0 ? '+' : ''}
+                    {t.conviction_score}
+                  </span>
+                </span>
+              ))}
+            <button
+              type="button"
+              onClick={onOpenPlaybook}
+              className="ml-auto shrink-0 font-semibold text-[var(--accent-bright)] hover:underline cursor-pointer"
+            >
+              Full Playbook →
+            </button>
+          </div>
+        )}
+
+        {countryCounts.length > 1 && (
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-[11px]">
+            <span className="flex shrink-0 items-center gap-1 font-semibold text-[var(--text-muted)]">
+              <Globe className="h-3 w-3" /> Countries
+            </span>
+            {countryCounts.map(([c, n]) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCountry(country === c ? 'All' : c)}
+                aria-pressed={country === c}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-medium cursor-pointer ${
+                  country === c
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-pill)] text-[var(--accent-bright)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span aria-hidden="true">{countryFlag(c)}</span>
+                <span>{c}</span>
+                <span className="opacity-60">{n}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-[11px]">
+          <span className="flex shrink-0 items-center gap-1 font-bold uppercase tracking-wider text-[var(--accent-bright)]">
+            <Cpu className="h-3 w-3" /> Agent-native
+          </span>
+          <span className="text-[var(--text-muted)]">HTTP · WebSocket · MCP · webhooks · x402</span>
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            {[
+              { label: 'llms.txt', href: `${agentBase}/llms.txt` },
+              { label: 'MCP tools', href: `${agentBase}/mcp/tools` },
+              { label: 'API docs', href: `${agentBase}/docs` },
+            ].map((l) => (
+              <a
+                key={l.label}
+                href={l.href}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-full border border-[var(--accent-border)] bg-[var(--accent-pill)] px-2 py-0.5 font-semibold text-[var(--accent-bright)] hover:opacity-85"
+              >
+                {l.label}
+              </a>
+            ))}
+          </span>
+        </div>
+
         {/* Feed Card */}
         <div className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]">
           {feedError && !loading && (
@@ -1322,8 +1563,10 @@ export function NewsTerminalPage({
           ) : mergedAlerts.length === 0 ? (
             <div className="px-6 py-12 text-center">
               <p className="text-sm font-medium text-[var(--text-secondary)]">
-                {query.trim() || country !== 'All' || minImportance > 50 || activeTab !== 'All'
-                  ? 'No stories match this filter.'
+                {query.trim() || country !== 'All' || minImportance > 50 || activeTab !== 'All' || breakingOnly
+                  ? breakingOnly
+                    ? 'No breaking stories in the current window. Breaking is deliberately rare.'
+                    : 'No stories match this filter.'
                   : 'The wire is starting up — stories will appear shortly.'}
               </p>
               <button
@@ -1334,6 +1577,7 @@ export function NewsTerminalPage({
                   setMinImportance(50)
                   setActiveTab('All')
                   setActiveFeedId(undefined)
+                  setBreakingOnly(false)
                 }}
                 className="mt-3 rounded-full border border-[var(--border-strong)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
               >
@@ -1342,13 +1586,14 @@ export function NewsTerminalPage({
             </div>
           ) : viewMode === 'magazine' ? (
             <div className="space-y-5 p-4 sm:p-5">
-              {mergedAlerts[0] && (
+              {leadStory && (
                 <LeadStoryCard
-                  item={mergedAlerts[0]}
-                  isSaved={savedIds.has(mergedAlerts[0].id)}
+                  item={leadStory}
+                  isSaved={savedIds.has(leadStory.id)}
                   clockTimes={settings.clock_times}
                   uppercase={settings.uppercase_headlines}
                   showShare={settings.show_share}
+                  quotes={quotes}
                   onSelect={(id) => {
                     const found = mergedAlerts.find((a) => a.id === id)
                     if (found) recordEngagement(found, 1)
@@ -1369,7 +1614,7 @@ export function NewsTerminalPage({
               )}
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {mergedAlerts.slice(1).map((item) => (
+                {gridAlerts.map((item) => (
                   <MagazineCard
                     key={item.id}
                     item={item}
@@ -1378,6 +1623,7 @@ export function NewsTerminalPage({
                     clockTimes={settings.clock_times}
                     uppercase={settings.uppercase_headlines}
                     showShare={settings.show_share}
+                    quotes={quotes}
                     onSelect={(id) => {
                     const found = mergedAlerts.find((a) => a.id === id)
                     if (found) {
@@ -1403,35 +1649,54 @@ export function NewsTerminalPage({
             </div>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
-              {mergedAlerts.map((item, idx) => {
+              {wireSegments.map((seg) => {
+                if (seg.kind === 'more') {
+                  return (
+                    <div
+                      key={`more-${seg.source}`}
+                      className="flex items-center justify-between gap-2 bg-[var(--bg-elevated)]/50 px-4 py-2 text-[11px] text-[var(--text-muted)]"
+                    >
+                      <span>
+                        {seg.items.length} more from {seg.source}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedSources((prev) => new Set(prev).add(seg.source))}
+                        className="rounded-full border border-[var(--border-strong)] px-2.5 py-0.5 font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                      >
+                        Show
+                      </button>
+                    </div>
+                  )
+                }
+                const item = seg.item
                 const isHighlighted = isPro && item.importance_feed >= settings.highlight_threshold
                 const isSaved = savedIds.has(item.id)
-                const isFocused = idx === focusedIdx
+                const isFocused = mergedAlerts[focusedIdx]?.id === item.id
                 const wlHits = matchesWatchlist(`${item.title} ${item.summary} ${item.tickers.join(' ')}`, watchlistKeywords)
+                const why = whyLine(item)
                 return (
                   <article
                     key={item.id}
                     onClick={() => onSelectAlert(item.id)}
                     className={`group flex items-start justify-between gap-3 px-4 transition-colors hover:bg-[var(--bg-hover)] cursor-pointer ${
-                      settings.compact_view ? 'py-2' : 'py-3.5'
+                      settings.compact_view ? 'py-2' : 'py-3'
                     } ${isHighlighted ? 'border-l-2 border-l-[var(--accent-bright)] bg-[var(--accent-pill)]/35' : ''} ${
                       isFocused ? 'ring-1 ring-inset ring-[var(--accent-bright)] bg-[var(--bg-hover)]/60' : ''
                     }`}
                   >
-                    <span className="w-9 shrink-0 pt-0.5 text-right font-mono-num text-[11px] tabular-nums text-[var(--text-muted)]">
-                      {formatAge(item.published_at, settings.clock_times)}
-                    </span>
+                    <div className="flex w-10 shrink-0 flex-col items-end gap-1 pt-0.5">
+                      <ImpactBadge score={item.importance_overall} />
+                      <span className="font-mono-num text-[11px] tabular-nums text-[var(--text-muted)]">
+                        {formatAge(item.published_at, settings.clock_times)}
+                      </span>
+                    </div>
                     <div className="min-w-0 flex-1">
-                      <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px]">
+                      <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                         <span className="font-bold tracking-wide text-[var(--accent-bright)]">
                           {item.source_name}
                         </span>
-                        {item.source_bias && (
-                          <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
-                            {item.source_bias}
-                          </span>
-                        )}
-                        <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                        <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-medium text-[var(--text-muted)]">
                           {item.category}
                         </span>
                         {item.country && (
@@ -1443,44 +1708,39 @@ export function NewsTerminalPage({
                               setLimit(20)
                             }}
                             title={`Filter by ${item.country}`}
-                            className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
+                            className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-medium text-[var(--text-secondary)] hover:text-[var(--accent-bright)] cursor-pointer"
                           >
                             {item.country}
                           </button>
                         )}
-                        {item.tickers?.slice(0, 2).map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setQuery(`filter.ticker:${t}`)
-                              setLimit(20)
-                            }}
-                            className="rounded bg-[var(--accent-pill)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-bright)] hover:opacity-85 cursor-pointer"
-                          >
-                            #{t}
-                          </button>
-                        ))}
+                        <TickerChips
+                          item={item}
+                          quotes={quotes}
+                          onFilterTicker={(t) => {
+                            setQuery(`filter.ticker:${t}`)
+                            setLimit(20)
+                          }}
+                          max={3}
+                        />
                         {settings.grouped_alerts && item.extra_sources_count > 0 && (
-                          <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                          <span className="rounded bg-[var(--bg-elevated)] px-1.5 py-0.5 font-semibold text-[var(--text-muted)]">
                             +{item.extra_sources_count}
                           </span>
                         )}
                         {item.is_breaking && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-[var(--amber-pill)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--amber)]">
+                          <span className="inline-flex items-center gap-0.5 rounded bg-[var(--danger)]/15 px-1.5 py-0.5 font-bold text-[var(--danger)]">
                             <Sparkles className="h-2.5 w-2.5" /> BREAKING
                           </span>
                         )}
                         {wlHits.length > 0 && (
-                          <span className="inline-flex items-center gap-0.5 rounded border border-[var(--accent-border)] bg-[var(--accent-pill)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-bright)]">
+                          <span className="inline-flex items-center gap-0.5 rounded border border-[var(--accent-border)] bg-[var(--accent-pill)] px-1.5 py-0.5 font-bold text-[var(--accent-bright)]">
                             <Bell className="h-2.5 w-2.5" /> {wlHits[0]}
                           </span>
                         )}
                       </div>
                       <h2
                         className={`font-semibold leading-snug text-[var(--text-primary)] group-hover:text-[var(--accent-bright)] ${
-                          settings.compact_view ? 'text-sm' : 'text-base'
+                          settings.compact_view ? 'text-sm' : 'text-[15px]'
                         } ${settings.uppercase_headlines ? 'uppercase' : ''}`}
                       >
                         <button
@@ -1494,15 +1754,12 @@ export function NewsTerminalPage({
                           {item.title}
                         </button>
                       </h2>
-                      {(() => {
-                        const excerpt = (item.short || item.summary || "").trim()
-                        if (!excerpt || excerpt === item.title) return null
-                        return (
-                          <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                            {excerpt}
-                          </p>
-                        )
-                      })()}
+                      {why && (
+                        <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                          <span className="mr-1 font-semibold text-[var(--text-muted)]">{why.label}:</span>
+                          {why.text}
+                        </p>
+                      )}
                     </div>
 
                     <div className="mt-1 flex shrink-0 items-center gap-0.5">
@@ -1575,6 +1832,7 @@ export function NewsTerminalPage({
               </div>
           )}
         </div>
+
       </section>
 
       {/* Live Intelligence Overlay Modal (never squeezes Magazine grid) */}

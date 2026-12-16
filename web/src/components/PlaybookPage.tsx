@@ -445,7 +445,7 @@ export function PlaybookPage() {
               <span className="text-[11px] text-[var(--text-muted)]">scenario framing, not recommendations</span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
                   <tr>
                     <th className="px-5 py-3">Asset</th>

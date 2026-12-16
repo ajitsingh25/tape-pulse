@@ -41,7 +41,7 @@ export function ReadingPulseModal({ open, onClose }: ReadingPulseModalProps) {
         <div className="flex items-center gap-2">
           <BarChart3 className="h-4 w-4 text-[var(--accent-bright)]" />
           <h2 id="reading-pulse-title" className="text-sm font-bold text-[var(--text-primary)]">
-            My Reading Pulse ({history.length} stories)
+            My Reading Pulse ({history.length} {history.length === 1 ? 'story' : 'stories'})
           </h2>
         </div>
         <div className="flex items-center gap-1.5">

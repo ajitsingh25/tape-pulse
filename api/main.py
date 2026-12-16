@@ -13,11 +13,12 @@ import re
 import secrets
 import sqlite3
 import time
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import httpx
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -54,6 +55,7 @@ from api.user_store import get_user_conn, init_user_tables, is_postgres, sign_se
 from api.ingestor import (
     RSS_FEEDS,
     fetch_live_calendar,
+    recalibrate_recent_alerts,
     fetch_live_macro_bls,
     fetch_live_market_pulse,
     fetch_live_rss,
@@ -241,6 +243,10 @@ async def lifespan(_app: FastAPI):
     finally:
         conn.close()
     init_user_tables()
+    try:
+        recalibrate_recent_alerts()
+    except Exception:
+        logger.exception("story metadata recalibration failed")
     stop_event = asyncio.Event()
     if os.environ.get("TAPE_PULSE_DISABLE_BG") != "1":
         # Warm stock-image fallbacks without blocking startup; no key means no-op.
@@ -600,12 +606,105 @@ def market_pulse(response: Response) -> dict[str, Any]:
     finally:
         conn.close()
     data: dict[str, Any] = {}
+    updated_at = ""
     for r in rows:
         data[r["key"]] = json.loads(r["value_json"])
+        updated_at = max(updated_at, str(r["updated_at"] or ""))
     # No invented defaults: an empty DB means "no data yet", never fake prices.
     data.setdefault("market_tickers", [])
     data.setdefault("fear_greed", None)
+    data["updated_at"] = updated_at or None
+    data["source"] = "Binance · Yahoo Finance"
     return data
+
+
+_QUOTE_CACHE: dict[str, tuple[float, dict[str, float] | None]] = {}
+_QUOTE_TTL = 60.0
+_SYMBOL_RE = re.compile(r"^[A-Z0-9.\-]{1,12}$")
+_QUOTE_ALIASES = {
+    "BTC": "BTC-USD",
+    "ETH": "ETH-USD",
+    "SOL": "SOL-USD",
+    "XRP": "XRP-USD",
+    "DOGE": "DOGE-USD",
+    "ADA": "ADA-USD",
+    "AVAX": "AVAX-USD",
+    "LINK": "LINK-USD",
+    "SUI": "SUI-USD",
+    "SPY": "SPY",
+    "QQQ": "QQQ",
+    "DIA": "DIA",
+    "IWM": "IWM",
+    "VIX": "^VIX",
+    "DXY": "DX-Y.NYB",
+    "US10Y": "^TNX",
+    "BRK-B": "BRK-B",
+}
+
+
+async def _fetch_quote(client: httpx.AsyncClient, symbol: str) -> dict[str, float] | None:
+    yahoo_symbol = _QUOTE_ALIASES.get(symbol, symbol)
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(yahoo_symbol)}?range=1d&interval=1d"
+    try:
+        resp = await client.get(url)
+        if resp.status_code != 200:
+            return None
+        result = (resp.json().get("chart") or {}).get("result") or []
+        if not result:
+            return None
+        meta = result[0].get("meta") or {}
+        price = meta.get("regularMarketPrice")
+        prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+        if price is None or not prev:
+            return None
+        return {
+            "price": round(float(price), 4),
+            "change_pct": round((float(price) - float(prev)) / float(prev) * 100, 2),
+        }
+    except Exception:
+        return None
+
+
+@app.get("/api/quotes")
+async def get_quotes(
+    request: Request,
+    response: Response,
+    symbols: str = Query(default="", max_length=200),
+) -> dict[str, Any]:
+    """Batch quote lookup for ticker chips. Cached 60s per symbol."""
+    rate_limiter.check(f"quotes:{client_ip(request)}", limit=30, window_seconds=60)
+    requested: list[str] = []
+    for raw in symbols.split(","):
+        sym = raw.strip().upper()
+        if sym and _SYMBOL_RE.match(sym) and sym not in requested:
+            requested.append(sym)
+    requested = requested[:12]
+    now = time.time()
+    missing = [
+        s for s in requested if s not in _QUOTE_CACHE or now - _QUOTE_CACHE[s][0] > _QUOTE_TTL
+    ]
+    if missing:
+        async with httpx.AsyncClient(
+            timeout=5.0,
+            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) TapePulse/2.0"},
+        ) as client:
+            fetched = await asyncio.gather(*[_fetch_quote(client, s) for s in missing])
+        for sym, quote_data in zip(missing, fetched):
+            _QUOTE_CACHE[sym] = (now, quote_data)
+        if len(_QUOTE_CACHE) > 500:
+            for sym in [k for k, (ts, _) in _QUOTE_CACHE.items() if now - ts > _QUOTE_TTL]:
+                del _QUOTE_CACHE[sym]
+    quotes = {
+        s: _QUOTE_CACHE[s][1]
+        for s in requested
+        if _QUOTE_CACHE.get(s) and _QUOTE_CACHE[s][1]
+    }
+    response.headers["Cache-Control"] = "public, max-age=30"
+    return {
+        "quotes": quotes,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "source": "Yahoo Finance",
+    }
 
 
 @app.get("/api/world-signals")

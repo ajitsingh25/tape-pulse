@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import xml.etree.ElementTree as ET
+from urllib.parse import urlparse
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Awaitable, Callable
@@ -20,6 +21,14 @@ from api.db import get_conn
 from api.dedupe import is_similar_headline, title_tokens
 from api.image_enrichment import enrich_missing_images, normalize_image_url
 from api.notifier import dispatch_alert_webhooks, dispatch_signal_webhooks
+from api.story_rank import (
+    MAX_BREAKING_PER_HOUR,
+    breaking_reason,
+    detect_tickers,
+    routine_kind,
+    score_story,
+    source_tier,
+)
 from api.world_sources import (
     WORLDMONITOR_RSS_FEEDS,
     fetch_world_signals_payload,
@@ -27,6 +36,9 @@ from api.world_sources import (
 )
 
 logger = logging.getLogger("tapepulse.ingestor")
+
+# Link shorteners/aggregators that must never be presented as the publisher.
+_AGGREGATOR_HOSTS = ("flipboard.com", "flip.it", "feedproxy.google.com", "lnkd.in")
 
 
 def _to_float(val: Any) -> float | None:
@@ -54,27 +66,12 @@ BASE_RSS_FEEDS: list[tuple[str, str, str, str]] = [
 
 RSS_FEEDS: list[tuple[str, str, str, str]] = BASE_RSS_FEEDS + WORLDMONITOR_RSS_FEEDS
 
-TICKER_KEYWORDS = [
-    ("BTC", ["bitcoin", "btc", "halving"]),
-    ("ETH", ["ethereum", "ether", "eth "]),
-    ("SOL", ["solana", "sol "]),
-    ("XRP", ["xrp", "ripple"]),
-    ("NVDA", ["nvidia", "nvda", "blackwell", "hbm4"]),
-    ("AAPL", ["apple", "aapl", "iphone", "macbook"]),
-    ("TSLA", ["tesla", "tsla", "cybercab"]),
-    ("MSFT", ["microsoft", "msft", "azure"]),
-    # Only explicit index/dollar mentions: "stocks" or "fed" is not SPY or DXY.
-    ("SPY", ["s&p 500", "s&p500", "spy ", "dow jones", "wall street"]),
-    ("DXY", ["dollar index", "dxy", "us dollar"]),
-]
-
-
-def _classify_alert(title: str, default_cat: str) -> tuple[str, list[str], str, str, int]:
-    low = title.lower()
-    tickers: list[str] = []
-    for sym, kws in TICKER_KEYWORDS:
-        if any(k in low for k in kws):
-            tickers.append(sym)
+def _classify_alert(
+    title: str, default_cat: str, summary: str = "", source_name: str = "", published_at: str | None = None
+) -> tuple[str, list[str], str, str, int]:
+    """Category, tickers, primary asset, direction and a feature-based score."""
+    low = f"{title} {summary}".lower()
+    tickers = detect_tickers(f"{title} {summary}")
 
     cat = default_cat
     if any(k in low for k in ["bitcoin", "crypto", "ethereum", "solana", "defi", "token", "stablecoin", "blockchain", "binance", "coinbase"]):
@@ -97,14 +94,8 @@ def _classify_alert(title: str, default_cat: str) -> tuple[str, list[str], str, 
         direction = "down"
 
     asset = tickers[0] if tickers else cat
-    score = 72
-    if tickers:
-        score += 8
-    if direction != "neutral":
-        score += 5
-    if any(w in low for w in ["fed", "sec", "bitcoin", "cpi", "nvidia", "tariff", "treasury", "etf", "rate"]):
-        score += 7
-    return cat, tickers, asset, direction, min(97, score)
+    score = score_story(title, summary, source_name or "", cat, tickers, published_at)
+    return cat, tickers, asset, direction, score
 
 
 _COUNTRY_KEYWORDS: list[tuple[str, list[str]]] = [
@@ -112,6 +103,7 @@ _COUNTRY_KEYWORDS: list[tuple[str, list[str]]] = [
     ("Japan", ["japan", "japanese", "tokyo", "bank of japan", "boj ", "nikkei"]),
     ("India", ["india", "indian", "new delhi", "mumbai", "rbi ", "modi", "hindu"]),
     ("United Kingdom", ["united kingdom", "britain", "british", "bank of england", "boe ", "london", "england", "starmer", " uk "]),
+    ("Netherlands", ["netherlands", "dutch", "amsterdam", "the hague", "rotterdam"]),
     ("Europe", ["europe", "european", "eurozone", "euro area", "ecb ", "lagarde", "brussels", "germany", "german", "france", "french", "ukraine", "russia", "zelensky", "macron", "berlin", "paris", "italy", "spain"]),
     ("Middle East", ["israel", "gaza", "iran", "tehran", "saudi", "opec", "qatar", "uae", "dubai", "syria", "middle east", "yemen", "red sea"]),
     ("Thailand", ["thailand", "thai", "bangkok", "baht", "bank of thailand"]),
@@ -122,6 +114,10 @@ _COUNTRY_KEYWORDS: list[tuple[str, list[str]]] = [
     ("Australia", ["australia", "australian", "sydney", "melbourne", "rba "]),
     ("United States", ["u.s.", "united states", "federal reserve", "fomc", "powell", "wall street", "white house", "trump", "biden", "treasury", "congress", "senate", "pentagon", "nasdaq", "sec ", "cftc", "california", "new york", "washington"]),
 ]
+
+# Institution words that exist in many countries: only used when no explicit
+# country term matched ("Dutch Senate" must be the Netherlands, not the US).
+_COUNTRY_WEAK_TERMS = {"senate", "congress", "treasury", "sec ", "parliament", "minister"}
 
 _SOURCE_DEFAULT_COUNTRY: dict[str, str] = {
     "FED": "United States",
@@ -179,8 +175,13 @@ def detect_alert_country(title: str, source_name: str, summary: str = "") -> str
     """Infer primary country or region from headline/summary keywords, then feed origin."""
     cleaned = re.sub(r"[^a-z0-9.]+", " ", f"{title.lower()} {summary.lower()}")
     padded = f" {cleaned} "
+    # Pass 1: explicit country/region terms only.
     for region, kws in _COUNTRY_KEYWORDS:
-        if any(k in padded for k in kws):
+        if any(k in padded for k in kws if k not in _COUNTRY_WEAK_TERMS):
+            return region
+    # Pass 2: generic institution words (senate, treasury...) when nothing explicit matched.
+    for region, kws in _COUNTRY_KEYWORDS:
+        if any(k in padded for k in kws if k in _COUNTRY_WEAK_TERMS):
             return region
     return _SOURCE_DEFAULT_COUNTRY.get(source_name, "Global")
 
@@ -202,6 +203,70 @@ def backfill_alert_countries() -> int:
     return updated
 
 
+# Bump when scoring/ticker/breaking rules change so old rows are recomputed once.
+STORY_RANK_VERSION = 3
+
+
+def recalibrate_recent_alerts(hours: int = 72) -> int:
+    """Recompute score, tickers, country and breaking for recent rows, once per version.
+
+    Rows keep their identity and text; only derived metadata is refreshed.
+    Breaking is capped to the last hour so history cannot stay inflated.
+    """
+    conn = get_conn()
+    updated = 0
+    try:
+        marker = conn.execute("SELECT value_json FROM kv_state WHERE key = 'story_rank_version'").fetchone()
+        if marker:
+            try:
+                if int(json.loads(marker["value_json"]) or 0) >= STORY_RANK_VERSION:
+                    return 0
+            except (ValueError, TypeError):
+                pass
+        now = datetime.now(timezone.utc)
+        cutoff = (now - timedelta(hours=hours)).isoformat()
+        one_hour_ago = (now - timedelta(hours=1)).isoformat()
+        rows = conn.execute(
+            "SELECT id, title, summary, source_name, category, published_at, country, source_url, source_domain "
+            "FROM alerts WHERE published_at >= ? ORDER BY published_at DESC",
+            (cutoff,),
+        ).fetchall()
+        breaking_count = 0
+        for r in rows:
+            summary = r["summary"] or ""
+            tickers = detect_tickers(f"{r['title']} {summary}")
+            score = score_story(r["title"], summary, r["source_name"], r["category"], tickers, r["published_at"])
+            feed = max(5, min(98, score + source_tier(r["source_name"]) // 4 - 2))
+            country = detect_alert_country(r["title"], r["source_name"], summary)
+            is_breaking = 0
+            if (
+                r["published_at"] >= one_hour_ago
+                and breaking_count < MAX_BREAKING_PER_HOUR
+                and not routine_kind(r["title"], summary)
+                and breaking_reason(r["title"], summary, score)
+            ):
+                is_breaking = 1
+                breaking_count += 1
+            source_url = r["source_url"]
+            host = urlparse(source_url or "").netloc.lower()
+            if any(agg in host for agg in _AGGREGATOR_HOSTS) and r["source_domain"] not in host:
+                source_url = f"https://{r['source_domain']}"
+            conn.execute(
+                "UPDATE alerts SET tickers_json = ?, importance_overall = ?, importance_feed = ?, "
+                "country = ?, is_breaking = ?, source_url = ? WHERE id = ?",
+                (json.dumps(tickers), score, feed, country, is_breaking, source_url, r["id"]),
+            )
+            updated += 1
+        conn.execute(
+            "INSERT OR REPLACE INTO kv_state (key, value_json, updated_at) VALUES ('story_rank_version', ?, ?)",
+            (json.dumps(STORY_RANK_VERSION), now.isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return updated
+
+
 def _first_el(parent: ET.Element, *tags: str) -> ET.Element | None:
     """Return first matching XML child element using explicit None checks."""
     for tag in tags:
@@ -209,6 +274,32 @@ def _first_el(parent: ET.Element, *tags: str) -> ET.Element | None:
         if el is not None:
             return el
     return None
+
+
+_CRYPTO_CHART_TOKENS = {
+    "btcusdt": "BTC",
+    "btc-usdt": "BTC",
+    "btcusd": "BTC",
+    "ethusdt": "ETH",
+    "eth-usdt": "ETH",
+    "ethusd": "ETH",
+    "solusdt": "SOL",
+    "xrpusdt": "XRP",
+    "dogeusdt": "DOGE",
+}
+
+
+def _image_conflicts_with_story(url: str, tickers: list[str], category: str) -> bool:
+    """Reject an image URL that clearly shows a different asset's price chart.
+
+    Conservative: only flags known crypto pair slugs when the story is not about
+    that asset. Ordinary publisher photos are never touched.
+    """
+    low = (url or "").lower()
+    for token, asset in _CRYPTO_CHART_TOKENS.items():
+        if token in low and asset not in tickers and category != "Crypto":
+            return True
+    return False
 
 
 def _extract_rss_image(item: ET.Element, desc_el: ET.Element | None) -> str:
@@ -308,6 +399,12 @@ async def fetch_live_rss(
                     ((datetime.now(timezone.utc) - timedelta(hours=12)).isoformat(),),
                 ).fetchall()
                 recent_clusters = [(r["id"], title_tokens(r["title"])) for r in recent_rows]
+                # Breaking is capped per hour so a busy news cycle cannot label
+                # half the wire as breaking.
+                breaking_count = conn.execute(
+                    "SELECT COUNT(*) FROM alerts WHERE is_breaking = 1 AND published_at >= ?",
+                    ((datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),),
+                ).fetchone()[0]
 
                 for (src_name, domain, default_cat, _url), root in zip(batch, parsed_roots):
                     if root is None:
@@ -337,6 +434,13 @@ async def fetch_live_rss(
                         link = f"https://{domain}"
                         if link_el is not None:
                             link = (link_el.attrib.get("href") or link_el.text or link).strip()
+                        # Aggregator links (Flipboard, feed proxies) are not the
+                        # original article: point at the publisher instead of
+                        # labelling a Flipboard page as "AP News".
+                        host = urlparse(link).netloc.lower()
+                        if domain and any(agg in host for agg in _AGGREGATOR_HOSTS) and domain not in host:
+                            link = f"https://{domain}"
+
                         aid = "L" + hashlib.sha1(raw_title.encode()).hexdigest()[:7]
                         if conn.execute("SELECT 1 FROM alerts WHERE id = ?", (aid,)).fetchone():
                             continue
@@ -367,9 +471,23 @@ async def fetch_live_rss(
                             if clean_desc and len(clean_desc) > 20:
                                 summary = clean_desc[:240]
 
-                        cat, tickers, asset, direction, imp = _classify_alert(raw_title, default_cat)
+                        cat, tickers, asset, direction, imp = _classify_alert(
+                            raw_title, default_cat, summary, src_name, pub_dt.isoformat()
+                        )
                         country = detect_alert_country(raw_title, src_name, summary)
                         image_url = _extract_rss_image(item, desc_el)
+                        # A crypto price chart on an equity story is worse than no image.
+                        if image_url and _image_conflicts_with_story(image_url, tickers, cat):
+                            image_url = ""
+                        tier = source_tier(src_name)
+                        feed_imp = max(5, min(98, imp + tier // 4 - 2))
+                        routine = routine_kind(raw_title, summary)
+                        is_breaking = 0
+                        if not routine and breaking_count < MAX_BREAKING_PER_HOUR and breaking_reason(raw_title, summary, imp):
+                            is_breaking = 1
+                            breaking_count += 1
+                        has_number = bool(re.search(r"\d", raw_title))
+                        crypto_tickers = {"BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "AVAX", "LINK", "SUI"}
                         row_dict = {
                             "id": aid,
                             "title": raw_title,
@@ -382,17 +500,19 @@ async def fetch_live_rss(
                             "impact_asset": asset,
                             "impact_direction": direction,
                             "importance_overall": imp,
-                            "importance_feed": min(98, imp + 3),
-                            "engagement_score": 65 + (len(tickers) * 6),
-                            "crypto_score": 86 if cat == "Crypto" else 20,
-                            "business_score": 84 if cat in ("Finance", "Stocks") else 52,
-                            "moves_crypto": 22 if cat == "Crypto" else (9 if "DXY" in tickers else 1),
+                            "importance_feed": feed_imp,
+                            "engagement_score": max(5, min(99, 30 + len(tickers) * 8 + (10 if has_number else 0) + tier)),
+                            "crypto_score": 90 if (cat == "Crypto" or any(t in crypto_tickers for t in tickers)) else 18,
+                            "business_score": 86 if cat in ("Finance", "Stocks", "Energy") else (58 if cat == "Politics" else 44),
+                            "moves_crypto": {"BTC": 45, "ETH": 35, "SOL": 30, "XRP": 22, "DOGE": 25}.get(
+                                asset, 22 if cat == "Crypto" else (9 if "DXY" in tickers else 1)
+                            ),
                             "tickers": tickers,
                             "topics": list(dict.fromkeys([cat, *(["Macro"] if "DXY" in tickers else [])])),
                             "country": country,
                             "image_url": image_url,
                             "published_at": pub_dt.isoformat(),
-                            "is_breaking": 1 if imp >= 84 else 0,
+                            "is_breaking": is_breaking,
                         }
                         conn.execute(
                             """

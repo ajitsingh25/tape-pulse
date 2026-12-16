@@ -140,8 +140,19 @@ async def generate_market_brief(
     finally:
         conn.close()
 
+    generated_at = datetime.now(timezone.utc).isoformat()
+    sources = list(dict.fromkeys(str(r["source_name"]) for r in rows))[:6]
+
     if not rows:
-        return {"summary": "No recent stories available.", "bullets": [], "tone": "Mixed", "mode": "fallback", "alert_count": 0}
+        return {
+            "summary": "No recent stories available.",
+            "bullets": [],
+            "tone": "Mixed",
+            "mode": "fallback",
+            "alert_count": 0,
+            "generated_at": generated_at,
+            "sources": [],
+        }
 
     headlines = [f"- [{r['source_name']}] {r['title']}" for r in rows]
     try:
@@ -160,6 +171,8 @@ async def generate_market_brief(
             "mode": "nvidia-nim",
             "alert_count": len(rows),
             "hours": hours,
+            "generated_at": generated_at,
+            "sources": sources,
         }
         _BRIEF_CACHE[cache_key] = (now, result)
         return result
@@ -170,6 +183,8 @@ async def generate_market_brief(
             "tone": "Mixed",
             "mode": "fallback",
             "alert_count": len(rows),
+            "generated_at": generated_at,
+            "sources": sources,
         }
 
 

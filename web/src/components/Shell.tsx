@@ -321,22 +321,31 @@ export function Shell({
                 </button>
               </div>
             ) : (
-              <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-[var(--border-subtle)]">
+              <div className="flex items-center gap-1.5 pl-2 border-l border-[var(--border-subtle)]">
                 <button
                   onClick={() => {
                     api.trackEvent('login_click', window.location.pathname)
                     onOpenAuth('login')
                   }}
-                  className="px-3 py-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition"
+                  className="px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition"
                 >
                   Log in
+                </button>
+                <button
+                  onClick={() => {
+                    api.trackEvent('pricing_click', window.location.pathname)
+                    onOpenPro()
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition"
+                >
+                  Pricing
                 </button>
                 <button
                   onClick={() => {
                     api.trackEvent('signup_click', window.location.pathname)
                     onOpenAuth('signup')
                   }}
-                  className="px-3 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--accent)] text-[var(--bg-app)] hover:opacity-90 transition shadow-sm"
+                  className="hidden px-3 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--accent)] text-[var(--bg-app)] hover:opacity-90 transition shadow-sm sm:inline-flex"
                 >
                   Sign up
                 </button>
@@ -408,6 +417,17 @@ export function Shell({
               </div>
             )}
           </div>
+          {marketPulse?.updated_at && (
+            <span
+              className="hidden shrink-0 items-center gap-1 text-[10px] text-[var(--text-muted)] lg:flex"
+              title={`Quotes from ${marketPulse.source || 'market data providers'}`}
+            >
+              as of{' '}
+              {new Date(marketPulse.updated_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              {' · '}
+              {marketPulse.source || 'market data'}
+            </span>
+          )}
         </div>
       </div>
 
@@ -468,7 +488,7 @@ export function Shell({
         onClick={(e) => {
           if (e.target === mobileDialogRef.current) setMobileMenuOpen(false)
         }}
-        className="fixed inset-y-0 right-0 left-auto w-full max-w-xs bg-[var(--bg-sidebar)] text-[var(--text-primary)] p-6 shadow-2xl border-l border-[var(--border-strong)] open:flex flex-col justify-between m-0 h-full max-h-full backdrop:bg-black/60 backdrop:backdrop-blur-sm"
+        className="fixed inset-y-0 right-0 left-auto w-full max-w-xs overflow-y-auto bg-[var(--bg-sidebar)] text-[var(--text-primary)] p-6 shadow-2xl border-l border-[var(--border-strong)] open:flex flex-col justify-between gap-4 m-0 h-full max-h-full backdrop:bg-black/60 backdrop:backdrop-blur-sm"
       >
         <div>
           <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">

@@ -61,8 +61,3 @@ export function saveMutedSources(sources: string[]): void {
     // ignore
   }
 }
-
-export function estimateReadMinutes(item: AlertItem): number {
-  const words = `${item.title} ${item.summary || ''}`.trim().split(/\s+/).length
-  return Math.max(1, Math.round(words / 180))
-}

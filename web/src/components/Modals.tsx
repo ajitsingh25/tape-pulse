@@ -411,7 +411,9 @@ export function ProModal({
         window.location.href = res.checkout_url
       }
     } catch (e) {
-      onNotify(e instanceof Error ? e.message : 'Unable to start checkout')
+      // Never surface server/dev details (Stripe keys, env names) to a customer.
+      const msg = e instanceof Error ? e.message : ''
+      onNotify(/stripe|configured|secret|price id/i.test(msg) ? 'Checkout is temporarily unavailable. Please try again later.' : msg || 'Unable to start checkout')
     } finally {
       setBusy(false)
     }
@@ -425,7 +427,8 @@ export function ProModal({
         window.location.href = res.portal_url
       }
     } catch (e) {
-      onNotify(e instanceof Error ? e.message : 'Unable to open billing portal')
+      const msg = e instanceof Error ? e.message : ''
+      onNotify(/stripe|configured|secret/i.test(msg) ? 'Billing is temporarily unavailable. Please try again later.' : msg || 'Unable to open billing portal')
     } finally {
       setBusy(false)
     }
@@ -624,9 +627,27 @@ export function ProModal({
             </button>
           ) : (
             <div className="mt-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-center text-xs text-[var(--text-secondary)]">
-              Stripe Checkout is not configured yet on this server. Add Stripe keys in Render to enable live subscriptions.
+              Pro checkout is opening soon. The free wire stays fully readable in the meantime.
             </div>
           )}
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <div className="font-bold text-[var(--text-primary)]">Free</div>
+            <ul className="mt-1.5 space-y-1 text-[11px] text-[var(--text-secondary)]">
+              <li>5-minute delay</li>
+              <li>Latest 20 stories</li>
+              <li>Wire, calendar, Playbook readable</li>
+            </ul>
+          </div>
+          <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-pill)]/40 p-3">
+            <div className="font-bold text-[var(--text-primary)]">Pro</div>
+            <ul className="mt-1.5 space-y-1 text-[11px] text-[var(--text-secondary)]">
+              <li>Zero-delay wire</li>
+              <li>Webhooks, API keys &amp; MCP</li>
+              <li>5x AI quota, live liquidations</li>
+            </ul>
+          </div>
         </div>
         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 flex items-center justify-between gap-3 text-xs">
           <span className="text-[var(--text-secondary)]">Want to support TapePulse without a monthly plan?</span>
