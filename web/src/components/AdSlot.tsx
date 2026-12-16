@@ -40,8 +40,9 @@ export function AdSlot({ slot, format = 'auto', className = '' }: AdSlotProps) {
     const ins = insRef.current
     if (!ins) return
     const read = () => {
-      const status = ins.getAttribute('data-ad-status')
-      if (status === 'unfilled') setUnfilled(true)
+      const status = ins.getAttribute('data-ad-status') || ''
+      // AdSense reports variations such as "unfill-optimized": all are terminal.
+      if (status.startsWith('unfill')) setUnfilled(true)
       else if (status === 'filled') setUnfilled(false)
     }
     read()
@@ -54,7 +55,7 @@ export function AdSlot({ slot, format = 'auto', className = '' }: AdSlotProps) {
 
   return (
     <div
-      className={`mx-auto w-full max-w-[728px] overflow-hidden px-2 box-border sm:px-0 ${className}`}
+      className={`ad-slot mx-auto w-full max-w-[728px] overflow-hidden px-2 box-border sm:px-0 ${className}`}
       aria-label="Sponsored market partner placement"
     >
       <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">

@@ -304,3 +304,21 @@ html.light .text-yellow-400 {
 html.light .text-zinc-400 {
   color: #475569;
 }
+
+
+/* AdSense sizes its own creative and can set a negative inline margin when the
+   iframe is wider than the slot. Keep every unit inside its container and cap
+   its height so it can never dominate the wire. */
+.ad-slot ins.adsbygoogle {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  max-width: 100% !important;
+  max-height: 250px !important;
+  overflow: hidden !important;
+}
+
+@media (min-width: 640px) {
+  .ad-slot ins.adsbygoogle {
+    max-height: 280px !important;
+  }
+}
