@@ -39,16 +39,28 @@ export function AdSlot({ slot, format = 'auto', className = '' }: AdSlotProps) {
   useEffect(() => {
     const ins = insRef.current
     if (!ins) return
+    let timer: number | undefined
     const read = () => {
       const status = ins.getAttribute('data-ad-status') || ''
-      // AdSense reports variations such as "unfill-optimized": all are terminal.
-      if (status.startsWith('unfill')) setUnfilled(true)
-      else if (status === 'filled') setUnfilled(false)
+      // AdSense reports variations such as "unfill-optimized": all mean no ad.
+      // Give it a grace period in case a fill lands right after the status is set.
+      if (status.startsWith('unfill')) {
+        if (timer === undefined) timer = window.setTimeout(() => setUnfilled(true), 4000)
+      } else {
+        if (timer !== undefined) {
+          window.clearTimeout(timer)
+          timer = undefined
+        }
+        if (status === 'filled') setUnfilled(false)
+      }
     }
     read()
     const observer = new MutationObserver(read)
     observer.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] })
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
   }, [resolvedSlot])
 
   if (!ADSENSE_CLIENT || !resolvedSlot || unfilled) return null
