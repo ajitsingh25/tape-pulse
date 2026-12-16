@@ -18,10 +18,12 @@ const UNFILLED_GRACE_MS = 6000
  * Lifecycle rules (a filled unit must never be removed by a re-render):
  * - `adsbygoogle.push({})` runs exactly once per mounted <ins> element. The
  *   pushed element is tracked by ref, not a boolean, so a remount (new <ins>)
- *   pushes again while React StrictMode's double effect invocation does not.
- * - The unit collapses only after a 6s grace period during which the status
- *   is STILL an unfill* status AND there is no ad iframe child. A transient
- *   "unfilled"/"unfill-optimized" that later fills never kills the unit.
+ *   pushes again while React StrictMode's second pass on the same node is a
+ *   no-op.
+ * - The unit collapses only after a 6s grace period during which the status is
+ *   STILL an unfill* status AND there is no ad iframe child, both re-checked at
+ *   fire time. A transient "unfilled"/"unfill-optimized" that later fills never
+ *   kills the unit; a "filled" status or an iframe cancels the timer.
  * - Placement and sizing are the caller's job; this keeps a slim Sponsored
  *   label, a width cap and a height cap so it cannot dominate the wire.
  */
@@ -33,7 +35,7 @@ export function AdSlot({ slot, format = 'auto', className = '' }: AdSlotProps) {
 
   // Ref callback: fires on mount and whenever React swaps the <ins> node.
   // Tracking the element (not a boolean) lets a remount push again for its
-  // fresh <ins>, while StrictMode's extra pass on the same node is a no-op.
+  // fresh <ins>, while StrictMode's extra pass on the same node does not.
   const attachIns = useCallback((node: HTMLModElement | null) => {
     insRef.current = node
     if (!node || pushedInsRef.current === node) return
@@ -90,6 +92,8 @@ export function AdSlot({ slot, format = 'auto', className = '' }: AdSlotProps) {
       if (timer !== undefined) window.clearTimeout(timer)
     }
   }, [resolvedSlot, unfilled])
+
+  if (!ADSENSE_CLIENT || !resolvedSlot || unfilled) return null
 
   return (
     <div
